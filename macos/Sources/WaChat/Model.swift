@@ -192,7 +192,11 @@ final class AppModel {
 
     // MARK: Voice notes
 
+    /// Mic levels sampled every 0.1 s while recording, drawn as the live waveform.
+    var recordLevels: [Float] = []
+
     func recordVoice() {
+        if !recording.active { recordLevels = [] }
         if let err = core.voiceRecord() { show(err) }
         startRecordingTimer()
         refresh()
@@ -204,6 +208,7 @@ final class AppModel {
     }
 
     func discardVoice() {
+        recordLevels = []
         core.voiceDiscard()
         refresh()
     }
@@ -211,6 +216,7 @@ final class AppModel {
     func sendVoice() {
         guard let jid = selected else { return }
         if let err = core.voiceSend(jid: jid) { show(err) }
+        recordLevels = []
         refresh()
     }
 
@@ -221,6 +227,7 @@ final class AppModel {
             MainActor.assumeIsolated {
                 guard let self else { return timer.invalidate() }
                 self.recording = self.core.voiceState()
+                if self.recording.active && !self.recording.paused { self.recordLevels.append(self.recording.level) }
                 if !self.recording.active { timer.invalidate() }
             }
         }

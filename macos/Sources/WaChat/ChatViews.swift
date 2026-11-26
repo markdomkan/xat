@@ -3,8 +3,8 @@ import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Apple Messages palette: blue outgoing, gray incoming.
-let accent = Color(nsColor: .systemBlue)
+// Messages layout with WhatsApp's green for outgoing bubbles and accents, so it never looks like Messages itself.
+let accent = Color(red: 0.11, green: 0.67, blue: 0.38)
 let incomingBubble = Color(nsColor: NSColor(name: nil) { appearance in
     appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         ? NSColor(calibratedRed: 0.23, green: 0.23, blue: 0.24, alpha: 1)
@@ -715,8 +715,13 @@ struct VoiceBar: View {
                             .foregroundStyle(accent).frame(width: 22)
                     }
                     .buttonStyle(.plain)
-                    ProgressView(value: previewing && model.playback.duration > 0 ? min(model.playback.position / model.playback.duration, 1) : 0)
-                        .tint(accent)
+                    Waveform(levels: model.recordLevels.map { UInt8(min(100, sqrt(max($0, 0)) * 100)) }, seed: "recording",
+                             progress: previewing && model.playback.duration > 0 ? min(model.playback.position / model.playback.duration, 1) : 0,
+                             tint: accent) { fraction in
+                        if !previewing { model.core.voicePreviewToggle() }
+                        model.core.seek(fraction: fraction)
+                    }
+                    .frame(height: 24)
                     Text(duration(UInt32(previewing ? model.playback.position : r.seconds))).monospacedDigit()
                     Button { model.recordVoice() } label: {
                         Image(systemName: "mic.fill").foregroundStyle(.red).frame(width: 22)
@@ -725,7 +730,8 @@ struct VoiceBar: View {
                 } else {
                     Image(systemName: "record.circle.fill").foregroundStyle(.red).symbolEffect(.pulse)
                     Text(duration(UInt32(r.seconds))).monospacedDigit()
-                    LevelMeter(level: Double(r.level))
+                    LiveWaveform(levels: model.recordLevels)
+                        .frame(height: 24)
                     Button { model.pauseVoice() } label: {
                         Image(systemName: "pause.fill").foregroundStyle(.red).frame(width: 22)
                     }
@@ -744,18 +750,27 @@ struct VoiceBar: View {
     }
 }
 
-struct LevelMeter: View {
-    let level: Double
+/// Scrolling waveform of the last few seconds of microphone input, newest on the right.
+struct LiveWaveform: View {
+    let levels: [Float]
+    private let barCount = 48
 
     var body: some View {
+        let recent = Array(levels.suffix(barCount))
+        let bars = Array(repeating: Float(0), count: barCount - recent.count) + recent
         GeometryReader { geo in
-            Capsule().fill(.quaternary)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(Color.red.gradient).frame(width: max(6, geo.size.width * level))
-                        .animation(.linear(duration: 0.1), value: level)
+            let gap: CGFloat = 2
+            let w = max(1.5, (geo.size.width - CGFloat(barCount - 1) * gap) / CGFloat(barCount))
+            HStack(alignment: .center, spacing: gap) {
+                ForEach(bars.indices, id: \.self) { i in
+                    Capsule()
+                        .fill(Color.red.opacity(i < barCount - recent.count ? 0.25 : 0.9))
+                        .frame(width: w, height: max(3, geo.size.height * CGFloat(min(1, sqrt(max(bars[i], 0)) * 1.3))))
                 }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.linear(duration: 0.1), value: levels.count)
         }
-        .frame(height: 6)
     }
 }
 
