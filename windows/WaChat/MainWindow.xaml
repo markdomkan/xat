@@ -1,0 +1,298 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window x:Class="WaChat.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:WaChat"
+        Title="WaChat">
+
+  <Grid x:Name="Root" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="40" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- Title bar (content extends into it, Mica behind) -->
+    <Grid x:Name="AppTitleBar" Padding="16,0,0,0">
+      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <FontIcon Glyph="&#xE8BD;" FontSize="14" Foreground="{StaticResource WaAccentBrush}" />
+        <TextBlock Text="WaChat" Style="{StaticResource CaptionTextBlockStyle}" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Starting / logged out -->
+    <StackPanel x:Name="StartingView" Grid.Row="1" Spacing="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <ProgressRing x:Name="StartingRing" IsActive="True" Width="40" Height="40" />
+      <TextBlock x:Name="StartingText" Text="Starting…" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+      <TextBlock x:Name="StartingDetail" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+    </StackPanel>
+
+    <!-- QR pairing -->
+    <Grid x:Name="PairingView" Grid.Row="1" Visibility="Collapsed" ColumnSpacing="48" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Spacing="14" VerticalAlignment="Center" MaxWidth="380">
+        <TextBlock Text="Link WaChat to your phone" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
+        <TextBlock Text="1. Open WhatsApp on your phone" Style="{StaticResource BodyLargeTextBlockStyle}" />
+        <TextBlock Text="2. Go to Settings → Linked devices → Link a device" Style="{StaticResource BodyLargeTextBlockStyle}" TextWrapping="Wrap" />
+        <TextBlock Text="3. Scan this code" Style="{StaticResource BodyLargeTextBlockStyle}" />
+      </StackPanel>
+      <Border Grid.Column="1" Background="White" CornerRadius="16" Padding="16">
+        <Image x:Name="QrImage" Width="280" Height="280" />
+      </Border>
+    </Grid>
+
+    <!-- Main split view -->
+    <Grid x:Name="MainView" Grid.Row="1" Visibility="Collapsed">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="340" MinWidth="260" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Sidebar -->
+      <Grid Padding="8,0,4,8" RowSpacing="8">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search" QueryIcon="Find" TextChanged="OnSearchChanged" Margin="4,0" />
+        <InfoBar x:Name="StatusBar" Grid.Row="1" IsClosable="False" IsOpen="False" Margin="4,0" />
+        <ListView x:Name="ChatList" Grid.Row="2" SelectionMode="Single"
+                  SelectionChanged="OnChatSelected" ContainerContentChanging="OnChatContainerChanging">
+          <ListView.ItemTemplate>
+            <DataTemplate x:DataType="local:ChatVM">
+              <Grid Padding="0,8" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <PersonPicture Width="44" Height="44" DisplayName="{x:Bind Name}" ProfilePicture="{x:Bind Avatar}" />
+                <Grid Grid.Column="1" RowSpacing="2" VerticalAlignment="Center">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                  <TextBlock Grid.Column="1" Text="{x:Bind Time}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind TimeBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                  <TextBlock Grid.Row="1" Text="{x:Bind Preview}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                  <Border Grid.Row="1" Grid.Column="1" Visibility="{x:Bind UnreadVisibility}" Background="{StaticResource WaAccentBrush}"
+                          CornerRadius="9" MinWidth="18" Height="18" Padding="5,0" Margin="8,0,0,0" HorizontalAlignment="Right">
+                    <TextBlock Text="{x:Bind Unread}" FontSize="11" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                </Grid>
+              </Grid>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+      </Grid>
+
+      <!-- Conversation -->
+      <Grid Grid.Column="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
+        <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+          <FontIcon Glyph="&#xE8BD;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+          <TextBlock Text="Select a chat to start messaging" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+
+        <Grid x:Name="Conversation" Visibility="Collapsed">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <!-- Header -->
+          <Grid Padding="20,12" ColumnSpacing="12" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <PersonPicture x:Name="HeaderAvatar" Width="36" Height="36" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock x:Name="HeaderName" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="HeaderSubtitle" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Messages -->
+          <ListView x:Name="MessageList" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="False" Padding="12,8"
+                    RightTapped="OnMessageRightTapped" ContainerContentChanging="OnMessageContainerChanging">
+            <ListView.ItemsPanel>
+              <ItemsPanelTemplate>
+                <ItemsStackPanel ItemsUpdatingScrollMode="KeepLastItemInView" VerticalAlignment="Bottom" />
+              </ItemsPanelTemplate>
+            </ListView.ItemsPanel>
+            <ListView.ItemContainerStyle>
+              <Style TargetType="ListViewItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="4,1" />
+                <Setter Property="MinHeight" Value="0" />
+              </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+              <DataTemplate x:DataType="local:MessageVM">
+                <StackPanel>
+                  <Border Visibility="{x:Bind DayVisibility}" HorizontalAlignment="Center" Margin="0,10,0,6" Padding="12,3" CornerRadius="10"
+                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <TextBlock Text="{x:Bind DayLabel}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                  </Border>
+                  <Border HorizontalAlignment="{x:Bind Alignment}" MaxWidth="520" Margin="{x:Bind BubbleMargin}" Padding="{x:Bind BubblePadding}"
+                          CornerRadius="12" Background="{x:Bind Bubble}" BorderBrush="{x:Bind BubbleStroke}" BorderThickness="1">
+                    <StackPanel Spacing="4">
+                      <TextBlock Visibility="{x:Bind SenderVisibility}" Text="{x:Bind Sender}" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource WaAccentBrush}" />
+
+                      <!-- Image / sticker / video -->
+                      <Grid Visibility="{x:Bind VisualVisibility}" Width="{x:Bind VisualWidth}" Height="{x:Bind VisualHeight}" CornerRadius="8"
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}" Tapped="OnVisualTapped">
+                        <Image Source="{x:Bind Visual, Mode=OneWay}" Stretch="UniformToFill" />
+                        <Border Visibility="{x:Bind PlayVisibility, Mode=OneWay}" Width="52" Height="52" CornerRadius="26" Background="#99000000"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <FontIcon Glyph="{x:Bind VisualGlyph, Mode=OneWay}" Foreground="White" FontSize="20" />
+                        </Border>
+                        <ProgressRing IsActive="{x:Bind Downloading, Mode=OneWay}" Width="36" Height="36" />
+                        <Border Visibility="{x:Bind DurationVisibility}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
+                                HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                          <TextBlock Text="{x:Bind DurationText}" Foreground="White" FontSize="12" />
+                        </Border>
+                      </Grid>
+
+                      <!-- Audio / voice note -->
+                      <Grid Visibility="{x:Bind AudioVisibility}" ColumnSpacing="10" Width="260">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button Click="OnPlayClicked" Width="40" Height="40" CornerRadius="20" Padding="0" Style="{StaticResource AccentButtonStyle}">
+                          <FontIcon Glyph="{x:Bind PlayGlyph, Mode=OneWay}" FontSize="14" />
+                        </Button>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                          <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="1" />
+                          <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="{x:Bind AudioGlyph}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind AudioTime, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Grid>
+
+                      <!-- Document -->
+                      <Grid Visibility="{x:Bind DocVisibility}" ColumnSpacing="10" MinWidth="240">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" />
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE8A5;" FontSize="28" Foreground="{StaticResource WaAccentBrush}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                          <TextBlock Text="{x:Bind FileName}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{x:Bind FileSize}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="{x:Bind DocAction}" Click="OnDocClicked" VerticalAlignment="Center" />
+                      </Grid>
+
+                      <!-- Text -->
+                      <TextBlock Visibility="{x:Bind TextVisibility}" Text="{x:Bind Text}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                 FontStyle="{x:Bind TextStyle}" Foreground="{x:Bind TextBrush}" />
+
+                      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                        <TextBlock Text="{x:Bind Meta}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </DataTemplate>
+            </ListView.ItemTemplate>
+          </ListView>
+
+          <!-- Composer -->
+          <Grid Grid.Row="2" Margin="16,8,16,16" Padding="10" CornerRadius="20" RowSpacing="8"
+                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Grid x:Name="EditBanner" Visibility="Collapsed" ColumnSpacing="8" Padding="4,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="Editing message" FontWeight="SemiBold" Foreground="{StaticResource WaAccentBrush}" VerticalAlignment="Center" />
+              <TextBlock x:Name="EditPreview" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Click="OnCancelEdit" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Cancel (Esc)">
+                <FontIcon Glyph="&#xE711;" FontSize="12" />
+              </Button>
+            </Grid>
+
+            <ScrollViewer Grid.Row="1" x:Name="AttachmentsScroller" Visibility="Collapsed" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="AttachmentsPanel" Orientation="Horizontal" Spacing="6" />
+            </ScrollViewer>
+
+            <!-- Text input row -->
+            <Grid x:Name="InputRow" Grid.Row="2" ColumnSpacing="8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Button x:Name="AttachButton" Click="OnAttach" Width="40" Height="40" CornerRadius="20" Padding="0" VerticalAlignment="Bottom"
+                      ToolTipService.ToolTip="Attach photos, videos or files (or drop them on the window)">
+                <FontIcon Glyph="&#xE723;" FontSize="16" />
+              </Button>
+              <TextBox x:Name="Draft" Grid.Column="1" PlaceholderText="Message" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
+                       VerticalAlignment="Center" TextChanged="OnDraftChanged" PreviewKeyDown="OnDraftKeyDown" />
+              <Button x:Name="SendButton" Grid.Column="2" Click="OnSend" Width="40" Height="40" CornerRadius="20" Padding="0" Visibility="Collapsed"
+                      Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" ToolTipService.ToolTip="Send (Enter)">
+                <FontIcon x:Name="SendGlyph" Glyph="&#xE724;" FontSize="16" />
+              </Button>
+              <Button x:Name="MicButton" Grid.Column="2" Click="OnRecord" Width="40" Height="40" CornerRadius="20" Padding="0"
+                      VerticalAlignment="Bottom" ToolTipService.ToolTip="Record a voice note">
+                <FontIcon Glyph="&#xE720;" FontSize="16" />
+              </Button>
+            </Grid>
+
+            <!-- Voice note bar -->
+            <Grid x:Name="VoiceBar" Grid.Row="2" Visibility="Collapsed" ColumnSpacing="10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Button Click="OnVoiceDiscard" Width="40" Height="40" CornerRadius="20" Padding="0" ToolTipService.ToolTip="Discard">
+                <FontIcon Glyph="&#xE74D;" FontSize="16" Foreground="IndianRed" />
+              </Button>
+              <Button x:Name="VoicePreviewButton" Grid.Column="1" Click="OnVoicePreview" Width="40" Height="40" CornerRadius="20" Padding="0" ToolTipService.ToolTip="Listen">
+                <FontIcon x:Name="VoicePreviewGlyph" Glyph="&#xE768;" FontSize="16" />
+              </Button>
+              <Ellipse x:Name="RecDot" Grid.Column="1" Width="12" Height="12" Fill="Red" VerticalAlignment="Center" HorizontalAlignment="Center" />
+              <TextBlock x:Name="VoiceTime" Grid.Column="2" Text="0:00" VerticalAlignment="Center" MinWidth="40" />
+              <ProgressBar x:Name="VoiceMeter" Grid.Column="3" Maximum="1" VerticalAlignment="Center" />
+              <Button x:Name="VoicePauseResume" Grid.Column="4" Click="OnVoicePauseResume" Width="40" Height="40" CornerRadius="20" Padding="0">
+                <FontIcon x:Name="VoicePauseGlyph" Glyph="&#xE769;" FontSize="16" Foreground="IndianRed" />
+              </Button>
+              <Button Grid.Column="5" Click="OnVoiceSend" Width="40" Height="40" CornerRadius="20" Padding="0"
+                      Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Send voice note">
+                <FontIcon Glyph="&#xE724;" FontSize="16" />
+              </Button>
+            </Grid>
+          </Grid>
+
+          <InfoBar x:Name="Toast" Grid.Row="1" IsOpen="False" Severity="Informational" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+        </Grid>
+      </Grid>
+    </Grid>
+
+    <Border x:Name="DropHint" Grid.RowSpan="2" Visibility="Collapsed" Margin="10" CornerRadius="12" BorderThickness="3"
+            BorderBrush="{StaticResource WaAccentBrush}" IsHitTestVisible="False" />
+  </Grid>
+</Window>

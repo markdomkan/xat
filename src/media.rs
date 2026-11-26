@@ -263,12 +263,17 @@ fn to_jpeg(img: &image::DynamicImage, quality: u8) -> anyhow::Result<Vec<u8>> {
 
 /// Best effort: grab a frame with ffmpeg if it happens to be installed.
 fn video_thumbnail(path: &Path) -> Option<Vec<u8>> {
-    let out = std::process::Command::new("ffmpeg")
-        .args(["-loglevel", "error", "-ss", "0.5", "-i"])
+    let mut cmd = std::process::Command::new("ffmpeg");
+    cmd.args(["-loglevel", "error", "-ss", "0.5", "-i"])
         .arg(path)
-        .args(["-frames:v", "1", "-vf", "scale=100:-2", "-f", "image2", "-c:v", "mjpeg", "-"])
-        .output()
-        .ok()?;
+        .args(["-frames:v", "1", "-vf", "scale=100:-2", "-f", "image2", "-c:v", "mjpeg", "-"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let out = cmd.output().ok()?;
     (out.status.success() && !out.stdout.is_empty()).then_some(out.stdout)
 }
 
