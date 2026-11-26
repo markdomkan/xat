@@ -145,7 +145,7 @@
                   <Border HorizontalAlignment="{x:Bind Alignment}" MaxWidth="520" Margin="{x:Bind BubbleMargin}" Padding="{x:Bind BubblePadding}"
                           CornerRadius="12" Background="{x:Bind Bubble}" BorderBrush="{x:Bind BubbleStroke}" BorderThickness="1">
                     <StackPanel Spacing="4">
-                      <TextBlock Visibility="{x:Bind SenderVisibility}" Text="{x:Bind Sender}" FontWeight="SemiBold" FontSize="12" Foreground="{StaticResource WaAccentBrush}" />
+                      <TextBlock Visibility="{x:Bind SenderVisibility}" Text="{x:Bind Sender}" FontWeight="SemiBold" FontSize="12" Foreground="{x:Bind SenderBrush}" />
 
                       <!-- Image / sticker / video -->
                       <Grid Visibility="{x:Bind VisualVisibility}" Width="{x:Bind VisualWidth}" Height="{x:Bind VisualHeight}" CornerRadius="8"

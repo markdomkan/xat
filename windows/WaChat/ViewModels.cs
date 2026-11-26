@@ -20,6 +20,22 @@ static class Ui
 
     public static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
+    static readonly Color[] senderPalette =
+    {
+        Color.FromArgb(255, 227, 66, 163), Color.FromArgb(255, 31, 122, 237), Color.FromArgb(255, 33, 153, 84),
+        Color.FromArgb(255, 224, 107, 26), Color.FromArgb(255, 143, 84, 230), Color.FromArgb(255, 5, 153, 168),
+        Color.FromArgb(255, 214, 51, 61), Color.FromArgb(255, 184, 135, 5), Color.FromArgb(255, 84, 107, 245),
+        Color.FromArgb(255, 107, 153, 26), Color.FromArgb(255, 237, 89, 115), Color.FromArgb(255, 69, 140, 199),
+    };
+
+    /// Same stable per-person colour as the Mac app (FNV-1a hash of the jid).
+    public static Brush SenderBrush(string key)
+    {
+        ulong h = 1469598103934665603;
+        foreach (var b in System.Text.Encoding.UTF8.GetBytes(key)) { h ^= b; h *= 1099511628211; }
+        return new SolidColorBrush(senderPalette[(int)(h % (ulong)senderPalette.Length)]);
+    }
+
     public static Visibility Show(bool v) => v ? Visibility.Visible : Visibility.Collapsed;
 
     static readonly Dictionary<string, BitmapImage> cache = new();
@@ -138,6 +154,7 @@ public sealed class MessageVM : INotifyPropertyChanged
     public Brush BubbleStroke => IsSticker || Item.FromMe ? Ui.Transparent : Ui.Res("CardStrokeColorDefaultBrush");
     public Visibility SenderVisibility => Ui.Show(isGroup && !Item.FromMe && !string.IsNullOrEmpty(Item.SenderName));
     public string Sender => Item.SenderName ?? "";
+    public Brush SenderBrush => Ui.SenderBrush(Item.SenderJid ?? Sender);
 
     // Text
     public bool HasText => Item.Deleted || !string.IsNullOrEmpty(Item.Text);

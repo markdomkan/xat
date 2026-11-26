@@ -286,7 +286,8 @@ struct MessageRow: View {
                 if showAvatar {
                     Group {
                         if grouping.last, let name = message.senderName {
-                            Avatar(jid: name, name: name, path: nil, size: 28, fetch: false)
+                            Avatar(jid: message.senderJid ?? name, name: name, path: message.senderAvatarPath,
+                                   size: 28, fetch: message.senderJid != nil)
                         } else {
                             Color.clear
                         }
@@ -295,7 +296,9 @@ struct MessageRow: View {
                 }
                 VStack(alignment: fromMe ? .trailing : .leading, spacing: 2) {
                     if isGroup, !fromMe, grouping.first, let name = message.senderName {
-                        Text(name).font(.caption).foregroundStyle(.secondary).padding(.leading, 12)
+                        Text(name).font(.caption.weight(.semibold))
+                            .foregroundStyle(senderColor(message.senderJid ?? name))
+                            .padding(.leading, 12)
                     }
                     if let media, isVisual {
                         MediaView(message: message, media: media, preview: $preview)
@@ -726,6 +729,22 @@ struct LevelMeter: View {
 }
 
 // MARK: - Helpers
+
+/// WhatsApp-style per-person name colours in groups: a fixed palette picked by a stable hash of the jid.
+private let senderPalette: [Color] = [
+    Color(red: 0.89, green: 0.26, blue: 0.64), Color(red: 0.12, green: 0.48, blue: 0.93),
+    Color(red: 0.13, green: 0.60, blue: 0.33), Color(red: 0.88, green: 0.42, blue: 0.10),
+    Color(red: 0.56, green: 0.33, blue: 0.90), Color(red: 0.02, green: 0.60, blue: 0.66),
+    Color(red: 0.84, green: 0.20, blue: 0.24), Color(red: 0.72, green: 0.53, blue: 0.02),
+    Color(red: 0.33, green: 0.42, blue: 0.96), Color(red: 0.42, green: 0.60, blue: 0.10),
+    Color(red: 0.93, green: 0.35, blue: 0.45), Color(red: 0.27, green: 0.55, blue: 0.78),
+]
+
+func senderColor(_ key: String) -> Color {
+    var h: UInt64 = 1469598103934665603
+    for b in key.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+    return senderPalette[Int(h % UInt64(senderPalette.count))]
+}
 
 @MainActor
 final class ImageCache {

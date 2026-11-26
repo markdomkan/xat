@@ -80,6 +80,9 @@ pub struct MessageItem {
     pub id: String,
     pub from_me: bool,
     pub sender_name: Option<String>,
+    /// Canonical jid of the sender in group chats (phone-number form when known).
+    pub sender_jid: Option<String>,
+    pub sender_avatar_path: Option<String>,
     pub text: String,
     pub ts: i64,
     pub edited: bool,
@@ -280,7 +283,12 @@ impl WaCore {
             .map(|m| {
                 let sent = !m.id.starts_with("local-");
                 let age = now - m.ts;
+                let sender_jid = (is_group(&jid) && !m.from_me)
+                    .then(|| m.sender_jid.as_deref().map(|s| st.canonical(s)))
+                    .flatten();
                 MessageItem {
+                    sender_avatar_path: sender_jid.as_deref().and_then(|s| avatar(&st, s)),
+                    sender_jid,
                     id: m.id.clone(),
                     from_me: m.from_me,
                     sender_name: (is_group(&jid) && !m.from_me).then(|| {
