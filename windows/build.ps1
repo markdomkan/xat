@@ -1,0 +1,49 @@
+# Build the Windows app: Rust core -> C# bindings -> WinUI 3 app (-> optional installer).
+#   .\windows\build.ps1                 # native build for this machine (arm64 or x64)
+#   .\windows\build.ps1 -Arch x64 -Installer
+param(
+    [ValidateSet("arm64", "x64")] [string] $Arch = $(if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }),
+    [switch] $Installer
+)
+$ErrorActionPreference = "Stop"
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
+
+$target = if ($Arch -eq "arm64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
+$platform = if ($Arch -eq "arm64") { "ARM64" } else { "x64" }
+
+# The MSVC linker and SDK come from the VS developer environment.
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$vs = & $vswhere -latest -products * -property installationPath
+$hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
+$devArch = if ($Arch -eq "arm64") { "arm64" } else { "amd64" }
+& "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch $devArch -HostArch $hostArch -SkipAutomaticLocation | Out-Null
+
+Write-Host "== Rust core ($target)"
+rustup target add $target | Out-Null
+cargo build --release --lib --target $target
+if ($LASTEXITCODE) { throw "cargo build failed" }
+$dll = "target\$target\release\wachat_core.dll"
+
+Write-Host "== C# bindings"
+if (-not (Get-Command uniffi-bindgen-cs -ErrorAction SilentlyContinue)) {
+    cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag "v0.12.0+v0.32.0"
+}
+uniffi-bindgen-cs --library $dll --out-dir windows\WaChat\Generated
+if ($LASTEXITCODE) { throw "bindgen failed" }
+New-Item -ItemType Directory -Force windows\WaChat\native | Out-Null
+Copy-Item $dll windows\WaChat\native\ -Force
+
+Write-Host "== WinUI app ($platform)"
+$out = "dist\WaChat-$Arch"
+dotnet publish windows\WaChat\WaChat.csproj -c Release -r "win-$Arch" -p:Platform=$platform -o $out
+if ($LASTEXITCODE) { throw "dotnet publish failed" }
+Write-Host "Built $root\$out\WaChat.exe"
+
+if ($Installer) {
+    Write-Host "== Installer"
+    $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+    if (-not (Test-Path $iscc)) { $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" }
+    & $iscc "/DArch=$Arch" windows\installer.iss
+    if ($LASTEXITCODE) { throw "installer failed" }
+}

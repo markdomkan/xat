@@ -3,6 +3,9 @@
 #if AppVersion == ""
   #define AppVersion "0.1.0"
 #endif
+#ifndef Arch
+  #define Arch "x64"
+#endif
 
 [Setup]
 AppId={{5D7C2B7E-6A0F-4E59-9C1B-0B7A4A1E2C11}
@@ -13,9 +16,14 @@ DefaultDirName={localappdata}\Programs\WaChat
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=WaChat-Setup-x64
+OutputBaseFilename=WaChat-Setup-{#Arch}
+#if Arch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -26,7 +34,7 @@ CloseApplications=yes
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
-Source: "..\dist\WaChat\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "..\dist\WaChat-{#Arch}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
 Name: "{autoprograms}\WaChat"; Filename: "{app}\WaChat.exe"
