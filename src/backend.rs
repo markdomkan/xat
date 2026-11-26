@@ -1,0 +1,646 @@
+//! WhatsApp connection: runs on its own Tokio runtime thread, translates
+//! protocol events into `AppState` updates and executes UI commands.
+
+use crate::media::{self, Outgoing};
+use crate::store::{AppState, Avatar, Media, MediaKind, Msg, Status, avatar_dir, is_group, media_dir, safe_name, strip_device};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::{Semaphore, mpsc};
+use whatsapp_rust::UploadOptions;
+use whatsapp_rust::prelude::*;
+
+pub type Shared = Arc<Mutex<AppState>>;
+/// Called whenever state changed and the UI should redraw.
+pub type Notify = Arc<dyn Fn() + Send + Sync>;
+
+pub enum Command {
+    Send { chat: String, text: String },
+    SendFile { chat: String, path: PathBuf, caption: String },
+    SendVoice { chat: String, samples: Vec<f32>, rate: u32 },
+    Download { chat: String, id: String },
+    FetchAvatar { jid: String },
+    Edit { chat: String, id: String, text: String },
+    DeleteForEveryone { chat: String, id: String },
+    DeleteForMe { chat: String, id: String, from_me: bool, sender: Option<String>, ts: i64 },
+    /// (message id, sender jid for group messages)
+    MarkRead { chat: String, ids: Vec<(String, Option<String>)> },
+}
+
+pub fn spawn(state: Shared, repaint: Notify) -> mpsc::UnboundedSender<Command> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    std::thread::Builder::new()
+        .name("whatsapp".into())
+        .spawn(move || {
+            let rt = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(run(state, repaint, rx));
+        })
+        .expect("spawn backend thread");
+    tx
+}
+
+fn set_status(state: &Shared, status: Status) {
+    state.lock().unwrap().status = status;
+}
+
+fn toast(state: &Shared, text: impl Into<String>) {
+    state.lock().unwrap().toast = Some(text.into());
+}
+
+async fn run(state: Shared, repaint: Notify, mut rx: mpsc::UnboundedReceiver<Command>) {
+    let db = crate::store::data_dir().join("whatsapp.db");
+    let backend = match SqliteStore::new(db.to_string_lossy().as_ref()).await {
+        Ok(b) => b,
+        Err(e) => {
+            set_status(&state, Status::Disconnected(format!("Database error: {e}")));
+            return;
+        }
+    };
+
+    let ev_state = state.clone();
+    let ev_repaint = repaint.clone();
+    let bot = Bot::builder()
+        .with_backend(backend)
+        .with_push_name("WaChat")
+        .on_event(move |event, client| {
+            let state = ev_state.clone();
+            let repaint = ev_repaint.clone();
+            async move {
+                handle_event(&state, &event, &client).await;
+                repaint();
+            }
+        })
+        .build()
+        .await;
+
+    let bot = match bot {
+        Ok(b) => b,
+        Err(e) => {
+            set_status(&state, Status::Disconnected(format!("Startup error: {e}")));
+            repaint();
+            return;
+        }
+    };
+    let handle = bot.spawn();
+    let client = handle.client();
+
+    // Periodically flush chats to disk.
+    let save_state = state.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            save_state.lock().unwrap().save();
+        }
+    });
+
+    // Limits so scrolling a long chat list doesn't fire hundreds of requests at once.
+    let avatar_limit = Arc::new(Semaphore::new(4));
+    let download_limit = Arc::new(Semaphore::new(3));
+
+    while let Some(cmd) = rx.recv().await {
+        let client = client.clone();
+        let state = state.clone();
+        let repaint = repaint.clone();
+        let avatar_limit = avatar_limit.clone();
+        let download_limit = download_limit.clone();
+        tokio::spawn(async move {
+            match cmd {
+                Command::Send { chat, text } => send_text(&client, &state, chat, text).await,
+                Command::SendFile { chat, path, caption } => {
+                    let prepared = tokio::task::spawn_blocking(move || {
+                        let r = media::prepare_file(&path);
+                        (r, path)
+                    })
+                    .await;
+                    match prepared {
+                        Ok((Ok(o), path)) => send_media(&client, &state, &repaint, chat, o, caption, Some(path)).await,
+                        Ok((Err(e), _)) => toast(&state, format!("Could not read file: {e}")),
+                        Err(e) => toast(&state, format!("Could not read file: {e}")),
+                    }
+                }
+                Command::SendVoice { chat, samples, rate } => {
+                    match tokio::task::spawn_blocking(move || crate::audio::encode_voice(&samples, rate)).await {
+                        Ok(Ok((data, seconds, waveform))) => {
+                            let o = Outgoing {
+                                kind: MediaKind::Voice,
+                                mime: "audio/ogg; codecs=opus".into(),
+                                data,
+                                file_name: "voice.ogg".into(),
+                                width: 0,
+                                height: 0,
+                                seconds,
+                                thumbnail: None,
+                                waveform: Some(waveform),
+                            };
+                            send_media(&client, &state, &repaint, chat, o, String::new(), None).await
+                        }
+                        Ok(Err(e)) => toast(&state, format!("Could not encode audio: {e}")),
+                        Err(e) => toast(&state, format!("Could not encode audio: {e}")),
+                    }
+                }
+                Command::Download { chat, id } => {
+                    let _permit = download_limit.acquire().await;
+                    download(&client, &state, chat, id).await
+                }
+                Command::FetchAvatar { jid } => {
+                    let _permit = avatar_limit.acquire().await;
+                    fetch_avatar(&client, &state, jid).await
+                }
+                Command::MarkRead { chat, ids } => mark_read(&client, chat, ids).await,
+                Command::Edit { chat, id, text } => edit(&client, &state, chat, id, text).await,
+                Command::DeleteForEveryone { chat, id } => delete_for_everyone(&client, &state, chat, id).await,
+                Command::DeleteForMe { chat, id, from_me, sender, ts } => {
+                    delete_for_me(&client, &state, chat, id, from_me, sender, ts).await
+                }
+            }
+            repaint();
+        });
+    }
+}
+
+fn now_ts() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+fn local_id() -> String {
+    format!("local-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0))
+}
+
+/// Replace the optimistic local id with the server id (or mark as failed).
+fn finish_send(state: &Shared, chat: &str, local_id: &str, result: Result<String, String>) {
+    let mut st = state.lock().unwrap();
+    if let Some(m) = st.find_msg_mut(chat, local_id) {
+        match result {
+            Ok(id) => m.id = id,
+            Err(e) => m.text = format!("{}\n⚠ Not sent: {e}", m.text).trim().to_string(),
+        }
+    }
+    st.dirty = true;
+}
+
+async fn send_text(client: &Client, state: &Shared, chat: String, text: String) {
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => return toast(state, format!("Invalid chat {chat}: {e}")),
+    };
+    // Optimistic local echo so the UI updates instantly.
+    let id = local_id();
+    state.lock().unwrap().push_message(
+        &chat,
+        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: text.clone(), ts: now_ts(), media: None, edited: false, deleted: false },
+        false,
+    );
+    let res = client.send_message(jid, wa::Message::text(&text)).await;
+    finish_send(state, &chat, &id, res.map(|r| r.message_id).map_err(|e| e.to_string()));
+}
+
+async fn send_media(
+    client: &Client,
+    state: &Shared,
+    repaint: &Notify,
+    chat: String,
+    o: Outgoing,
+    caption: String,
+    source: Option<PathBuf>,
+) {
+    let jid: Jid = match chat.parse() {
+        Ok(j) => j,
+        Err(e) => return toast(state, format!("Invalid chat {chat}: {e}")),
+    };
+    let id = local_id();
+
+    // Keep a local copy so the message can be shown/played immediately and later.
+    let mut media = Media {
+        kind: o.kind,
+        mime: o.mime.clone(),
+        file_name: (o.kind == MediaKind::Document).then(|| o.file_name.clone()),
+        size: o.data.len() as u64,
+        width: o.width,
+        height: o.height,
+        seconds: o.seconds,
+        proto: String::new(),
+        thumb: None,
+        local: None,
+    };
+    let local = media::local_path(&id, &media);
+    let local = if std::fs::write(&local, &o.data).is_ok() {
+        Some(local.to_string_lossy().into_owned())
+    } else {
+        source.map(|p| p.to_string_lossy().into_owned())
+    };
+    media.local = local;
+    if let Some(t) = &o.thumbnail {
+        let p = media_dir().join(format!("{}.thumb.jpg", safe_name(&id)));
+        if std::fs::write(&p, t).is_ok() {
+            media.thumb = Some(p.to_string_lossy().into_owned());
+        }
+    }
+    state.lock().unwrap().push_message(
+        &chat,
+        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: caption.clone(), ts: now_ts(), media: Some(media), edited: false, deleted: false },
+        false,
+    );
+    {
+        let mut st = state.lock().unwrap();
+        st.downloading.insert(id.clone()); // shows a spinner while uploading
+    }
+    repaint();
+
+    let result = async {
+        let up = client
+            .upload(o.data.clone(), media::media_type(o.kind), UploadOptions::default())
+            .await
+            .map_err(|e| format!("upload failed: {e}"))?;
+        let msg = media::build_message(&o, &up, &caption);
+        let proto = media::extract(&msg, &id).map(|(m, _)| m.proto);
+        let sent = client.send_message(jid, msg).await.map_err(|e| e.to_string())?;
+        Ok::<_, String>((sent.message_id, proto))
+    }
+    .await;
+
+    let mut st = state.lock().unwrap();
+    st.downloading.remove(&id);
+    if let Ok((_, Some(proto))) = &result
+        && let Some(m) = st.find_msg_mut(&chat, &id)
+        && let Some(media) = &mut m.media
+    {
+        media.proto = proto.clone();
+    }
+    drop(st);
+    finish_send(state, &chat, &id, result.map(|r| r.0));
+}
+
+async fn download(client: &Client, state: &Shared, chat: String, id: String) {
+    let media = {
+        let mut st = state.lock().unwrap();
+        if st.downloading.contains(&id) {
+            return;
+        }
+        let Some(media) = st.find_msg_mut(&chat, &id).and_then(|m| m.media.clone()) else { return };
+        if media.proto.is_empty() {
+            return;
+        }
+        st.downloading.insert(id.clone());
+        media
+    };
+    let result = media::download(client, &id, &media).await;
+    let mut st = state.lock().unwrap();
+    st.downloading.remove(&id);
+    match result {
+        Ok(path) => {
+            if let Some(m) = st.find_msg_mut(&chat, &id)
+                && let Some(media) = &mut m.media
+            {
+                media.local = Some(path);
+            }
+            st.dirty = true;
+        }
+        Err(e) => {
+            log::warn!("download {id} failed: {e}");
+            st.failed.insert(id);
+            st.toast = Some(format!("Download failed: {e}"));
+        }
+    }
+}
+
+async fn fetch_avatar(client: &Client, state: &Shared, jid: String) {
+    let path = avatar_dir().join(format!("{}.jpg", safe_name(&jid)));
+    let none_marker = path.with_extension("none");
+    let fresh = |p: &PathBuf| {
+        std::fs::metadata(p)
+            .and_then(|m| m.modified())
+            .map(|t| t.elapsed().unwrap_or_default() < Duration::from_secs(3 * 24 * 3600))
+            .unwrap_or(false)
+    };
+    let set = |a: Avatar| {
+        state.lock().unwrap().avatars.insert(jid.clone(), a);
+    };
+    if fresh(&path) {
+        return set(Avatar::Path(path.to_string_lossy().into_owned()));
+    }
+    if fresh(&none_marker) {
+        return set(Avatar::None);
+    }
+    let Ok(j) = jid.parse::<Jid>() else { return set(Avatar::None) };
+    match client.contacts().get_profile_picture(&j, true).await {
+        Ok(Some(pic)) if !pic.url.is_empty() => {
+            let url = pic.url.clone();
+            let bytes = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<u8>> {
+                Ok(ureq::get(&url).call()?.into_body().read_to_vec()?)
+            })
+            .await;
+            match bytes {
+                Ok(Ok(b)) if std::fs::write(&path, &b).is_ok() => {
+                    let _ = std::fs::remove_file(&none_marker);
+                    set(Avatar::Path(path.to_string_lossy().into_owned()))
+                }
+                _ => set(Avatar::None),
+            }
+        }
+        Ok(_) => {
+            let _ = std::fs::write(&none_marker, b"");
+            set(Avatar::None)
+        }
+        Err(e) => {
+            log::debug!("profile picture for {jid}: {e}");
+            // Use a stale picture if we have one; otherwise show initials.
+            if path.exists() {
+                set(Avatar::Path(path.to_string_lossy().into_owned()))
+            } else {
+                set(Avatar::None)
+            }
+        }
+    }
+}
+
+async fn edit(client: &Client, state: &Shared, chat: String, id: String, text: String) {
+    let Ok(jid) = chat.parse::<Jid>() else { return };
+    let old = {
+        let mut st = state.lock().unwrap();
+        let old = st.find_msg_mut(&chat, &id).map(|m| (m.text.clone(), m.edited));
+        st.apply_edit(&chat, &id, &text);
+        old
+    };
+    if let Err(e) = client.edit_message(jid, id.clone(), wa::Message::text(&text)).await {
+        // Roll back the optimistic edit.
+        let mut st = state.lock().unwrap();
+        if let (Some(m), Some((t, edited))) = (st.find_msg_mut(&chat, &id), old) {
+            m.text = t;
+            m.edited = edited;
+        }
+        st.toast = Some(format!("Could not edit message: {e}"));
+    }
+}
+
+async fn delete_for_everyone(client: &Client, state: &Shared, chat: String, id: String) {
+    let Ok(jid) = chat.parse::<Jid>() else { return };
+    match client.revoke_message(jid, id.clone(), whatsapp_rust::send::RevokeType::Sender).await {
+        Ok(()) => state.lock().unwrap().apply_revoke(&chat, &id),
+        Err(e) => toast(state, format!("Could not delete message: {e}")),
+    }
+}
+
+async fn delete_for_me(client: &Client, state: &Shared, chat: String, id: String, from_me: bool, sender: Option<String>, ts: i64) {
+    // Remove locally right away; also sync the deletion to your other devices.
+    state.lock().unwrap().remove_message(&chat, &id);
+    if id.starts_with("local-") {
+        return;
+    }
+    let Ok(jid) = chat.parse::<Jid>() else { return };
+    let sender = sender.and_then(|s| s.parse::<Jid>().ok());
+    if let Err(e) = client.chat_actions().delete_message_for_me(&jid, sender.as_ref(), &id, from_me, true, Some(ts)).await {
+        log::warn!("delete for me sync failed: {e}");
+    }
+}
+
+async fn mark_read(client: &Client, chat: String, ids: Vec<(String, Option<String>)>) {
+    let Ok(chat_jid) = chat.parse::<Jid>() else { return };
+    // Read receipts are grouped per sender (required for groups).
+    let mut by_sender: std::collections::HashMap<Option<String>, Vec<String>> = Default::default();
+    for (id, sender) in ids {
+        by_sender.entry(sender).or_default().push(id);
+    }
+    for (sender, ids) in by_sender {
+        let sender_jid = sender.and_then(|s| s.parse::<Jid>().ok());
+        let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+        if let Err(e) = client.mark_as_read(&chat_jid, sender_jid.as_ref(), &refs).await {
+            log::warn!("mark_as_read failed: {e}");
+        }
+    }
+}
+
+/// Load all group names in one request.
+async fn refresh_groups(client: &Client, state: &Shared) {
+    match client.groups().get_participating().await {
+        Ok(groups) => {
+            let mut st = state.lock().unwrap();
+            for (jid, meta) in groups {
+                if !meta.subject.is_empty() {
+                    let chat = st.chat_mut(&jid.to_string());
+                    chat.name = Some(meta.subject.clone());
+                }
+            }
+        }
+        Err(e) => log::warn!("fetching groups failed: {e}"),
+    }
+}
+
+async fn handle_event(state: &Shared, event: &Event, client: &Arc<Client>) {
+    match event {
+        Event::PairingQrCode(q) => set_status(state, Status::Qr(q.code.clone())),
+        Event::PairSuccess(_) => set_status(state, Status::Syncing),
+        Event::Connected(_) => {
+            {
+                let mut st = state.lock().unwrap();
+                if st.status != Status::Syncing || !st.data.chats.is_empty() {
+                    st.status = Status::Connected;
+                }
+            }
+            let (client, state) = (client.clone(), state.clone());
+            tokio::spawn(async move { refresh_groups(&client, &state).await });
+        }
+        Event::OfflineSyncCompleted(_) => set_status(state, Status::Connected),
+        Event::Disconnected(_) => set_status(state, Status::Disconnected("Reconnecting…".into())),
+        Event::LoggedOut(_) => {
+            let mut st = state.lock().unwrap();
+            st.clear();
+            st.save();
+            st.status = Status::LoggedOut;
+        }
+        Event::Messages(batch) => {
+            let mut st = state.lock().unwrap();
+            for m in batch.iter() {
+                ingest_live(&mut st, &m.message, &m.info);
+            }
+            if st.status == Status::Syncing {
+                st.status = Status::Connected;
+            }
+        }
+        Event::HistorySync(h) => {
+            let h = h.clone();
+            let bg_state = state.clone();
+            // Decoding multi-MB history chunks is CPU work: keep it off the async workers.
+            let _ = tokio::task::spawn_blocking(move || {
+                if let Some(sync) = h.get() {
+                    ingest_history(&mut bg_state.lock().unwrap(), sync);
+                }
+            })
+            .await;
+            let mut st = state.lock().unwrap();
+            if st.status == Status::Syncing {
+                st.status = Status::Connected;
+            }
+        }
+        Event::GroupUpdate(_) => {
+            let (client, state) = (client.clone(), state.clone());
+            tokio::spawn(async move { refresh_groups(&client, &state).await });
+        }
+        Event::PictureUpdate(p) => {
+            // Force a re-fetch next time the avatar is shown.
+            let jid = p.jid.to_string();
+            let path = avatar_dir().join(format!("{}.jpg", safe_name(&jid)));
+            let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(path.with_extension("none"));
+            state.lock().unwrap().avatars.remove(&jid);
+        }
+        Event::ContactUpdate(c) => {
+            let mut st = state.lock().unwrap();
+            let a = &c.action;
+            if let (Some(lid), Some(pn)) = (&a.lid_jid, &a.pn_jid) {
+                st.add_lid_mapping(lid, pn);
+            }
+            let name = a.full_name.as_deref().or(a.first_name.as_deref()).unwrap_or("");
+            st.set_name(&c.jid.to_string(), name, true);
+        }
+        Event::PushNameUpdate(p) => {
+            state.lock().unwrap().set_name(&p.jid.to_string(), &p.new_push_name, false);
+        }
+        _ => {}
+    }
+}
+
+/// Body text and media for a message, or `None` for messages that should not
+/// be shown as a bubble (reactions, protocol/control messages, etc.).
+fn content(message: &wa::Message, id: &str) -> Option<(String, Option<Media>)> {
+    if let Some((media, caption)) = media::extract(message, id) {
+        return Some((caption, Some(media)));
+    }
+    if let Some(t) = message.text_content() {
+        return Some((t.to_string(), None));
+    }
+    let base = message.get_base_message();
+    if base.location_message.is_set() || base.live_location_message.is_set() {
+        return Some(("📍 Location".into(), None));
+    }
+    if let Some(m) = base.contact_message.as_option() {
+        return Some((format!("👤 {}", m.display_name.as_deref().unwrap_or("Contact")), None));
+    }
+    None
+}
+
+/// Handles edits and "deleted for everyone". Returns true if the message was one.
+fn apply_protocol(st: &mut AppState, chat: &str, message: &wa::Message) -> bool {
+    use wa::message::protocol_message::Type;
+    let Some(p) = message.get_base_message().protocol_message.as_option() else { return false };
+    let Some(target) = p.key.as_option().and_then(|k| k.id.clone()) else { return true };
+    match p.r#type {
+        Some(Type::REVOKE) => st.apply_revoke(chat, &target),
+        Some(Type::MESSAGE_EDIT) => {
+            if let Some(new) = p.edited_message.as_option() {
+                let text = new.text_content().or_else(|| new.get_caption()).unwrap_or_default().to_string();
+                st.apply_edit(chat, &target, &text);
+            }
+        }
+        _ => {}
+    }
+    true
+}
+
+fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo) {
+    if apply_protocol(st, &info.source.chat.to_string(), message) {
+        return;
+    }
+    let id = info.id.to_string();
+    let Some((text, media)) = content(message, &id) else { return };
+    let src = &info.source;
+    let chat = src.chat.to_string();
+    let sender = strip_device(&src.sender.to_string());
+
+    // Learn LID <-> phone number pairs so DMs don't split into two chats.
+    if !src.is_group {
+        let alt = if src.is_from_me { &src.recipient_alt } else { &src.sender_alt };
+        if let Some(alt) = alt {
+            let (a, b) = (chat.clone(), alt.to_string());
+            if a.ends_with("@lid") {
+                st.add_lid_mapping(&a, &b);
+            } else if b.ends_with("@lid") {
+                st.add_lid_mapping(&b, &a);
+            }
+        }
+    }
+    if !src.is_from_me && !info.push_name.is_empty() {
+        st.set_name(&sender, &info.push_name, false);
+    }
+    let msg = Msg {
+        id,
+        from_me: src.is_from_me,
+        sender_jid: src.is_group.then(|| sender.clone()),
+        sender: (src.is_group && !info.push_name.is_empty()).then(|| info.push_name.clone()),
+        text,
+        ts: info.timestamp.timestamp(),
+        media,
+        edited: false,
+        deleted: false,
+    };
+    st.push_message(&chat, msg, true);
+}
+
+fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
+    for m in &sync.phone_number_to_lid_mappings {
+        if let (Some(pn), Some(lid)) = (&m.pn_jid, &m.lid_jid) {
+            st.add_lid_mapping(lid, pn);
+        }
+    }
+    for p in &sync.pushnames {
+        if let (Some(id), Some(name)) = (&p.id, &p.pushname) {
+            st.set_name(id, name, false);
+        }
+    }
+    for conv in &sync.conversations {
+        if let (Some(lid), Some(pn)) = (&conv.lid_jid, &conv.pn_jid) {
+            st.add_lid_mapping(lid, pn);
+        }
+        let chat_jid = st.canonical(&conv.id);
+        if chat_jid.ends_with("@broadcast") || chat_jid.ends_with("@newsletter") {
+            continue;
+        }
+        let group = is_group(&chat_jid);
+        for hm in &conv.messages {
+            let Some(wmi) = hm.message.as_option() else { continue };
+            let Some(key) = wmi.key.as_option() else { continue };
+            let Some(inner) = wmi.message.as_option() else { continue };
+            if apply_protocol(st, &chat_jid, inner) {
+                continue;
+            }
+            let id = key.id.clone().unwrap_or_default();
+            let Some((text, media)) = content(inner, &id) else { continue };
+            let from_me = key.from_me.unwrap_or(false);
+            let sender_jid = if group {
+                key.participant.clone().or_else(|| wmi.participant.clone()).map(|s| strip_device(&s))
+            } else {
+                None
+            };
+            if let (Some(s), Some(n)) = (&sender_jid, &wmi.push_name) {
+                st.set_name(s, n, false);
+            } else if !group && !from_me && let Some(n) = &wmi.push_name {
+                // In 1:1 chats the sender is the chat itself.
+                st.set_name(&chat_jid, n, false);
+            }
+            let msg = Msg {
+                id,
+                from_me,
+                sender_jid,
+                sender: if group { wmi.push_name.clone() } else { None },
+                text,
+                ts: wmi.message_timestamp.unwrap_or(0) as i64,
+                media,
+                edited: false,
+                deleted: false,
+            };
+            st.push_message(&chat_jid, msg, false);
+        }
+        let ts = conv.conversation_timestamp.or(conv.last_msg_timestamp).unwrap_or(0) as i64;
+        let chat = st.chat_mut(&chat_jid);
+        chat.last_ts = chat.last_ts.max(ts);
+        chat.unread = conv.unread_count.unwrap_or(chat.unread);
+        if let Some(name) = conv.name.as_ref().or(conv.display_name.as_ref())
+            && !name.is_empty()
+        {
+            chat.name = Some(name.clone());
+        }
+    }
+}

@@ -1,0 +1,4 @@
+.build/
+build/
+Sources/WaChat/Generated/
+Sources/wachat_coreFFI/

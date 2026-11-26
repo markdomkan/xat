@@ -1,0 +1,210 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// Bridges Rust's "something changed" callback onto the main thread, coalescing bursts.
+final class Listener: CoreListener, @unchecked Sendable {
+    weak var model: AppModel?
+    private var pending = false
+    private let lock = NSLock()
+
+    func onChange() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !pending else { return }
+        pending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.pending = false
+            self.lock.unlock()
+            self.model?.refresh()
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class AppModel {
+    let core: WaCore
+    private let listener: Listener
+
+    var status: CoreStatus = .starting
+    var chats: [ChatItem] = []
+    var search = "" { didSet { refreshChats() } }
+    var selected: String? {
+        didSet {
+            guard selected != oldValue else { return }
+            draft = ""
+            editing = nil
+            attachments = []
+            if recording.active { core.voiceDiscard() }
+            if let jid = selected { core.openChat(jid: jid) }
+            refresh()
+        }
+    }
+    var header: ChatHeader?
+    var messages: [MessageItem] = []
+    var playback = PlaybackState(playingId: nil, paused: false, position: 0, duration: 0)
+    var recording = RecordingState(active: false, paused: false, seconds: 0, level: 0)
+    var toast: String?
+
+    // Composer
+    var draft = ""
+    var editing: MessageItem?
+    var attachments: [URL] = []
+
+    /// Media ids to open/play as soon as their download finishes.
+    private var afterDownload: [String: (MessageItem) -> Void] = [:]
+    private var recordingTimer: Timer?
+
+    init() {
+        listener = Listener()
+        core = WaCore(listener: listener)
+        listener.model = self
+        refresh()
+    }
+
+    func refresh() {
+        status = core.status()
+        refreshChats()
+        if let jid = selected {
+            header = core.chatHeader(jid: jid)
+            let fresh = core.messages(jid: jid)
+            if fresh != messages { messages = fresh }
+            // Viewing the chat: keep it marked as read.
+            if chats.first(where: { $0.jid == jid })?.unread ?? 0 > 0 { core.openChat(jid: jid) }
+            runAfterDownload()
+        } else {
+            header = nil
+            messages = []
+        }
+        playback = core.playback()
+        recording = core.voiceState()
+        if let t = core.takeToast() { show(t) }
+    }
+
+    private func refreshChats() {
+        let fresh = core.chats(query: search)
+        if fresh != chats { chats = fresh }
+    }
+
+    func show(_ text: String) {
+        toast = text
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            if self.toast == text { self.toast = nil }
+        }
+    }
+
+    // MARK: Sending
+
+    func send() {
+        guard let jid = selected else { return }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let msg = editing {
+            if !text.isEmpty, text != msg.text { core.editMessage(jid: jid, id: msg.id, text: text) }
+            editing = nil
+        } else if !attachments.isEmpty {
+            core.sendFiles(jid: jid, paths: attachments.map(\.path), caption: text)
+            attachments = []
+        } else if !text.isEmpty {
+            core.sendText(jid: jid, text: text)
+        }
+        draft = ""
+    }
+
+    func startEdit(_ m: MessageItem) {
+        editing = m
+        attachments = []
+        draft = m.text
+    }
+
+    func cancelEdit() {
+        editing = nil
+        draft = ""
+    }
+
+    func pickFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = "Choose photos, videos or files to send"
+        if panel.runModal() == .OK { attachments += panel.urls }
+    }
+
+    // MARK: Media
+
+    /// Download if needed, then run `action` with the updated message.
+    func withMedia(_ m: MessageItem, _ action: @escaping (MessageItem) -> Void) {
+        guard let jid = selected, let media = m.media else { return }
+        if media.localPath != nil {
+            action(m)
+        } else if !media.downloading {
+            afterDownload[m.id] = action
+            core.download(jid: jid, id: m.id)
+        }
+    }
+
+    func ensureDownloaded(_ m: MessageItem) {
+        guard let jid = selected, let media = m.media, media.localPath == nil, !media.downloading, !media.failed else { return }
+        core.download(jid: jid, id: m.id)
+    }
+
+    private func runAfterDownload() {
+        guard !afterDownload.isEmpty else { return }
+        for m in messages where afterDownload[m.id] != nil {
+            if m.media?.localPath != nil {
+                afterDownload.removeValue(forKey: m.id)?(m)
+            } else if m.media?.failed == true {
+                afterDownload.removeValue(forKey: m.id)
+            }
+        }
+    }
+
+    func togglePlay(_ m: MessageItem) {
+        if playback.playingId == m.id {
+            core.togglePause()
+        } else {
+            withMedia(m) { [core] m in
+                if let p = m.media?.localPath { core.play(id: m.id, path: p) }
+            }
+        }
+    }
+
+    // MARK: Voice notes
+
+    func recordVoice() {
+        if let err = core.voiceRecord() { show(err) }
+        startRecordingTimer()
+        refresh()
+    }
+
+    func pauseVoice() {
+        if let err = core.voicePause() { show(err) }
+        refresh()
+    }
+
+    func discardVoice() {
+        core.voiceDiscard()
+        refresh()
+    }
+
+    func sendVoice() {
+        guard let jid = selected else { return }
+        if let err = core.voiceSend(jid: jid) { show(err) }
+        refresh()
+    }
+
+    /// The mic level and timer aren't pushed from Rust, so poll while a note is open.
+    private func startRecordingTimer() {
+        recordingTimer?.invalidate()
+        recordingTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { return timer.invalidate() }
+                self.recording = self.core.voiceState()
+                if !self.recording.active { timer.invalidate() }
+            }
+        }
+    }
+}

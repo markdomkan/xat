@@ -1,0 +1,520 @@
+//! Swift-facing API (UniFFI). The UI pulls snapshots (`chats`, `messages`, …)
+//! and the core calls `CoreListener::on_change` whenever something changed.
+
+use crate::audio;
+use crate::backend::{self, Command, Shared};
+use crate::store::{AppState, Avatar, MediaKind, Status, is_group, pretty_jid};
+use std::path::PathBuf;
+use std::sync::mpsc as std_mpsc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::mpsc::UnboundedSender;
+
+const EDIT_WINDOW: i64 = 15 * 60;
+const REVOKE_WINDOW: i64 = 60 * 60 * 60;
+const MAX_MESSAGES: usize = 400;
+const PREVIEW_ID: &str = "__voice_preview__";
+
+#[uniffi::export(callback_interface)]
+pub trait CoreListener: Send + Sync {
+    /// Something changed; refresh whatever is on screen. Called from a background thread.
+    fn on_change(&self);
+}
+
+#[derive(uniffi::Enum, Clone, PartialEq)]
+pub enum CoreStatus {
+    Starting,
+    Qr { code: String },
+    Syncing,
+    Connected,
+    Disconnected { message: String },
+    LoggedOut,
+}
+
+#[derive(uniffi::Enum, Clone, Copy, PartialEq)]
+pub enum MediaType {
+    Image,
+    Video,
+    Gif,
+    Audio,
+    Voice,
+    Document,
+    Sticker,
+}
+
+#[derive(uniffi::Record, Clone)]
+pub struct ChatItem {
+    pub jid: String,
+    pub name: String,
+    pub preview: String,
+    pub last_ts: i64,
+    pub unread: u32,
+    pub avatar_path: Option<String>,
+    pub is_group: bool,
+}
+
+#[derive(uniffi::Record, Clone)]
+pub struct ChatHeader {
+    pub name: String,
+    pub subtitle: String,
+    pub avatar_path: Option<String>,
+    pub is_group: bool,
+}
+
+#[derive(uniffi::Record, Clone)]
+pub struct MediaItem {
+    pub kind: MediaType,
+    pub file_name: Option<String>,
+    pub size: u64,
+    pub width: u32,
+    pub height: u32,
+    pub seconds: u32,
+    pub thumb_path: Option<String>,
+    pub local_path: Option<String>,
+    pub downloading: bool,
+    pub failed: bool,
+}
+
+#[derive(uniffi::Record, Clone)]
+pub struct MessageItem {
+    pub id: String,
+    pub from_me: bool,
+    pub sender_name: Option<String>,
+    pub text: String,
+    pub ts: i64,
+    pub edited: bool,
+    pub deleted: bool,
+    pub sending: bool,
+    pub media: Option<MediaItem>,
+    pub can_edit: bool,
+    pub can_delete_for_everyone: bool,
+}
+
+#[derive(uniffi::Record, Clone, Default)]
+pub struct PlaybackState {
+    pub playing_id: Option<String>,
+    pub paused: bool,
+    pub position: f64,
+    pub duration: f64,
+}
+
+#[derive(uniffi::Record, Clone, Default)]
+pub struct RecordingState {
+    /// A voice note is being composed (recording or paused).
+    pub active: bool,
+    pub paused: bool,
+    pub seconds: f64,
+    /// Microphone level 0..1 while recording.
+    pub level: f32,
+}
+
+enum AudioCmd {
+    File(String, String),
+    Samples(String, Vec<f32>, u32),
+    Toggle,
+    Stop,
+}
+
+enum Voice {
+    Recording { rec: audio::Recorder, prior: Vec<f32>, rate: u32 },
+    Paused { samples: Vec<f32>, rate: u32 },
+}
+
+#[derive(uniffi::Object)]
+pub struct WaCore {
+    state: Shared,
+    tx: UnboundedSender<Command>,
+    audio_tx: Mutex<std_mpsc::Sender<AudioCmd>>,
+    playback: Arc<Mutex<PlaybackState>>,
+    voice: Mutex<Option<Voice>>,
+}
+
+fn kind(k: MediaKind) -> MediaType {
+    match k {
+        MediaKind::Image => MediaType::Image,
+        MediaKind::Video => MediaType::Video,
+        MediaKind::Gif => MediaType::Gif,
+        MediaKind::Audio => MediaType::Audio,
+        MediaKind::Voice => MediaType::Voice,
+        MediaKind::Document => MediaType::Document,
+        MediaKind::Sticker => MediaType::Sticker,
+    }
+}
+
+fn avatar(st: &AppState, jid: &str) -> Option<String> {
+    match st.avatars.get(jid) {
+        Some(Avatar::Path(p)) => Some(p.clone()),
+        _ => None,
+    }
+}
+
+fn preview(m: &crate::store::Msg) -> String {
+    if m.deleted {
+        return "🚫 Message deleted".into();
+    }
+    let body = match &m.media {
+        Some(media) => {
+            let label = match media.kind {
+                MediaKind::Image => "📷 Photo".to_string(),
+                MediaKind::Video => "🎥 Video".into(),
+                MediaKind::Gif => "GIF".into(),
+                MediaKind::Audio => "🎵 Audio".into(),
+                MediaKind::Voice => format!("🎤 Voice message ({}:{:02})", media.seconds / 60, media.seconds % 60),
+                MediaKind::Document => format!("📄 {}", media.file_name.clone().unwrap_or_else(|| "Document".into())),
+                MediaKind::Sticker => "Sticker".into(),
+            };
+            if m.text.is_empty() { label } else { m.text.clone() }
+        }
+        None => m.text.lines().next().unwrap_or("").to_string(),
+    };
+    if m.from_me { format!("You: {body}") } else { body }
+}
+
+/// Owns the audio output on its own thread and publishes playback progress.
+fn spawn_audio(playback: Arc<Mutex<PlaybackState>>, notify: backend::Notify) -> std_mpsc::Sender<AudioCmd> {
+    let (tx, rx) = std_mpsc::channel::<AudioCmd>();
+    std::thread::Builder::new()
+        .name("audio".into())
+        .spawn(move || {
+            let mut player = audio::Player::default();
+            let mut was_playing = false;
+            loop {
+                match rx.recv_timeout(Duration::from_millis(100)) {
+                    Ok(AudioCmd::File(id, path)) => {
+                        if let Err(e) = player.play(&id, &path) {
+                            log::warn!("play failed: {e}");
+                        }
+                    }
+                    Ok(AudioCmd::Samples(id, s, rate)) => {
+                        if let Err(e) = player.play_samples(&id, &s, rate) {
+                            log::warn!("preview failed: {e}");
+                        }
+                    }
+                    Ok(AudioCmd::Toggle) => player.toggle_pause(),
+                    Ok(AudioCmd::Stop) => player.stop(),
+                    Err(std_mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(std_mpsc::RecvTimeoutError::Disconnected) => return,
+                }
+                let _ = player.progress(); // clears state when finished
+                let playing = player.playing.is_some();
+                *playback.lock().unwrap() = PlaybackState {
+                    playing_id: player.playing.clone(),
+                    paused: player.is_paused(),
+                    position: player.position() as f64,
+                    duration: player.duration as f64,
+                };
+                if playing || was_playing {
+                    notify();
+                }
+                was_playing = playing;
+            }
+        })
+        .expect("audio thread");
+    tx
+}
+
+#[uniffi::export]
+impl WaCore {
+    #[uniffi::constructor]
+    pub fn new(listener: Box<dyn CoreListener>) -> Arc<Self> {
+        let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).try_init();
+        let listener: Arc<dyn CoreListener> = Arc::from(listener);
+        let notify: backend::Notify = Arc::new(move || listener.on_change());
+        let state: Shared = Arc::new(Mutex::new(AppState::load()));
+        let tx = backend::spawn(state.clone(), notify.clone());
+        let playback = Arc::new(Mutex::new(PlaybackState::default()));
+        let audio_tx = spawn_audio(playback.clone(), notify);
+        Arc::new(Self { state, tx, audio_tx: Mutex::new(audio_tx), playback, voice: Mutex::new(None) })
+    }
+
+    pub fn status(&self) -> CoreStatus {
+        match &self.state.lock().unwrap().status {
+            Status::Starting => CoreStatus::Starting,
+            Status::Qr(code) => CoreStatus::Qr { code: code.clone() },
+            Status::Syncing => CoreStatus::Syncing,
+            Status::Connected => CoreStatus::Connected,
+            Status::Disconnected(m) => CoreStatus::Disconnected { message: m.clone() },
+            Status::LoggedOut => CoreStatus::LoggedOut,
+        }
+    }
+
+    /// Chats sorted by recent activity, filtered by `query` (case-insensitive name match).
+    pub fn chats(&self, query: String) -> Vec<ChatItem> {
+        let st = self.state.lock().unwrap();
+        let q = query.to_lowercase();
+        st.sorted_chats()
+            .into_iter()
+            .filter_map(|c| {
+                let name = st.display_name(&c.jid);
+                if !q.is_empty() && !name.to_lowercase().contains(&q) {
+                    return None;
+                }
+                Some(ChatItem {
+                    jid: c.jid.clone(),
+                    preview: c.messages.last().map(preview).unwrap_or_default(),
+                    last_ts: c.messages.last().map(|m| m.ts).unwrap_or(c.last_ts),
+                    unread: c.unread,
+                    avatar_path: avatar(&st, &c.jid),
+                    is_group: is_group(&c.jid),
+                    name,
+                })
+            })
+            .collect()
+    }
+
+    pub fn chat_header(&self, jid: String) -> ChatHeader {
+        let st = self.state.lock().unwrap();
+        let name = st.display_name(&jid);
+        let group = is_group(&jid);
+        let subtitle = if group { "Group".to_string() } else { pretty_jid(&jid) };
+        ChatHeader { subtitle: if subtitle == name { String::new() } else { subtitle }, avatar_path: avatar(&st, &jid), is_group: group, name }
+    }
+
+    pub fn messages(&self, jid: String) -> Vec<MessageItem> {
+        let st = self.state.lock().unwrap();
+        let Some(chat) = st.data.chats.get(&jid) else { return vec![] };
+        let now = chrono::Utc::now().timestamp();
+        let start = chat.messages.len().saturating_sub(MAX_MESSAGES);
+        chat.messages[start..]
+            .iter()
+            .map(|m| {
+                let sent = !m.id.starts_with("local-");
+                let age = now - m.ts;
+                MessageItem {
+                    id: m.id.clone(),
+                    from_me: m.from_me,
+                    sender_name: (is_group(&jid) && !m.from_me).then(|| {
+                        m.sender_jid
+                            .as_ref()
+                            .and_then(|s| st.data.names.get(&st.canonical(s)).cloned())
+                            .or_else(|| m.sender.clone())
+                            .or_else(|| m.sender_jid.as_deref().map(pretty_jid))
+                            .unwrap_or_default()
+                    }),
+                    text: m.text.clone(),
+                    ts: m.ts,
+                    edited: m.edited,
+                    deleted: m.deleted,
+                    sending: !sent && !m.text.contains("⚠ Not sent"),
+                    media: m.media.as_ref().map(|md| MediaItem {
+                        kind: kind(md.kind),
+                        file_name: md.file_name.clone(),
+                        size: md.size,
+                        width: md.width,
+                        height: md.height,
+                        seconds: md.seconds,
+                        thumb_path: md.thumb.clone(),
+                        local_path: md.local.clone(),
+                        downloading: st.downloading.contains(&m.id),
+                        failed: st.failed.contains(&m.id),
+                    }),
+                    can_edit: m.from_me && sent && !m.deleted && m.media.is_none() && age < EDIT_WINDOW,
+                    can_delete_for_everyone: m.from_me && sent && !m.deleted && age < REVOKE_WINDOW,
+                }
+            })
+            .collect()
+    }
+
+    /// Mark the chat as read.
+    pub fn open_chat(&self, jid: String) {
+        let mut st = self.state.lock().unwrap();
+        if let Some(chat) = st.data.chats.get_mut(&jid)
+            && chat.unread > 0
+        {
+            let ids = chat
+                .messages
+                .iter()
+                .rev()
+                .filter(|m| !m.from_me && !m.id.starts_with("local-"))
+                .take(chat.unread as usize)
+                .map(|m| (m.id.clone(), m.sender_jid.clone()))
+                .collect();
+            chat.unread = 0;
+            st.dirty = true;
+            let _ = self.tx.send(Command::MarkRead { chat: jid, ids });
+        }
+    }
+
+    pub fn request_avatar(&self, jid: String) {
+        let mut st = self.state.lock().unwrap();
+        if !st.avatars.contains_key(&jid) {
+            st.avatars.insert(jid.clone(), Avatar::Loading);
+            let _ = self.tx.send(Command::FetchAvatar { jid });
+        }
+    }
+
+    pub fn download(&self, jid: String, id: String) {
+        self.state.lock().unwrap().failed.remove(&id);
+        let _ = self.tx.send(Command::Download { chat: jid, id });
+    }
+
+    pub fn send_text(&self, jid: String, text: String) {
+        let text = text.trim().to_string();
+        if !text.is_empty() {
+            let _ = self.tx.send(Command::Send { chat: jid, text });
+        }
+    }
+
+    /// Send files; the caption goes on the first one.
+    pub fn send_files(&self, jid: String, paths: Vec<String>, caption: String) {
+        let mut caption = caption.trim().to_string();
+        for p in paths {
+            let _ = self.tx.send(Command::SendFile { chat: jid.clone(), path: PathBuf::from(p), caption: std::mem::take(&mut caption) });
+        }
+    }
+
+    pub fn edit_message(&self, jid: String, id: String, text: String) {
+        let text = text.trim().to_string();
+        if !text.is_empty() {
+            let _ = self.tx.send(Command::Edit { chat: jid, id, text });
+        }
+    }
+
+    pub fn delete_for_everyone(&self, jid: String, id: String) {
+        let _ = self.tx.send(Command::DeleteForEveryone { chat: jid, id });
+    }
+
+    pub fn delete_for_me(&self, jid: String, id: String) {
+        let info = {
+            let mut st = self.state.lock().unwrap();
+            st.find_msg_mut(&jid, &id).map(|m| (m.from_me, m.sender_jid.clone(), m.ts))
+        };
+        if let Some((from_me, sender, ts)) = info {
+            let _ = self.tx.send(Command::DeleteForMe { chat: jid, id, from_me, sender, ts });
+        }
+    }
+
+    /// Error or info message for the UI to show once.
+    pub fn take_toast(&self) -> Option<String> {
+        self.state.lock().unwrap().toast.take()
+    }
+
+    // ── Playback ──────────────────────────────────────────────────────────
+
+    /// Play a downloaded audio/voice message (call `download` first if needed).
+    pub fn play(&self, id: String, path: String) {
+        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::File(id, path));
+    }
+
+    pub fn toggle_pause(&self) {
+        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Toggle);
+    }
+
+    pub fn stop_playback(&self) {
+        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Stop);
+    }
+
+    pub fn playback(&self) -> PlaybackState {
+        self.playback.lock().unwrap().clone()
+    }
+
+    // ── Voice notes ───────────────────────────────────────────────────────
+
+    /// Start a new voice note, or resume a paused one (appending).
+    pub fn voice_record(&self) -> Option<String> {
+        self.stop_playback();
+        let mut v = self.voice.lock().unwrap();
+        let (prior, rate) = match v.take() {
+            Some(Voice::Paused { samples, rate }) => (samples, rate),
+            Some(rec @ Voice::Recording { .. }) => {
+                *v = Some(rec);
+                return None;
+            }
+            None => (Vec::new(), 0),
+        };
+        match audio::Recorder::start() {
+            Ok(rec) => {
+                *v = Some(Voice::Recording { rec, prior, rate });
+                None
+            }
+            Err(e) => {
+                if rate > 0 {
+                    *v = Some(Voice::Paused { samples: prior, rate });
+                }
+                Some(e.to_string())
+            }
+        }
+    }
+
+    /// Stop the microphone so the note can be listened to.
+    pub fn voice_pause(&self) -> Option<String> {
+        let mut v = self.voice.lock().unwrap();
+        match v.take() {
+            Some(rec @ Voice::Recording { .. }) => match merge(rec) {
+                Ok((samples, rate)) => {
+                    *v = Some(Voice::Paused { samples, rate });
+                    None
+                }
+                Err(e) => Some(format!("Recording failed: {e}")),
+            },
+            other => {
+                *v = other;
+                None
+            }
+        }
+    }
+
+    pub fn voice_preview_toggle(&self) {
+        let pb = self.playback();
+        if pb.playing_id.as_deref() == Some(PREVIEW_ID) {
+            self.toggle_pause();
+            return;
+        }
+        if let Some(Voice::Paused { samples, rate }) = &*self.voice.lock().unwrap() {
+            let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Samples(PREVIEW_ID.into(), samples.clone(), *rate));
+        }
+    }
+
+    pub fn voice_discard(&self) {
+        self.stop_playback();
+        *self.voice.lock().unwrap() = None;
+    }
+
+    pub fn voice_send(&self, jid: String) -> Option<String> {
+        self.stop_playback();
+        let Some(v) = self.voice.lock().unwrap().take() else { return None };
+        match merge(v) {
+            Ok((samples, rate)) if samples.len() > rate as usize / 2 => {
+                let _ = self.tx.send(Command::SendVoice { chat: jid, samples, rate });
+                None
+            }
+            Ok(_) => Some("Recording too short".into()),
+            Err(e) => Some(format!("Recording failed: {e}")),
+        }
+    }
+
+    pub fn voice_state(&self) -> RecordingState {
+        match &*self.voice.lock().unwrap() {
+            None => RecordingState::default(),
+            Some(Voice::Recording { rec, prior, rate }) => RecordingState {
+                active: true,
+                paused: false,
+                seconds: if *rate > 0 { prior.len() as f64 / *rate as f64 } else { 0.0 } + rec.elapsed_secs() as f64,
+                level: (rec.level.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0).sqrt(),
+            },
+            Some(Voice::Paused { samples, rate }) => {
+                RecordingState { active: true, paused: true, seconds: samples.len() as f64 / *rate as f64, level: 0.0 }
+            }
+        }
+    }
+
+    pub fn save(&self) {
+        self.state.lock().unwrap().save();
+    }
+}
+
+fn merge(v: Voice) -> anyhow::Result<(Vec<f32>, u32)> {
+    match v {
+        Voice::Recording { rec, mut prior, rate } => {
+            let (take, take_rate) = rec.finish()?;
+            if rate == 0 || rate == take_rate {
+                prior.extend(take);
+                Ok((prior, take_rate))
+            } else {
+                prior.extend(audio::resample(&take, take_rate, rate));
+                Ok((prior, rate))
+            }
+        }
+        Voice::Paused { samples, rate } => Ok((samples, rate)),
+    }
+}
