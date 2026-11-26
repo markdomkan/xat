@@ -16,7 +16,7 @@ $platform = if ($Arch -eq "arm64") { "ARM64" } else { "x64" }
 
 Write-Host "== Rust core ($target)"
 rustup target add $target | Out-Null
-cargo build --release --lib --target $target
+cargo build --release --lib --no-default-features --target $target -j 2
 if ($LASTEXITCODE) { throw "cargo build failed" }
 $dll = "target\$target\release\wachat_core.dll"
 
