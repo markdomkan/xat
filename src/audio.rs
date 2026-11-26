@@ -153,6 +153,18 @@ fn waveform(pcm: &[f32]) -> Vec<u8> {
     levels.iter().map(|l| ((l / max) * 100.0) as u8).collect()
 }
 
+/// 64-bucket waveform computed from an audio file on disk (for audio sent without one).
+pub fn file_waveform(path: &str) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(path).ok()?;
+    let samples: Vec<f32> = if bytes.starts_with(b"OggS") {
+        decode_ogg_opus(&bytes).ok()?.0
+    } else {
+        let dec = rodio::Decoder::new(std::io::Cursor::new(bytes)).ok()?;
+        dec.take(48_000 * 2 * 60 * 20).collect()
+    };
+    (!samples.is_empty()).then(|| waveform(&samples))
+}
+
 fn decode_ogg_opus(bytes: &[u8]) -> anyhow::Result<(Vec<f32>, u16)> {
     let mut reader = OggOpusReader::new(std::io::Cursor::new(bytes))?;
     let head = reader.head().clone();
@@ -254,6 +266,16 @@ impl Player {
             return 0.0;
         }
         if self.duration <= 0.0 { 0.0 } else { (p.get_pos().as_secs_f32() / self.duration).clamp(0.0, 1.0) }
+    }
+
+    /// Jump to a fraction (0..=1) of the current message.
+    pub fn seek(&mut self, fraction: f32) {
+        if let Some(p) = &self.player {
+            let secs = (fraction.clamp(0.0, 1.0) * self.duration).max(0.0);
+            if let Err(e) = p.try_seek(std::time::Duration::from_secs_f32(secs)) {
+                log::warn!("seek failed: {e}");
+            }
+        }
     }
 
     pub fn position(&self) -> f32 {

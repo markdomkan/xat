@@ -8,7 +8,9 @@ struct WaChatApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup("WaChat") {
+        // A single main window: closing it keeps WaChat running (connected, receiving
+        // messages); clicking the Dock icon brings it back.
+        Window("WaChat", id: "main") {
             RootView()
                 .environment(model)
                 .frame(minWidth: 760, minHeight: 480)
@@ -24,7 +26,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Dock click with no window showing: bring the main window back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag, let window = sender.windows.first(where: { $0.canBecomeMain }) {
+            window.makeKeyAndOrderFront(nil)
+            return false
+        }
+        return true
+    }
 }
 
 struct RootView: View {

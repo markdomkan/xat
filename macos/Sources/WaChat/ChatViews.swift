@@ -505,48 +505,79 @@ struct AudioRow: View {
                     } else {
                         Image(systemName: playing && !model.playback.paused ? "pause.fill" : "play.fill")
                             .font(.system(size: 15, weight: .semibold))
+                            .contentTransition(.symbolEffect(.replace))
                     }
                 }
                 .frame(width: 22, height: 22)
                 .foregroundStyle(tint)
             }
             .buttonStyle(.plain)
-            Waveform(seed: message.id, progress: progress, tint: tint)
-                .frame(width: 150, height: 24)
+            Waveform(levels: Array(media.waveform), seed: message.id, progress: progress, tint: tint) { fraction in
+                model.seek(message, to: fraction)
+            }
+            .frame(width: 170, height: 26)
             Text(media.failed ? "Failed" : duration(playing ? UInt32(model.playback.position) : media.seconds))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(onBlue ? .white.opacity(0.85) : .secondary)
+                .frame(minWidth: 30, alignment: .leading)
         }
     }
 }
 
-/// Decorative waveform (stable per message) that fills with playback progress.
+/// Voice-note waveform from the message's real levels; click or drag to seek.
 struct Waveform: View {
+    let levels: [UInt8]
     let seed: String
     let progress: Double
     let tint: Color
+    let onSeek: (Double) -> Void
+    @State private var dragging: Double?
+
+    private let barCount = 36
 
     var body: some View {
-        let bars = levels
+        let bars = resampled
+        let shown = dragging ?? progress
         GeometryReader { geo in
-            HStack(alignment: .center, spacing: 2) {
+            let gap: CGFloat = 2
+            let w = max(1.5, (geo.size.width - CGFloat(bars.count - 1) * gap) / CGFloat(bars.count))
+            HStack(alignment: .center, spacing: gap) {
                 ForEach(bars.indices, id: \.self) { i in
                     Capsule()
-                        .fill(Double(i) / Double(bars.count) < progress ? tint : tint.opacity(0.4))
-                        .frame(width: max(1.5, (geo.size.width - CGFloat(bars.count - 1) * 2) / CGFloat(bars.count)),
-                               height: max(3, geo.size.height * bars[i]))
+                        .fill((Double(i) + 0.5) / Double(bars.count) <= shown ? tint : tint.opacity(0.35))
+                        .frame(width: w, height: max(3, geo.size.height * bars[i]))
                 }
             }
-            .frame(maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.rect)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in dragging = min(max(v.location.x / geo.size.width, 0), 1) }
+                    .onEnded { v in
+                        let f = min(max(v.location.x / geo.size.width, 0), 1)
+                        dragging = nil
+                        onSeek(f)
+                    }
+            )
         }
     }
 
-    private var levels: [CGFloat] {
-        var h: UInt64 = 1469598103934665603
-        for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
-        return (0..<30).map { _ in
-            h = h &* 6364136223846793005 &+ 1442695040888963407
-            return 0.2 + CGFloat((h >> 33) % 800) / 1000
+    /// Real levels squeezed to `barCount` bars (peak per bucket); a stable placeholder until they're known.
+    private var resampled: [CGFloat] {
+        guard !levels.isEmpty else {
+            var h: UInt64 = 1469598103934665603
+            for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+            return (0..<barCount).map { _ in
+                h = h &* 6364136223846793005 &+ 1442695040888963407
+                return 0.15 + CGFloat((h >> 33) % 300) / 1000
+            }
+        }
+        let peak = CGFloat(max(levels.max() ?? 1, 1))
+        return (0..<barCount).map { i in
+            let lo = i * levels.count / barCount
+            let hi = max(lo + 1, (i + 1) * levels.count / barCount)
+            let v = CGFloat(levels[lo..<min(hi, levels.count)].max() ?? 0)
+            return max(0.12, v / peak)
         }
     }
 }

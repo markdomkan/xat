@@ -1,7 +1,8 @@
 //! Swift-facing API (UniFFI). The UI pulls snapshots (`chats`, `messages`, …)
 //! and the core calls `CoreListener::on_change` whenever something changed.
 
-use crate::audio;
+use crate::{audio, media};
+use std::collections::HashMap;
 use crate::backend::{self, Command, Shared};
 use crate::store::{AppState, Avatar, MediaKind, Status, is_group, pretty_jid};
 use std::path::PathBuf;
@@ -70,6 +71,8 @@ pub struct MediaItem {
     pub height: u32,
     pub seconds: u32,
     pub thumb_path: Option<String>,
+    /// Amplitude levels (0..=100) for audio; empty when unknown.
+    pub waveform: Vec<u8>,
     pub local_path: Option<String>,
     pub downloading: bool,
     pub failed: bool,
@@ -116,6 +119,7 @@ enum AudioCmd {
     Samples(String, Vec<f32>, u32),
     Toggle,
     Stop,
+    Seek(f32),
 }
 
 enum Voice {
@@ -130,6 +134,8 @@ pub struct WaCore {
     audio_tx: Mutex<std_mpsc::Sender<AudioCmd>>,
     playback: Arc<Mutex<PlaybackState>>,
     voice: Mutex<Option<Voice>>,
+    /// Waveforms by message id, decoded once from the message or the file.
+    waveforms: Mutex<HashMap<String, Vec<u8>>>,
 }
 
 fn kind(k: MediaKind) -> MediaType {
@@ -195,6 +201,7 @@ fn spawn_audio(playback: Arc<Mutex<PlaybackState>>, notify: backend::Notify) -> 
                     }
                     Ok(AudioCmd::Toggle) => player.toggle_pause(),
                     Ok(AudioCmd::Stop) => player.stop(),
+                    Ok(AudioCmd::Seek(f)) => player.seek(f),
                     Err(std_mpsc::RecvTimeoutError::Timeout) => {}
                     Err(std_mpsc::RecvTimeoutError::Disconnected) => return,
                 }
@@ -216,6 +223,28 @@ fn spawn_audio(playback: Arc<Mutex<PlaybackState>>, notify: backend::Notify) -> 
     tx
 }
 
+impl WaCore {
+    fn waveform(&self, id: &str, md: &crate::store::Media) -> Vec<u8> {
+        let mut cache = self.waveforms.lock().unwrap();
+        if let Some(w) = cache.get(id) {
+            return w.clone();
+        }
+        let found = media::proto_waveform(md).or_else(|| md.local.as_deref().and_then(audio::file_waveform));
+        match found {
+            Some(w) => {
+                cache.insert(id.to_string(), w.clone());
+                w
+            }
+            // Nothing in the message and not downloaded yet: try again after the download.
+            None if md.local.is_none() => Vec::new(),
+            None => {
+                cache.insert(id.to_string(), Vec::new());
+                Vec::new()
+            }
+        }
+    }
+}
+
 #[uniffi::export]
 impl WaCore {
     #[uniffi::constructor]
@@ -227,7 +256,7 @@ impl WaCore {
         let tx = backend::spawn(state.clone(), notify.clone());
         let playback = Arc::new(Mutex::new(PlaybackState::default()));
         let audio_tx = spawn_audio(playback.clone(), notify);
-        Arc::new(Self { state, tx, audio_tx: Mutex::new(audio_tx), playback, voice: Mutex::new(None) })
+        Arc::new(Self { state, tx, audio_tx: Mutex::new(audio_tx), playback, voice: Mutex::new(None), waveforms: Mutex::new(HashMap::new()) })
     }
 
     pub fn status(&self) -> CoreStatus {
@@ -312,6 +341,11 @@ impl WaCore {
                         height: md.height,
                         seconds: md.seconds,
                         thumb_path: md.thumb.clone(),
+                        waveform: if matches!(md.kind, MediaKind::Voice | MediaKind::Audio) {
+                            self.waveform(&m.id, md)
+                        } else {
+                            Vec::new()
+                        },
                         local_path: md.local.clone(),
                         downloading: st.downloading.contains(&m.id),
                         failed: st.failed.contains(&m.id),
@@ -406,6 +440,11 @@ impl WaCore {
 
     pub fn toggle_pause(&self) {
         let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Toggle);
+    }
+
+    /// Seek the message that is playing to a fraction (0..=1) of its length.
+    pub fn seek(&self, fraction: f64) {
+        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Seek(fraction as f32));
     }
 
     pub fn stop_playback(&self) {

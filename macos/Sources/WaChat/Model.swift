@@ -82,6 +82,10 @@ final class AppModel {
         playback = core.playback()
         recording = core.voiceState()
         if let t = core.takeToast() { show(t) }
+        // Unread total on the Dock icon, like Messages.
+        let unread = chats.reduce(0) { $0 + Int($1.unread) }
+        let badge = unread == 0 ? "" : unread > 99 ? "99+" : String(unread)
+        if NSApp.dockTile.badgeLabel ?? "" != badge { NSApp.dockTile.badgeLabel = badge }
     }
 
     private func refreshChats() {
@@ -168,6 +172,20 @@ final class AppModel {
         } else {
             withMedia(m) { [core] m in
                 if let p = m.media?.localPath { core.play(id: m.id, path: p) }
+            }
+        }
+    }
+
+    /// Seek within a message; starts it first if another one (or none) is playing.
+    func seek(_ m: MessageItem, to fraction: Double) {
+        if playback.playingId == m.id {
+            core.seek(fraction: fraction)
+            if playback.paused { core.togglePause() }
+        } else {
+            withMedia(m) { [core] m in
+                guard let p = m.media?.localPath else { return }
+                core.play(id: m.id, path: p)
+                core.seek(fraction: fraction)
             }
         }
     }

@@ -126,6 +126,13 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
     None
 }
 
+/// The waveform WhatsApp ships inside voice notes (64 levels, 0..=100).
+pub fn proto_waveform(media: &Media) -> Option<Vec<u8>> {
+    let raw = B64.decode(&media.proto).ok()?;
+    let msg = codec::message_decode(&raw).ok()?;
+    msg.audio_message.as_option()?.waveform.clone().filter(|w| !w.is_empty())
+}
+
 /// Download and decrypt the media of a stored message, writing it to the media
 /// directory. Returns the local path.
 pub async fn download(client: &Client, msg_id: &str, media: &Media) -> anyhow::Result<String> {
