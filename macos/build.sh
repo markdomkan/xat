@@ -31,5 +31,20 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSMicrophoneUsageDescription</key><string>WaChat needs the microphone to record voice notes.</string>
 </dict></plist>
 PLIST
-codesign --force --sign - "$APP" 2>/dev/null || true
+# A stable signing identity keeps macOS permissions (microphone, folders) across rebuilds;
+# ad-hoc signatures change with every build, so macOS treats each build as a new app.
+IDENTITY="WaChat Local Signing"
+if security find-identity -v -p codesigning | grep -q "$IDENTITY"; then
+  codesign --force --sign "$IDENTITY" "$APP"
+else
+  codesign --force --sign - "$APP" 2>/dev/null || true
+fi
 echo "Built macos/$APP"
+
+# Run it from ~/Applications: an app living inside ~/Documents makes macOS ask for
+# Documents access every time it reads its own bundle.
+INSTALL="$HOME/Applications/WaChat.app"
+mkdir -p "$HOME/Applications"
+rm -rf "$INSTALL"
+ditto "$APP" "$INSTALL"
+echo "Installed $INSTALL"
