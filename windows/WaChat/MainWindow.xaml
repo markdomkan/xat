@@ -34,9 +34,9 @@
       </Grid.ColumnDefinitions>
       <StackPanel Spacing="14" VerticalAlignment="Center" MaxWidth="380">
         <TextBlock Text="Link WaChat to your phone" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
-        <TextBlock Text="1. Open WhatsApp on your phone" Style="{StaticResource BodyLargeTextBlockStyle}" />
-        <TextBlock Text="2. Go to Settings → Linked devices → Link a device" Style="{StaticResource BodyLargeTextBlockStyle}" TextWrapping="Wrap" />
-        <TextBlock Text="3. Scan this code" Style="{StaticResource BodyLargeTextBlockStyle}" />
+        <TextBlock Text="1. Open WhatsApp on your phone" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
+        <TextBlock Text="2. Go to Settings → Linked devices → Link a device" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" TextWrapping="Wrap" />
+        <TextBlock Text="3. Scan this code" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
       </StackPanel>
       <Border Grid.Column="1" Background="White" CornerRadius="16" Padding="16">
         <Image x:Name="QrImage" Width="280" Height="280" />

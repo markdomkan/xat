@@ -164,22 +164,23 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    void ShowQr(string code)
+    async void ShowQr(string code)
     {
         shownQr = code;
         using var data = new QRCodeGenerator().CreateQrCode(code, QRCodeGenerator.ECCLevel.M);
         var png = new PngByteQRCode(data).GetGraphic(10);
+        // Awaited, never .Wait(): blocking here would deadlock the UI thread.
         var stream = new InMemoryRandomAccessStream();
         using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
         {
             writer.WriteBytes(png);
-            writer.StoreAsync().AsTask().Wait();
+            await writer.StoreAsync();
             writer.DetachStream();
         }
         stream.Seek(0);
         var bmp = new BitmapImage();
-        bmp.SetSource(stream);
-        QrImage.Source = bmp;
+        await bmp.SetSourceAsync(stream);
+        if (shownQr == code) QrImage.Source = bmp;
     }
 
     void SyncChats()
