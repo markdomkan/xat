@@ -4,7 +4,7 @@
 use crate::{audio, media};
 use std::collections::HashMap;
 use crate::backend::{self, Command, Shared};
-use crate::store::{AppState, Avatar, MediaKind, Status, is_group, pretty_jid};
+use crate::store::{AppState, Avatar, MediaKind, Status, is_group, is_media_placeholder, pretty_jid};
 use std::path::PathBuf;
 use std::sync::mpsc as std_mpsc;
 use std::sync::{Arc, Mutex};
@@ -136,6 +136,8 @@ pub struct WaCore {
     voice: Mutex<Option<Voice>>,
     /// Waveforms by message id, decoded once from the message or the file.
     waveforms: Mutex<HashMap<String, Vec<u8>>>,
+    /// Chats whose old placeholder media we already asked the phone for.
+    repaired: Mutex<std::collections::HashSet<String>>,
 }
 
 fn kind(k: MediaKind) -> MediaType {
@@ -224,6 +226,45 @@ fn spawn_audio(playback: Arc<Mutex<PlaybackState>>, notify: backend::Notify) -> 
 }
 
 impl WaCore {
+    /// Messages saved by early versions only have a text placeholder for their media. Ask the
+    /// phone to resend the stretch of history that contains them (once per chat per session);
+    /// the copies arrive as a history sync and fill in the media.
+    fn repair_old_media(&self, jid: &str) {
+        if !self.repaired.lock().unwrap().insert(jid.to_string()) {
+            return;
+        }
+        let st = self.state.lock().unwrap();
+        let Some(chat) = st.data.chats.get(jid) else { return };
+        let msgs = &chat.messages;
+        let broken: Vec<usize> = msgs
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.media.is_none() && !m.id.starts_with("local-") && is_media_placeholder(&m.text))
+            .map(|(i, _)| i)
+            .collect();
+        let (Some(&oldest), Some(&newest)) = (broken.first(), broken.last()) else { return };
+        // Anchor on the message just after the newest placeholder and walk back in pages.
+        const PAGE: usize = 50;
+        let mut anchor = (newest + 1).min(msgs.len() - 1);
+        let mut requests = 0;
+        while requests < 20 {
+            let a = &msgs[anchor];
+            let _ = self.tx.send(Command::FetchHistory {
+                chat: jid.to_string(),
+                anchor_id: a.id.clone(),
+                anchor_from_me: a.from_me,
+                anchor_ts: a.ts,
+                count: PAGE as i32,
+            });
+            requests += 1;
+            if anchor <= oldest || anchor < PAGE {
+                break;
+            }
+            anchor -= PAGE;
+        }
+        log::info!("requested {requests} history page(s) to restore {} old media message(s)", broken.len());
+    }
+
     fn waveform(&self, id: &str, md: &crate::store::Media) -> Vec<u8> {
         let mut cache = self.waveforms.lock().unwrap();
         if let Some(w) = cache.get(id) {
@@ -256,7 +297,7 @@ impl WaCore {
         let tx = backend::spawn(state.clone(), notify.clone());
         let playback = Arc::new(Mutex::new(PlaybackState::default()));
         let audio_tx = spawn_audio(playback.clone(), notify);
-        Arc::new(Self { state, tx, audio_tx: Mutex::new(audio_tx), playback, voice: Mutex::new(None), waveforms: Mutex::new(HashMap::new()) })
+        Arc::new(Self { state, tx, audio_tx: Mutex::new(audio_tx), playback, voice: Mutex::new(None), waveforms: Mutex::new(HashMap::new()), repaired: Mutex::default() })
     }
 
     pub fn status(&self) -> CoreStatus {
@@ -359,6 +400,7 @@ impl WaCore {
 
     /// Mark the chat as read.
     pub fn open_chat(&self, jid: String) {
+        self.repair_old_media(&jid);
         let mut st = self.state.lock().unwrap();
         if let Some(chat) = st.data.chats.get_mut(&jid)
             && chat.unread > 0

@@ -243,10 +243,16 @@ impl AppState {
     pub fn push_message(&mut self, chat_jid: &str, msg: Msg, count_unread: bool) -> bool {
         let chat_jid = self.canonical(chat_jid);
         let chat = self.chat_mut(&chat_jid);
-        if let Some(existing) = chat.messages.iter_mut().rev().take(300).find(|m| m.id == msg.id) {
+        if let Some(existing) = chat.messages.iter_mut().rev().find(|m| m.id == msg.id) {
             // Keep a downloaded file if we already had one.
-            if existing.media.is_none() {
+            if existing.media.is_none() && msg.media.is_some() {
+                // Messages saved by early versions only kept a text placeholder ("🎤 Voice message…");
+                // a re-sent copy brings the real media and caption.
+                if is_media_placeholder(&existing.text) {
+                    existing.text = msg.text;
+                }
                 existing.media = msg.media;
+                self.dirty = true;
             }
             return false;
         }
@@ -327,6 +333,11 @@ fn insert_sorted(messages: &mut Vec<Msg>, msg: Msg) {
 }
 
 /// "34600111222:12@s.whatsapp.net" -> "34600111222@s.whatsapp.net"
+/// Text that early versions stored instead of the media itself.
+pub fn is_media_placeholder(text: &str) -> bool {
+    ["🎤", "🎵", "📷", "🎥", "📄", "🎞"].iter().any(|p| text.starts_with(p))
+}
+
 pub fn strip_device(jid: &str) -> String {
     match jid.split_once('@') {
         Some((user, server)) => {

@@ -23,6 +23,8 @@ pub enum Command {
     Edit { chat: String, id: String, text: String },
     DeleteForEveryone { chat: String, id: String },
     DeleteForMe { chat: String, id: String, from_me: bool, sender: Option<String>, ts: i64 },
+    /// Ask the phone to resend `count` messages older than the anchor message.
+    FetchHistory { chat: String, anchor_id: String, anchor_from_me: bool, anchor_ts: i64, count: i32 },
     /// (message id, sender jid for group messages)
     MarkRead { chat: String, ids: Vec<(String, Option<String>)> },
 }
@@ -151,6 +153,15 @@ async fn run(state: Shared, repaint: Notify, mut rx: mpsc::UnboundedReceiver<Com
                     fetch_avatar(&client, &state, jid).await
                 }
                 Command::MarkRead { chat, ids } => mark_read(&client, chat, ids).await,
+                Command::FetchHistory { chat, anchor_id, anchor_from_me, anchor_ts, count } => {
+                    let Ok(jid) = chat.parse::<Jid>() else { return };
+                    if let Err(e) = client
+                        .fetch_message_history(&jid, &anchor_id, anchor_from_me, anchor_ts * 1000, count)
+                        .await
+                    {
+                        log::warn!("history request failed: {e}");
+                    }
+                }
                 Command::Edit { chat, id, text } => edit(&client, &state, chat, id, text).await,
                 Command::DeleteForEveryone { chat, id } => delete_for_everyone(&client, &state, chat, id).await,
                 Command::DeleteForMe { chat, id, from_me, sender, ts } => {
