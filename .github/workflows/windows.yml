@@ -1,8 +1,7 @@
 name: Windows
 
 on:
-  push:
-    branches: [main]
+  # Manual only: day-to-day Windows builds happen in the local UTM VM.
   workflow_dispatch:
 
 jobs:
