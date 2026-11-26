@@ -12,12 +12,7 @@ Set-Location $root
 $target = if ($Arch -eq "arm64") { "aarch64-pc-windows-msvc" } else { "x86_64-pc-windows-msvc" }
 $platform = if ($Arch -eq "arm64") { "ARM64" } else { "x64" }
 
-# The MSVC linker and SDK come from the VS developer environment.
-$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$vs = & $vswhere -latest -products * -property installationPath
-$hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
-$devArch = if ($Arch -eq "arm64") { "arm64" } else { "amd64" }
-& "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch $devArch -HostArch $hostArch -SkipAutomaticLocation | Out-Null
+# Rust finds the MSVC linker and Windows SDK itself (via vswhere); no dev shell needed.
 
 Write-Host "== Rust core ($target)"
 rustup target add $target | Out-Null
@@ -36,7 +31,12 @@ Copy-Item $dll windows\WaChat\native\ -Force
 
 Write-Host "== WinUI app ($platform)"
 $out = "dist\WaChat-$Arch"
-dotnet publish windows\WaChat\WaChat.csproj -c Release -r "win-$Arch" -p:Platform=$platform -o $out
+# The dotnet CLI ships without the PRI/MSIX tasks WinUI needs; borrow them from Visual Studio.
+$extra = @()
+$vsMsbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+$appx = "$vsMsbuild\MSBuild\Microsoft\VisualStudio\v17.0\AppxPackage/"
+if (Test-Path $appx) { $extra += "-p:AppxMSBuildToolsPath=$appx" }
+dotnet publish windows\WaChat\WaChat.csproj -c Release -r "win-$Arch" -p:Platform=$platform -o $out @extra
 if ($LASTEXITCODE) { throw "dotnet publish failed" }
 Write-Host "Built $root\$out\WaChat.exe"
 
