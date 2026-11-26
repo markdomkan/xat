@@ -18,6 +18,8 @@ jobs:
         run: rustup update stable --no-self-update && rustup default stable
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
 
       - name: Build Rust core (wachat_core.dll)
         run: cargo build --release --lib

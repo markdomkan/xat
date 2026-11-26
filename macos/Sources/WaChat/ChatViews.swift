@@ -3,7 +3,13 @@ import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
-let accent = Color(red: 0, green: 0.66, blue: 0.52)
+// Apple Messages palette: blue outgoing, gray incoming.
+let accent = Color(nsColor: .systemBlue)
+let incomingBubble = Color(nsColor: NSColor(name: nil) { appearance in
+    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        ? NSColor(calibratedRed: 0.23, green: 0.23, blue: 0.24, alpha: 1)
+        : NSColor(calibratedRed: 0.91, green: 0.91, blue: 0.92, alpha: 1)
+})
 
 // MARK: - Layout
 
@@ -19,11 +25,12 @@ struct MainView: View {
             if model.selected != nil {
                 ConversationView()
             } else {
-                ContentUnavailableView("WaChat", systemImage: "bubble.left.and.bubble.right",
-                                       description: Text("Select a chat to start messaging"))
+                ContentUnavailableView("No Conversation Selected", systemImage: "message",
+                                       description: Text("Choose a chat from the sidebar."))
             }
         }
         .searchable(text: $model.search, placement: .sidebar, prompt: "Search")
+        .tint(accent)
     }
 }
 
@@ -35,7 +42,7 @@ struct ChatList: View {
     var body: some View {
         @Bindable var model = model
         List(model.chats, id: \.jid, selection: $model.selected) { chat in
-            ChatRow(chat: chat).tag(chat.jid)
+            ChatRow(chat: chat, selected: model.selected == chat.jid).tag(chat.jid)
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top) { StatusBanner() }
@@ -60,33 +67,30 @@ struct StatusBanner: View {
 }
 
 struct ChatRow: View {
-    @Environment(AppModel.self) private var model
     let chat: ChatItem
+    let selected: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            Avatar(jid: chat.jid, name: chat.name, path: chat.avatarPath, size: 42)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(alignment: .center, spacing: 8) {
+            Circle()
+                .fill(chat.unread > 0 ? (selected ? Color.white : accent) : .clear)
+                .frame(width: 9, height: 9)
+            Avatar(jid: chat.jid, name: chat.name, path: chat.avatarPath, size: 40)
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(chat.name).font(.headline).lineLimit(1)
+                    Text(chat.name).font(.body.weight(.semibold)).lineLimit(1)
                     Spacer(minLength: 4)
                     Text(shortTime(chat.lastTs))
-                        .font(.caption)
-                        .foregroundStyle(chat.unread > 0 ? accent : .secondary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
-                HStack {
-                    Text(chat.preview).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if chat.unread > 0 {
-                        Text("\(min(chat.unread, 99))")
-                            .font(.caption2.bold()).foregroundStyle(.white)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(accent, in: .capsule)
-                    }
-                }
+                Text(chat.preview.isEmpty ? " " : chat.preview)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2, reservesSpace: true)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 5)
     }
 }
 
@@ -96,35 +100,59 @@ struct Avatar: View {
     let name: String
     let path: String?
     let size: CGFloat
+    var fetch = true
 
     var body: some View {
         Group {
             if let path, let image = ImageCache.shared.image(path) {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
+                // Messages-style monogram: gray gradient with white initials or a person glyph.
                 ZStack {
-                    Circle().fill(color.gradient)
-                    Text(initials).font(.system(size: size * 0.38, weight: .semibold)).foregroundStyle(.white)
+                    Circle().fill(LinearGradient(colors: [Color(white: 0.66), Color(white: 0.52)], startPoint: .top, endPoint: .bottom))
+                    if initials.isEmpty {
+                        Image(systemName: jid.hasSuffix("@g.us") ? "person.2.fill" : "person.fill")
+                            .font(.system(size: size * 0.45)).foregroundStyle(.white)
+                    } else {
+                        Text(initials).font(.system(size: size * 0.4, weight: .medium, design: .rounded)).foregroundStyle(.white)
+                    }
                 }
             }
         }
         .frame(width: size, height: size)
         .clipShape(.circle)
-        .onAppear { if path == nil { model.core.requestAvatar(jid: jid) } }
+        .onAppear { if fetch && path == nil { model.core.requestAvatar(jid: jid) } }
     }
 
     private var initials: String {
-        let letters = name.split(separator: " ").compactMap { $0.first(where: { $0.isLetter || $0.isNumber }) }.prefix(2)
-        return letters.isEmpty ? "?" : String(letters).uppercased()
-    }
-
-    private var color: Color {
-        let hash = jid.unicodeScalars.reduce(7) { ($0 &* 31 &+ Int($1.value)) & 0xFFFFFF }
-        return Color(hue: Double(hash % 360) / 360, saturation: 0.45, brightness: 0.7)
+        let words = name.split(separator: " ")
+        guard words.first?.first?.isLetter == true else { return "" }
+        return String(words.prefix(2).compactMap(\.first)).uppercased()
     }
 }
 
 // MARK: - Conversation
+
+/// Where a message sits inside a run of consecutive messages from the same sender.
+struct Grouping {
+    var timestamp: Bool
+    var first: Bool
+    var last: Bool
+}
+
+private let groupGap: Int64 = 30 * 60
+
+func grouping(_ msgs: [MessageItem], _ i: Int) -> Grouping {
+    let m = msgs[i]
+    func breaks(_ a: MessageItem, _ b: MessageItem) -> Bool { b.ts - a.ts > groupGap || !sameDay(a.ts, b.ts) }
+    func sameSender(_ a: MessageItem, _ b: MessageItem) -> Bool { a.fromMe == b.fromMe && a.senderName == b.senderName && !a.deleted && !b.deleted }
+    let prev = i > 0 ? msgs[i - 1] : nil
+    let next = i + 1 < msgs.count ? msgs[i + 1] : nil
+    let timestamp = prev.map { breaks($0, m) } ?? true
+    let first = timestamp || prev.map { !sameSender($0, m) } ?? true
+    let last = next.map { breaks(m, $0) || !sameSender(m, $0) } ?? true
+    return Grouping(timestamp: timestamp, first: first, last: last)
+}
 
 struct ConversationView: View {
     @Environment(AppModel.self) private var model
@@ -133,26 +161,26 @@ struct ConversationView: View {
     @State private var dropTargeted = false
 
     var body: some View {
+        let msgs = model.messages
+        let isGroup = model.header?.isGroup ?? false
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 6) {
-                    ForEach(Array(model.messages.enumerated()), id: \.element.id) { index, m in
-                        if index == 0 || !sameDay(model.messages[index - 1].ts, m.ts) {
-                            Text(dayLabel(m.ts))
-                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                                .padding(.horizontal, 10).padding(.vertical, 4)
-                                .glassEffect(.regular, in: .capsule)
-                                .padding(.vertical, 6)
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(msgs.enumerated()), id: \.element.id) { index, m in
+                        let g = grouping(msgs, index)
+                        if g.timestamp {
+                            TimestampLabel(ts: m.ts).padding(.top, index == 0 ? 4 : 14).padding(.bottom, 6)
                         }
-                        MessageRow(message: m, isGroup: model.header?.isGroup ?? false, preview: $preview, deleting: $deleting)
+                        MessageRow(message: m, isGroup: isGroup, grouping: g, preview: $preview, deleting: $deleting)
+                            .padding(.top, g.first && !g.timestamp ? 8 : 2)
                             .id(m.id)
                     }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 14)
                 .padding(.vertical, 12)
             }
             .defaultScrollAnchor(.bottom)
-            .onChange(of: model.messages.last?.id) { _, id in
+            .onChange(of: msgs.last?.id) { _, id in
                 if let id { withAnimation(.snappy) { proxy.scrollTo(id, anchor: .bottom) } }
             }
             .onChange(of: model.selected) { _, _ in
@@ -161,11 +189,20 @@ struct ConversationView: View {
         }
         .safeAreaInset(edge: .bottom) { Composer() }
         .navigationTitle(model.header?.name ?? "")
-        .navigationSubtitle(model.header?.subtitle ?? "")
+        .toolbar(removing: .title)
         .toolbar {
-            ToolbarItem(placement: .navigation) {
+            ToolbarItem(placement: .principal) {
                 if let h = model.header, let jid = model.selected {
-                    Avatar(jid: jid, name: h.name, path: h.avatarPath, size: 30)
+                    HStack(spacing: 8) {
+                        Avatar(jid: jid, name: h.name, path: h.avatarPath, size: 26)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(h.name).font(.headline).lineLimit(1)
+                            if !h.subtitle.isEmpty {
+                                Text(h.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 6)
                 }
             }
         }
@@ -187,11 +224,33 @@ struct ConversationView: View {
         .confirmationDialog("Delete message?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             presenting: deleting) { m in
             if m.canDeleteForEveryone {
-                Button("Delete for everyone", role: .destructive) { model.core.deleteForEveryone(jid: model.selected ?? "", id: m.id) }
+                Button("Delete for Everyone", role: .destructive) { model.core.deleteForEveryone(jid: model.selected ?? "", id: m.id) }
             }
-            Button("Delete for me", role: .destructive) { model.core.deleteForMe(jid: model.selected ?? "", id: m.id) }
+            Button("Delete for Me", role: .destructive) { model.core.deleteForMe(jid: model.selected ?? "", id: m.id) }
             Button("Cancel", role: .cancel) {}
         }
+    }
+}
+
+struct TimestampLabel: View {
+    let ts: Int64
+
+    var body: some View {
+        (Text(dayPart).fontWeight(.semibold) + Text(" ") + Text(clock(ts)))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+    }
+
+    private var dayPart: String {
+        let d = date(ts)
+        let cal = Calendar.current
+        if cal.isDateInToday(d) { return "Today" }
+        if cal.isDateInYesterday(d) { return "Yesterday" }
+        if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: .now)).day, days < 7 {
+            return d.formatted(.dateTime.weekday(.wide))
+        }
+        return d.formatted(date: .abbreviated, time: .omitted)
     }
 }
 
@@ -199,51 +258,82 @@ struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: MessageItem
     let isGroup: Bool
+    let grouping: Grouping
     @Binding var preview: URL?
     @Binding var deleting: MessageItem?
 
+    private var fromMe: Bool { message.fromMe }
+    private var media: MediaItem? { message.deleted ? nil : message.media }
+    private var isVisual: Bool {
+        guard let k = media?.kind else { return false }
+        return k == .image || k == .sticker || k == .video || k == .gif
+    }
+    private var hasBubble: Bool {
+        !message.text.isEmpty || media?.kind == .voice || media?.kind == .audio || media?.kind == .document
+    }
+    private var showAvatar: Bool { isGroup && !fromMe }
+
     var body: some View {
-        HStack {
-            if message.fromMe { Spacer(minLength: 80) }
-            bubble
+        if message.deleted {
+            Text(fromMe ? "You deleted a message" : "\(message.senderName ?? "Someone") deleted a message")
+                .font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
                 .contextMenu { menu }
-            if !message.fromMe { Spacer(minLength: 80) }
+        } else {
+            HStack(alignment: .bottom, spacing: 6) {
+                if fromMe { Spacer(minLength: 90) }
+                if showAvatar {
+                    Group {
+                        if grouping.last, let name = message.senderName {
+                            Avatar(jid: name, name: name, path: nil, size: 28, fetch: false)
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .frame(width: 28, height: 28)
+                }
+                VStack(alignment: fromMe ? .trailing : .leading, spacing: 2) {
+                    if isGroup, !fromMe, grouping.first, let name = message.senderName {
+                        Text(name).font(.caption).foregroundStyle(.secondary).padding(.leading, 12)
+                    }
+                    if let media, isVisual {
+                        MediaView(message: message, media: media, preview: $preview)
+                    }
+                    if hasBubble {
+                        bubble
+                    }
+                    if message.edited || message.sending {
+                        Text(message.sending ? "Sending…" : "Edited")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(message.sending ? AnyShapeStyle(.secondary) : AnyShapeStyle(accent))
+                            .padding(.horizontal, 6)
+                    }
+                }
+                .contextMenu { menu }
+                .help(clock(message.ts))
+                if !fromMe { Spacer(minLength: 90) }
+            }
         }
     }
 
-    private var isSticker: Bool { message.media?.kind == .sticker }
-
     private var bubble: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if isGroup, let name = message.senderName, !message.fromMe {
-                Text(name).font(.caption.bold()).foregroundStyle(accent)
-            }
-            if let media = message.media, !message.deleted {
+        VStack(alignment: .leading, spacing: 6) {
+            if let media, !isVisual {
                 MediaView(message: message, media: media, preview: $preview)
             }
-            if message.deleted {
-                Label(message.fromMe ? "You deleted this message" : "This message was deleted", systemImage: "nosign")
-                    .italic().foregroundStyle(.secondary)
-            } else if !message.text.isEmpty {
-                Text(message.text).textSelection(.enabled)
+            if !message.text.isEmpty {
+                Text(message.text)
+                    .textSelection(.enabled)
+                    .foregroundStyle(fromMe ? .white : .primary)
             }
-            HStack(spacing: 4) {
-                Spacer(minLength: 0)
-                if message.edited { Text("edited") }
-                Text(clock(message.ts))
-                if message.sending { Image(systemName: "clock") }
-            }
-            .font(.caption2).foregroundStyle(.secondary)
         }
-        .padding(.horizontal, isSticker ? 0 : 10)
-        .padding(.vertical, isSticker ? 0 : 7)
-        .frame(maxWidth: 520, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
         .background {
-            if !isSticker {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(message.fromMe ? AnyShapeStyle(accent.opacity(0.28)) : AnyShapeStyle(.background.secondary))
-            }
+            BubbleBackground(fromMe: fromMe, tail: grouping.last)
         }
+        .frame(maxWidth: 480, alignment: fromMe ? .trailing : .leading)
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -262,11 +352,53 @@ struct MessageRow: View {
     }
 }
 
+/// Rounded bubble with the Messages tail on the last bubble of a group.
+struct BubbleBackground: View {
+    let fromMe: Bool
+    let tail: Bool
+
+    var body: some View {
+        let fill = fromMe ? accent : incomingBubble
+        ZStack(alignment: fromMe ? .bottomTrailing : .bottomLeading) {
+            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(fill)
+            if tail {
+                BubbleTail()
+                    .fill(fill)
+                    .frame(width: 15, height: 17)
+                    .scaleEffect(x: fromMe ? 1 : -1, y: 1)
+                    .offset(x: fromMe ? 5 : -5)
+            }
+        }
+    }
+}
+
+/// Tail drawn for an outgoing bubble (pointing right); mirrored for incoming ones.
+/// The left part overlaps the bubble; the rest fills the rounded corner and curls out.
+struct BubbleTail: Shape {
+    func path(in r: CGRect) -> Path {
+        let w = r.width, h = r.height
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: 0))
+        p.addLine(to: CGPoint(x: w * 0.6, y: 0))
+        p.addCurve(to: CGPoint(x: w, y: h),
+                   control1: CGPoint(x: w * 0.6, y: h * 0.62),
+                   control2: CGPoint(x: w * 0.78, y: h * 0.9))
+        p.addCurve(to: CGPoint(x: w * 0.1, y: h * 0.84),
+                   control1: CGPoint(x: w * 0.62, y: h * 1.04),
+                   control2: CGPoint(x: w * 0.3, y: h))
+        p.addLine(to: CGPoint(x: 0, y: h * 0.6))
+        p.closeSubpath()
+        return p
+    }
+}
+
 struct MediaView: View {
     @Environment(AppModel.self) private var model
     let message: MessageItem
     let media: MediaItem
     @Binding var preview: URL?
+
+    private var onBlue: Bool { message.fromMe }
 
     var body: some View {
         switch media.kind {
@@ -280,25 +412,32 @@ struct MediaView: View {
             visual(showPlay: true)
                 .onTapGesture { model.withMedia(message) { m in preview = m.media?.localPath.map(URL.init(fileURLWithPath:)) } }
         case .voice, .audio:
-            AudioRow(message: message, media: media)
+            AudioRow(message: message, media: media, onBlue: onBlue)
         case .document:
             HStack(spacing: 10) {
-                Image(systemName: "doc.fill").font(.system(size: 28)).foregroundStyle(accent)
+                Image(systemName: "doc.fill").font(.system(size: 26))
+                    .foregroundStyle(onBlue ? AnyShapeStyle(.white) : AnyShapeStyle(accent))
                 VStack(alignment: .leading) {
                     Text(media.fileName ?? "Document").lineLimit(1)
-                    Text(sizeLabel(media.size)).font(.caption).foregroundStyle(.secondary)
+                    Text(sizeLabel(media.size)).font(.caption).opacity(0.7)
                 }
+                .foregroundStyle(onBlue ? .white : .primary)
                 Spacer(minLength: 12)
                 if media.downloading {
                     ProgressView().controlSize(.small)
                 } else {
-                    Button(media.localPath == nil ? "Download" : "Open") {
+                    Button {
                         model.withMedia(message) { m in if let p = m.media?.localPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) } }
+                    } label: {
+                        Image(systemName: media.localPath == nil ? "arrow.down.circle.fill" : "arrow.up.forward.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(onBlue ? AnyShapeStyle(.white) : AnyShapeStyle(accent))
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.plain)
+                    .help(media.localPath == nil ? "Download" : "Open")
                 }
             }
-            .frame(minWidth: 240)
+            .frame(minWidth: 230)
         }
     }
 
@@ -331,7 +470,7 @@ struct MediaView: View {
             }
         }
         .frame(width: size.width, height: size.height)
-        .clipShape(.rect(cornerRadius: 12, style: .continuous))
+        .clipShape(.rect(cornerRadius: media.kind == .sticker ? 0 : 18, style: .continuous))
         .overlay(alignment: .bottomLeading) {
             if showPlay {
                 Text(duration(media.seconds)).font(.caption.monospacedDigit()).foregroundStyle(.white)
@@ -347,9 +486,12 @@ struct AudioRow: View {
     @Environment(AppModel.self) private var model
     let message: MessageItem
     let media: MediaItem
+    let onBlue: Bool
 
     var body: some View {
         let playing = model.playback.playingId == message.id
+        let progress = playing && model.playback.duration > 0 ? min(model.playback.position / model.playback.duration, 1) : 0
+        let tint: Color = onBlue ? .white : accent
         HStack(spacing: 10) {
             Button {
                 model.togglePlay(message)
@@ -359,23 +501,49 @@ struct AudioRow: View {
                         ProgressView().controlSize(.small)
                     } else {
                         Image(systemName: playing && !model.playback.paused ? "pause.fill" : "play.fill")
+                            .font(.system(size: 15, weight: .semibold))
                     }
                 }
-                .frame(width: 34, height: 34)
+                .frame(width: 22, height: 22)
+                .foregroundStyle(tint)
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            VStack(alignment: .leading, spacing: 4) {
-                ProgressView(value: playing && model.playback.duration > 0 ? min(model.playback.position / model.playback.duration, 1) : 0)
-                    .tint(accent)
-                HStack {
-                    Image(systemName: media.kind == .voice ? "mic.fill" : "music.note")
-                    Text(duration(playing ? UInt32(model.playback.position) : media.seconds)).monospacedDigit()
-                    if media.failed { Text("· download failed").foregroundStyle(.orange) }
+            .buttonStyle(.plain)
+            Waveform(seed: message.id, progress: progress, tint: tint)
+                .frame(width: 150, height: 24)
+            Text(media.failed ? "Failed" : duration(playing ? UInt32(model.playback.position) : media.seconds))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(onBlue ? .white.opacity(0.85) : .secondary)
+        }
+    }
+}
+
+/// Decorative waveform (stable per message) that fills with playback progress.
+struct Waveform: View {
+    let seed: String
+    let progress: Double
+    let tint: Color
+
+    var body: some View {
+        let bars = levels
+        GeometryReader { geo in
+            HStack(alignment: .center, spacing: 2) {
+                ForEach(bars.indices, id: \.self) { i in
+                    Capsule()
+                        .fill(Double(i) / Double(bars.count) < progress ? tint : tint.opacity(0.4))
+                        .frame(width: max(1.5, (geo.size.width - CGFloat(bars.count - 1) * 2) / CGFloat(bars.count)),
+                               height: max(3, geo.size.height * bars[i]))
                 }
-                .font(.caption).foregroundStyle(.secondary)
             }
-            .frame(width: 190)
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private var levels: [CGFloat] {
+        var h: UInt64 = 1469598103934665603
+        for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        return (0..<30).map { _ in
+            h = h &* 6364136223846793005 &+ 1442695040888963407
+            return 0.2 + CGFloat((h >> 33) % 800) / 1000
         }
     }
 }
@@ -387,16 +555,19 @@ struct Composer: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        @Bindable var model = model
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             if let editing = model.editing {
-                HStack {
-                    Label("Editing message", systemImage: "pencil").foregroundStyle(accent).font(.callout.bold())
+                HStack(spacing: 6) {
+                    Image(systemName: "pencil").foregroundStyle(accent)
+                    Text("Editing").font(.callout.bold()).foregroundStyle(accent)
                     Text(editing.text).lineLimit(1).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Cancel", systemImage: "xmark") { model.cancelEdit() }
-                        .labelStyle(.iconOnly).buttonStyle(.borderless).keyboardShortcut(.escape, modifiers: [])
+                    Button("Cancel", systemImage: "xmark.circle.fill") { model.cancelEdit() }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                        .keyboardShortcut(.escape, modifiers: [])
                 }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .glassEffect(.regular, in: .capsule)
             }
             if !model.attachments.isEmpty {
                 ScrollView(.horizontal) {
@@ -415,16 +586,17 @@ struct Composer: View {
                 }
                 .scrollIndicators(.never)
             }
-            if model.recording.active {
-                VoiceBar()
-            } else {
-                inputRow
+            GlassEffectContainer(spacing: 10) {
+                if model.recording.active {
+                    VoiceBar()
+                } else {
+                    inputRow
+                }
             }
         }
-        .padding(12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.bottom, 12)
+        .padding(.top, 6)
     }
 
     private var inputRow: some View {
@@ -432,29 +604,49 @@ struct Composer: View {
         let canSend = !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.attachments.isEmpty
         return HStack(alignment: .bottom, spacing: 10) {
             if model.editing == nil {
-                Button("Attach", systemImage: "paperclip") { model.pickFiles() }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
-                    .help("Attach photos, videos or files (or drop them on the chat)")
+                Button { model.pickFiles() } label: {
+                    Image(systemName: "plus").font(.system(size: 16, weight: .semibold))
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .help("Attach photos, videos or files (or drop them on the chat)")
             }
-            TextField(model.attachments.isEmpty ? "Message" : "Add a caption", text: $model.draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .lineLimit(1...6)
-                .padding(.vertical, 8)
-                .focused($focused)
-                .onSubmit { model.send() }
-            if canSend || model.editing != nil {
-                Button("Send", systemImage: model.editing == nil ? "arrow.up" : "checkmark") { model.send() }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glassProminent).buttonBorderShape(.circle).controlSize(.large)
-                    .tint(accent)
+            HStack(alignment: .bottom, spacing: 6) {
+                TextField(model.attachments.isEmpty ? "Message" : "Add a caption", text: $model.draft, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...8)
+                    .padding(.vertical, 8)
+                    .focused($focused)
+                    .onSubmit { model.send() }
+                if canSend || model.editing != nil {
+                    Button { model.send() } label: {
+                        Image(systemName: model.editing == nil ? "arrow.up.circle.fill" : "checkmark.circle.fill")
+                            .font(.system(size: 26))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, accent)
+                    }
+                    .buttonStyle(.plain)
                     .keyboardShortcut(.return, modifiers: .command)
-            } else {
-                Button("Record voice note", systemImage: "mic.fill") { model.recordVoice() }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
+                    .padding(.bottom, 3)
+                    .transition(.scale.combined(with: .opacity))
+                } else {
+                    Button { model.recordVoice() } label: {
+                        Image(systemName: "waveform").font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 26, height: 30)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Record a voice note")
+                    .padding(.bottom, 1)
+                }
             }
+            .padding(.leading, 14)
+            .padding(.trailing, 5)
+            .frame(minHeight: 34)
+            .glassEffect(.regular, in: .rect(cornerRadius: 18, style: .continuous))
         }
+        .animation(.snappy(duration: 0.2), value: canSend)
         .onAppear { focused = true }
         .onChange(of: model.editing?.id) { _, _ in focused = true }
     }
@@ -474,33 +666,46 @@ struct VoiceBar: View {
     var body: some View {
         let r = model.recording
         let previewing = model.playback.playingId == "__voice_preview__"
-        HStack(spacing: 12) {
-            Button("Discard", systemImage: "trash") { model.discardVoice() }
-                .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
-                .tint(.red)
-            if r.paused {
-                Button(previewing && !model.playback.paused ? "Pause" : "Listen",
-                       systemImage: previewing && !model.playback.paused ? "pause.fill" : "play.fill") {
-                    model.core.voicePreviewToggle()
-                }
-                .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
-                ProgressView(value: previewing && model.playback.duration > 0 ? min(model.playback.position / model.playback.duration, 1) : 0)
-                    .tint(accent)
-                Text(duration(UInt32(previewing ? model.playback.position : r.seconds))).monospacedDigit()
-                Button("Continue recording", systemImage: "mic.fill") { model.recordVoice() }
-                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
-                    .tint(.red)
-            } else {
-                Image(systemName: "record.circle").foregroundStyle(.red).symbolEffect(.pulse)
-                Text(duration(UInt32(r.seconds))).monospacedDigit()
-                LevelMeter(level: Double(r.level))
-                Button("Pause and listen", systemImage: "pause.fill") { model.pauseVoice() }
-                    .labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.large)
-                    .tint(.red)
+        HStack(spacing: 10) {
+            Button { model.discardVoice() } label: {
+                Image(systemName: "trash").frame(width: 34, height: 34)
             }
-            Button("Send voice note", systemImage: "arrow.up") { model.sendVoice() }
-                .labelStyle(.iconOnly).buttonStyle(.glassProminent).buttonBorderShape(.circle).controlSize(.large)
-                .tint(accent)
+            .buttonStyle(.plain).foregroundStyle(.red)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .help("Discard")
+
+            HStack(spacing: 10) {
+                if r.paused {
+                    Button { model.core.voicePreviewToggle() } label: {
+                        Image(systemName: previewing && !model.playback.paused ? "pause.fill" : "play.fill")
+                            .foregroundStyle(accent).frame(width: 22)
+                    }
+                    .buttonStyle(.plain)
+                    ProgressView(value: previewing && model.playback.duration > 0 ? min(model.playback.position / model.playback.duration, 1) : 0)
+                        .tint(accent)
+                    Text(duration(UInt32(previewing ? model.playback.position : r.seconds))).monospacedDigit()
+                    Button { model.recordVoice() } label: {
+                        Image(systemName: "mic.fill").foregroundStyle(.red).frame(width: 22)
+                    }
+                    .buttonStyle(.plain).help("Continue recording")
+                } else {
+                    Image(systemName: "record.circle.fill").foregroundStyle(.red).symbolEffect(.pulse)
+                    Text(duration(UInt32(r.seconds))).monospacedDigit()
+                    LevelMeter(level: Double(r.level))
+                    Button { model.pauseVoice() } label: {
+                        Image(systemName: "pause.fill").foregroundStyle(.red).frame(width: 22)
+                    }
+                    .buttonStyle(.plain).help("Pause and listen")
+                }
+                Button { model.sendVoice() } label: {
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 26))
+                        .symbolRenderingMode(.palette).foregroundStyle(.white, accent)
+                }
+                .buttonStyle(.plain).help("Send voice note")
+            }
+            .padding(.leading, 14).padding(.trailing, 5)
+            .frame(minHeight: 34)
+            .glassEffect(.regular, in: .capsule)
         }
     }
 }
@@ -512,7 +717,7 @@ struct LevelMeter: View {
         GeometryReader { geo in
             Capsule().fill(.quaternary)
                 .overlay(alignment: .leading) {
-                    Capsule().fill(accent.gradient).frame(width: max(6, geo.size.width * level))
+                    Capsule().fill(Color.red.gradient).frame(width: max(6, geo.size.width * level))
                         .animation(.linear(duration: 0.1), value: level)
                 }
         }
@@ -558,16 +763,13 @@ func clock(_ ts: Int64) -> String { clockFormatter.string(from: date(ts)) }
 func shortTime(_ ts: Int64) -> String {
     guard ts > 0 else { return "" }
     let d = date(ts)
-    if Calendar.current.isDateInToday(d) { return clockFormatter.string(from: d) }
-    if Calendar.current.isDateInYesterday(d) { return "Yesterday" }
+    let cal = Calendar.current
+    if cal.isDateInToday(d) { return clockFormatter.string(from: d) }
+    if cal.isDateInYesterday(d) { return "Yesterday" }
+    if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: .now)).day, days < 7 {
+        return d.formatted(.dateTime.weekday(.wide))
+    }
     return shortDateFormatter.string(from: d)
-}
-
-func dayLabel(_ ts: Int64) -> String {
-    let d = date(ts)
-    if Calendar.current.isDateInToday(d) { return "Today" }
-    if Calendar.current.isDateInYesterday(d) { return "Yesterday" }
-    return d.formatted(date: .complete, time: .omitted)
 }
 
 func sameDay(_ a: Int64, _ b: Int64) -> Bool { Calendar.current.isDate(date(a), inSameDayAs: date(b)) }

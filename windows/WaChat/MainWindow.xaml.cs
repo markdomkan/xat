@@ -77,11 +77,6 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         SystemBackdrop = new MicaBackdrop();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
-        if (AppWindow.Presenter is OverlappedPresenter p)
-        {
-            p.PreferredMinimumWidth = 800;
-            p.PreferredMinimumHeight = 520;
-        }
 
         ChatList.ItemsSource = chats;
         MessageList.ItemsSource = messages;
@@ -194,14 +189,14 @@ public sealed partial class MainWindow : Window
         try
         {
             // Rebuild only when something actually changed; records compare by value.
-            if (fresh.Count == chats.Count && fresh.Select((c, i) => c.Equals(chats[i].Item)).All(x => x)) return;
-            for (int i = 0; i < fresh.Count; i++)
+            if (fresh.Length == chats.Count && fresh.Select((c, i) => c.Equals(chats[i].Item)).All(x => x)) return;
+            for (int i = 0; i < fresh.Length; i++)
             {
                 if (i < chats.Count && chats[i].Item.Equals(fresh[i])) continue;
                 if (i < chats.Count) chats[i] = new ChatVM(fresh[i]);
                 else chats.Add(new ChatVM(fresh[i]));
             }
-            while (chats.Count > fresh.Count) chats.RemoveAt(chats.Count - 1);
+            while (chats.Count > fresh.Length) chats.RemoveAt(chats.Count - 1);
             ChatList.SelectedItem = chats.FirstOrDefault(c => c.Jid == selected);
         }
         finally
@@ -210,12 +205,12 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    void SyncMessages(List<MessageItem> fresh, bool isGroup)
+    void SyncMessages(MessageItem[] fresh, bool isGroup)
     {
         // Messages are keyed by id: keep existing rows, replace changed ones, insert/remove the rest.
-        var vms = new MessageVM[fresh.Count];
+        var vms = new MessageVM[fresh.Length];
         var existing = messages.ToDictionary(m => m.Id);
-        for (int i = 0; i < fresh.Count; i++)
+        for (int i = 0; i < fresh.Length; i++)
         {
             var first = i == 0 || !Ui.SameDay(fresh[i - 1].Ts, fresh[i].Ts);
             if (existing.TryGetValue(fresh[i].Id, out var old) && old.Item.Equals(fresh[i]) && old.FirstOfDay == first)
@@ -465,7 +460,7 @@ public sealed partial class MainWindow : Window
         }
         else if (attachments.Count > 0)
         {
-            core.SendFiles(selected, attachments.ToList(), text);
+            core.SendFiles(selected, attachments.ToArray(), text);
             attachments.Clear();
             RenderAttachments();
         }
