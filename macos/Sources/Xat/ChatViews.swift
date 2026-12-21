@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 // Outgoing bubbles use a deep emerald (#0B6B4F) so white text stays readable;
 // accents (badges, icons, send button) use a brighter green (#25B074) so they stand out.
 let accent = Color(red: 0.145, green: 0.690, blue: 0.455)
+// Keep outgoingBubble in sync with Assets.xcassets/AccentColor, which colors the selected chat.
 let outgoingBubble = Color(red: 0.043, green: 0.420, blue: 0.310)
 let incomingBubble = Color(nsColor: NSColor(name: nil) { appearance in
     appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
