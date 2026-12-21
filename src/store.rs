@@ -172,7 +172,7 @@ pub fn safe_name(s: &str) -> String {
 pub fn data_dir() -> PathBuf {
     let dir = dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("wachat");
+        .join("xat");
     let _ = std::fs::create_dir_all(&dir);
     dir
 }

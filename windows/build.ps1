@@ -18,27 +18,27 @@ Write-Host "== Rust core ($target)"
 rustup target add $target | Out-Null
 cargo build --release --lib --no-default-features --target $target -j 2
 if ($LASTEXITCODE) { throw "cargo build failed" }
-$dll = "target\$target\release\wachat_core.dll"
+$dll = "target\$target\release\xat_core.dll"
 
 Write-Host "== C# bindings"
 if (-not (Get-Command uniffi-bindgen-cs -ErrorAction SilentlyContinue)) {
     cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag "v0.12.0+v0.32.0"
 }
-uniffi-bindgen-cs --library $dll --out-dir windows\WaChat\Generated
+uniffi-bindgen-cs --library $dll --out-dir windows\Xat\Generated
 if ($LASTEXITCODE) { throw "bindgen failed" }
-New-Item -ItemType Directory -Force windows\WaChat\native | Out-Null
-Copy-Item $dll windows\WaChat\native\ -Force
+New-Item -ItemType Directory -Force windows\Xat\native | Out-Null
+Copy-Item $dll windows\Xat\native\ -Force
 
 Write-Host "== WinUI app ($platform)"
-$out = "dist\WaChat-$Arch"
+$out = "dist\Xat-$Arch"
 # The dotnet CLI ships without the PRI/MSIX tasks WinUI needs; borrow them from Visual Studio.
 $extra = @()
 $vsMsbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
 $appx = "$vsMsbuild\MSBuild\Microsoft\VisualStudio\v17.0\AppxPackage/"
 if (Test-Path $appx) { $extra += "-p:AppxMSBuildToolsPath=$appx" }
-dotnet publish windows\WaChat\WaChat.csproj -c Release -r "win-$Arch" -p:Platform=$platform -o $out @extra
+dotnet publish windows\Xat\Xat.csproj -c Release -r "win-$Arch" -p:Platform=$platform -o $out @extra
 if ($LASTEXITCODE) { throw "dotnet publish failed" }
-Write-Host "Built $root\$out\WaChat.exe"
+Write-Host "Built $root\$out\Xat.exe"
 
 if ($Installer) {
     Write-Host "== Installer"

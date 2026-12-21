@@ -117,7 +117,7 @@ async fn session(
     let ev_repaint = repaint.clone();
     let bot = Bot::builder()
         .with_backend(backend)
-        .with_push_name("WaChat")
+        .with_push_name("Xat")
         .on_event(move |event, client| {
             let state = ev_state.clone();
             let repaint = ev_repaint.clone();

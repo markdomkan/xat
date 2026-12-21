@@ -9,14 +9,14 @@
 
 [Setup]
 AppId={{5D7C2B7E-6A0F-4E59-9C1B-0B7A4A1E2C11}
-AppName=WaChat
+AppName=Xat
 AppVersion={#AppVersion}
-AppPublisher=WaChat
-DefaultDirName={localappdata}\Programs\WaChat
+AppPublisher=Xat
+DefaultDirName={localappdata}\Programs\Xat
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
-OutputBaseFilename=WaChat-Setup-{#Arch}
+OutputBaseFilename=Xat-Setup-{#Arch}
 #if Arch == "arm64"
 ArchitecturesAllowed=arm64
 ArchitecturesInstallIn64BitMode=arm64
@@ -27,18 +27,18 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayIcon={app}\WaChat.exe
+UninstallDisplayIcon={app}\Xat.exe
 CloseApplications=yes
 
 [Tasks]
 Name: desktopicon; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
-Source: "..\dist\WaChat-{#Arch}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "..\dist\Xat-{#Arch}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\WaChat"; Filename: "{app}\WaChat.exe"
-Name: "{autodesktop}\WaChat"; Filename: "{app}\WaChat.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Xat"; Filename: "{app}\Xat.exe"
+Name: "{autodesktop}\Xat"; Filename: "{app}\Xat.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\WaChat.exe"; Description: "Launch WaChat"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Xat.exe"; Description: "Launch Xat"; Flags: nowait postinstall skipifsilent

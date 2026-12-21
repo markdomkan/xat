@@ -1,4 +1,4 @@
 .build/
 build/
-Sources/WaChat/Generated/
-Sources/wachat_coreFFI/
+Sources/Xat/Generated/
+Sources/xat_coreFFI/

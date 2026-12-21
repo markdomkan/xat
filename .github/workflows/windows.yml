@@ -20,7 +20,7 @@ jobs:
         with:
           cache-on-failure: true
 
-      - name: Build Rust core (wachat_core.dll)
+      - name: Build Rust core (xat_core.dll)
         run: cargo build --release --lib
 
       - name: Install uniffi-bindgen-cs
@@ -33,16 +33,16 @@ jobs:
       - name: Generate C# bindings
         shell: pwsh
         run: |
-          uniffi-bindgen-cs --library target/release/wachat_core.dll --out-dir windows/WaChat/Generated
-          New-Item -ItemType Directory -Force windows/WaChat/native | Out-Null
-          Copy-Item target/release/wachat_core.dll windows/WaChat/native/
+          uniffi-bindgen-cs --library target/release/xat_core.dll --out-dir windows/Xat/Generated
+          New-Item -ItemType Directory -Force windows/Xat/native | Out-Null
+          Copy-Item target/release/xat_core.dll windows/Xat/native/
 
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
 
       - name: Publish WinUI app
-        run: dotnet publish windows/WaChat/WaChat.csproj -c Release -r win-x64 -p:Platform=x64 -p:PublishReadyToRun=false -o dist/WaChat
+        run: dotnet publish windows/Xat/Xat.csproj -c Release -r win-x64 -p:Platform=x64 -p:PublishReadyToRun=false -o dist/Xat
 
       - name: Build installer
         shell: pwsh
@@ -54,12 +54,12 @@ jobs:
             if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
           } else { $iscc = "iscc" }
           & $iscc windows/installer.iss
-          Compress-Archive -Path dist/WaChat/* -DestinationPath dist/WaChat-portable-x64.zip
+          Compress-Archive -Path dist/Xat/* -DestinationPath dist/Xat-portable-x64.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: WaChat-Windows-x64
+          name: Xat-Windows-x64
           path: |
-            dist/WaChat-Setup-x64.exe
-            dist/WaChat-portable-x64.zip
+            dist/Xat-Setup-x64.exe
+            dist/Xat-portable-x64.zip
           if-no-files-found: error

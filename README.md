@@ -1,4 +1,4 @@
-# WaChat
+# Xat
 
 A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://github.com/jlucaso1/whatsapp-rust)), exposed through UniFFI to native front-ends:
 
@@ -12,14 +12,14 @@ A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://
 
 Requires stable Rust (`rustup`).
 
-- **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/WaChat.app` and installs it in `~/Applications`.
+- **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/Xat.app` and installs it in `~/Applications`.
 - **Windows**: run `windows/build.ps1` on Windows (or `./scripts/vm-build.sh` from the Mac to build in the Windows VM).
 
 On first launch, scan the QR code from your phone: WhatsApp → Settings → Linked devices → Link a device.
 
 ## Data
 
-Stored in the OS data dir (`~/Library/Application Support/wachat` on macOS, `%APPDATA%\wachat` on Windows):
+Stored in the OS data dir (`~/Library/Application Support/xat` on macOS, `%APPDATA%\xat` on Windows):
 
 - `whatsapp.db` — session keys (SQLite). Anyone with this file can impersonate this linked device; keep it private.
 - `chats.json` — cached chats and messages (last 500 per chat).

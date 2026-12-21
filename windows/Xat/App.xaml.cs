@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml;
 
-namespace WaChat;
+namespace Xat;
 
 public partial class App : Application
 {
@@ -26,7 +26,7 @@ static class CrashLog
     {
         try
         {
-            var dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "WaChat");
+            var dir = System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "Xat");
             System.IO.Directory.CreateDirectory(dir);
             System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "crash.log"), $"[{System.DateTime.Now:O}] {ex}\n\n");
         }

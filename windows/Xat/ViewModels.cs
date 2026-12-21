@@ -6,10 +6,10 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
-using uniffi.wachat_core;
+using uniffi.xat_core;
 using Windows.UI;
 
-namespace WaChat;
+namespace Xat;
 
 static class Ui
 {

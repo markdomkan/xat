@@ -3,14 +3,14 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 @main
-struct WaChatApp: App {
+struct XatApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @State private var model = AppModel()
 
     var body: some Scene {
-        // A single main window: closing it keeps WaChat running (connected, receiving
+        // A single main window: closing it keeps Xat running (connected, receiving
         // messages); clicking the Dock icon brings it back.
-        Window("WaChat", id: "main") {
+        Window("Xat", id: "main") {
             RootView()
                 .environment(model)
                 .frame(minWidth: 760, minHeight: 480)
@@ -82,7 +82,7 @@ struct PairingView: View {
     var body: some View {
         HStack(spacing: 48) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Link WaChat to your phone").font(.largeTitle.bold())
+                Text("Link Xat to your phone").font(.largeTitle.bold())
                 Label("Open WhatsApp on your phone", systemImage: "1.circle")
                 Label("Go to Settings → Linked devices → Link a device", systemImage: "2.circle")
                 Label("Scan this code", systemImage: "3.circle")
