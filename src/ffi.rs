@@ -94,6 +94,23 @@ pub struct MessageItem {
     pub media: Option<MediaItem>,
     pub can_edit: bool,
     pub can_delete_for_everyone: bool,
+    /// The message this one replies to.
+    pub quote: Option<QuoteItem>,
+}
+
+#[derive(uniffi::Record, Clone, PartialEq)]
+pub struct QuoteItem {
+    /// Id of the quoted message; scroll to it when it is loaded.
+    pub id: String,
+    pub from_me: bool,
+    /// "You" for our own messages.
+    pub sender_name: String,
+    /// Key for the sender colour (canonical jid when known).
+    pub sender_key: String,
+    /// Text, caption, or a label such as "📷 Photo".
+    pub text: String,
+    pub media: Option<MediaType>,
+    pub thumb_path: Option<String>,
 }
 
 #[derive(uniffi::Record, Clone, Default)]
@@ -159,21 +176,62 @@ fn avatar(st: &AppState, jid: &str) -> Option<String> {
     }
 }
 
+fn media_label(kind: MediaKind, seconds: u32, file_name: Option<&str>) -> String {
+    match kind {
+        MediaKind::Image => "📷 Photo".to_string(),
+        MediaKind::Video => "🎥 Video".into(),
+        MediaKind::Gif => "GIF".into(),
+        MediaKind::Audio => "🎵 Audio".into(),
+        MediaKind::Voice => format!("🎤 Voice message ({}:{:02})", seconds / 60, seconds % 60),
+        MediaKind::Document => format!("📄 {}", file_name.unwrap_or("Document")),
+        MediaKind::Sticker => "Sticker".into(),
+    }
+}
+
+/// Who wrote a quoted message and what to show for it.
+fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteItem {
+    let original = st.data.chats.get(chat_jid).and_then(|c| c.messages.iter().rev().find(|m| m.id == q.id));
+    let sender = q.sender_jid.as_deref().map(|s| st.canonical(s));
+    let is_me = |j: &str| st.data.me.iter().any(|m| m == j || st.canonical(m) == j);
+    let from_me = match (original, &sender) {
+        (Some(o), _) => o.from_me,
+        (None, Some(s)) => is_me(s) || q.sender_jid.as_deref().is_some_and(is_me),
+        (None, None) => false,
+    };
+    let (sender_name, sender_key) = if from_me {
+        ("You".to_string(), "me".to_string())
+    } else if is_group(chat_jid) {
+        let key = sender.clone().or_else(|| original.and_then(|o| o.sender_jid.as_deref().map(|s| st.canonical(s))));
+        let name = key
+            .as_ref()
+            .and_then(|k| st.data.names.get(k).cloned())
+            .or_else(|| original.and_then(|o| o.sender.clone()))
+            .or_else(|| key.as_deref().map(pretty_jid))
+            .unwrap_or_default();
+        (name.clone(), key.unwrap_or(name))
+    } else {
+        (st.display_name(chat_jid), chat_jid.to_string())
+    };
+    let label = q.kind.map(|k| media_label(k, q.seconds, q.file_name.as_deref()));
+    let text = if q.text.is_empty() { label.unwrap_or_default() } else { q.text.clone() };
+    QuoteItem {
+        id: q.id.clone(),
+        from_me,
+        sender_name,
+        sender_key,
+        text,
+        media: q.kind.map(kind),
+        thumb_path: q.thumb.clone(),
+    }
+}
+
 fn preview(m: &crate::store::Msg) -> String {
     if m.deleted {
         return "🚫 Message deleted".into();
     }
     let body = match &m.media {
         Some(media) => {
-            let label = match media.kind {
-                MediaKind::Image => "📷 Photo".to_string(),
-                MediaKind::Video => "🎥 Video".into(),
-                MediaKind::Gif => "GIF".into(),
-                MediaKind::Audio => "🎵 Audio".into(),
-                MediaKind::Voice => format!("🎤 Voice message ({}:{:02})", media.seconds / 60, media.seconds % 60),
-                MediaKind::Document => format!("📄 {}", media.file_name.clone().unwrap_or_else(|| "Document".into())),
-                MediaKind::Sticker => "Sticker".into(),
-            };
+            let label = media_label(media.kind, media.seconds, media.file_name.as_deref());
             if m.text.is_empty() { label } else { m.text.clone() }
         }
         None => m.text.lines().next().unwrap_or("").to_string(),
@@ -263,6 +321,33 @@ impl WaCore {
             anchor -= PAGE;
         }
         log::info!("requested {requests} history page(s) to restore {} old media message(s)", broken.len());
+    }
+
+    /// Messages saved before replies were supported have no quote. Ask the phone once per
+    /// chat to resend the recent history; the copies fill in the quotes (see `push_message`).
+    fn sync_quotes(&self, jid: &str) {
+        let mut st = self.state.lock().unwrap();
+        if !matches!(st.status, Status::Connected) {
+            return;
+        }
+        let Some(chat) = st.data.chats.get_mut(jid) else { return };
+        if chat.quotes_synced {
+            return;
+        }
+        chat.quotes_synced = true;
+        // Anchor on the newest message (it is not resent itself) and walk back two pages.
+        const PAGE: usize = 50;
+        let msgs: Vec<_> = chat.messages.iter().rev().filter(|m| !m.id.starts_with("local-")).step_by(PAGE).take(2).cloned().collect();
+        st.dirty = true;
+        for a in msgs {
+            let _ = self.tx.send(Command::FetchHistory {
+                chat: jid.to_string(),
+                anchor_id: a.id,
+                anchor_from_me: a.from_me,
+                anchor_ts: a.ts,
+                count: PAGE as i32,
+            });
+        }
     }
 
     fn waveform(&self, id: &str, md: &crate::store::Media) -> Vec<u8> {
@@ -393,6 +478,7 @@ impl WaCore {
                     }),
                     can_edit: m.from_me && sent && !m.deleted && m.media.is_none() && age < EDIT_WINDOW,
                     can_delete_for_everyone: m.from_me && sent && !m.deleted && age < REVOKE_WINDOW,
+                    quote: if m.deleted { None } else { m.quote.as_ref().map(|q| quote_item(&st, &jid, q)) },
                 }
             })
             .collect()
@@ -401,6 +487,7 @@ impl WaCore {
     /// Mark the chat as read.
     pub fn open_chat(&self, jid: String) {
         self.repair_old_media(&jid);
+        self.sync_quotes(&jid);
         let mut st = self.state.lock().unwrap();
         if let Some(chat) = st.data.chats.get_mut(&jid)
             && chat.unread > 0

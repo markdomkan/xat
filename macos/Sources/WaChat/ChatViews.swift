@@ -189,6 +189,11 @@ struct ConversationView: View {
             .onChange(of: model.selected) { _, _ in
                 if let id = model.messages.last?.id { proxy.scrollTo(id, anchor: .bottom) }
             }
+            .onChange(of: model.jumpTarget) { _, id in
+                guard let id else { return }
+                withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) }
+                model.jumpTarget = nil
+            }
         }
         .safeAreaInset(edge: .bottom) { Composer() }
         .navigationTitle(model.header?.name ?? "")
@@ -304,7 +309,15 @@ struct MessageRow: View {
                             .padding(.leading, 12)
                     }
                     if let media, isVisual {
-                        MediaView(message: message, media: media, preview: $preview)
+                        BubbleStack(spacing: 3) {
+                            if let quote = message.quote {
+                                QuoteBlock(quote: quote, inOutgoing: fromMe)
+                                    .padding(5)
+                                    .background { BubbleBackground(fromMe: fromMe, tail: false) }
+                                    .fillsBubbleWidth()
+                            }
+                            MediaView(message: message, media: media, preview: $preview)
+                        }
                     }
                     if hasBubble {
                         bubble
@@ -320,11 +333,24 @@ struct MessageRow: View {
                 .help(clock(message.ts))
                 if !fromMe { Spacer(minLength: 90) }
             }
+            .background {
+                if model.highlighted == message.id {
+                    RoundedRectangle(cornerRadius: 10).fill(accent.opacity(0.22)).padding(-4)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.4), value: model.highlighted == message.id)
         }
     }
 
     private var bubble: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        BubbleStack(spacing: 6) {
+            if let quote = message.quote, !isVisual {
+                QuoteBlock(quote: quote, inOutgoing: fromMe)
+                    .padding(.horizontal, -6)
+                    .padding(.top, -1)
+                    .fillsBubbleWidth()
+            }
             if let media, !isVisual {
                 MediaView(message: message, media: media, preview: $preview)
             }
@@ -355,6 +381,97 @@ struct MessageRow: View {
         }
         Divider()
         Button("Delete…", systemImage: "trash", role: .destructive) { deleting = message }
+    }
+}
+
+private struct FillsWidth: LayoutValueKey { static let defaultValue = false }
+
+extension View {
+    /// Inside a `BubbleStack`: stretch to the stack's width without making it wider.
+    func fillsBubbleWidth() -> some View { layoutValue(key: FillsWidth.self, value: true) }
+}
+
+/// Leading-aligned vertical stack as wide as its widest child, where children marked
+/// `fillsBubbleWidth()` count only with their natural width and then stretch to fill.
+struct BubbleStack: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = width(proposal, subviews)
+        let heights = subviews.map { $0.sizeThatFits(ProposedViewSize(width: w, height: nil)).height }
+        return CGSize(width: w, height: heights.reduce(0, +) + spacing * CGFloat(max(0, subviews.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for s in subviews {
+            let h = s.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
+            s.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: h))
+            y += h + spacing
+        }
+    }
+
+    private func width(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        let limit = proposal.width ?? .infinity
+        return subviews.map { s in
+            let natural = s[FillsWidth.self] ? ProposedViewSize.unspecified : ProposedViewSize(width: proposal.width, height: nil)
+            return min(s.sizeThatFits(natural).width, limit)
+        }.max() ?? 0
+    }
+}
+
+/// The quoted message shown at the top of a reply; click it to jump to the original.
+struct QuoteBlock: View {
+    @Environment(AppModel.self) private var model
+    let quote: QuoteItem
+    /// Drawn inside a green outgoing bubble (white text) or a grey incoming one.
+    let inOutgoing: Bool
+
+    private var tint: Color {
+        if inOutgoing { return .white }
+        return quote.fromMe ? accent : senderColor(quote.senderKey)
+    }
+
+    var body: some View {
+        Button { model.jump(to: quote.id) } label: { label }
+            .buttonStyle(.plain)
+            .help("Show original message")
+            .accessibilityLabel("Reply to \(quote.senderName): \(quote.text)")
+    }
+
+    private var label: some View {
+        HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(quote.senderName)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                Text(quote.text)
+                    .font(.caption)
+                    .foregroundStyle(inOutgoing ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(.vertical, 5)
+            Spacer(minLength: 0)
+            if let path = quote.thumbPath, let img = ImageCache.shared.image(path) {
+                Image(nsImage: img).resizable().scaledToFill()
+                    .frame(width: 40, height: 40)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+        }
+        .padding(.trailing, quote.thumbPath == nil ? 10 : 4)
+        .padding(.vertical, quote.thumbPath == nil ? 0 : 4)
+        .padding(.leading, 0)
+        .frame(minWidth: 120, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(inOutgoing ? AnyShapeStyle(.black.opacity(0.16)) : AnyShapeStyle(.primary.opacity(0.07)))
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 

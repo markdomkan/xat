@@ -39,6 +39,32 @@ pub struct Msg {
     pub edited: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deleted: bool,
+    /// The message this one replies to, as quoted inside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quote: Option<Quote>,
+}
+
+/// Snapshot of a quoted message carried inside a reply (`ContextInfo`), so the
+/// quote shows even when the original is not in the local history.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Quote {
+    /// Id of the quoted message (`stanza_id`).
+    pub id: String,
+    /// Author of the quoted message (`participant`), without device suffix.
+    #[serde(default)]
+    pub sender_jid: Option<String>,
+    /// Text or caption of the quoted message.
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub kind: Option<MediaKind>,
+    #[serde(default)]
+    pub seconds: u32,
+    #[serde(default)]
+    pub file_name: Option<String>,
+    /// Thumbnail of quoted media on disk.
+    #[serde(default)]
+    pub thumb: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +119,10 @@ pub struct Chat {
     pub unread: u32,
     /// Unix seconds of the last activity, used for sorting.
     pub last_ts: i64,
+    /// Recent history was re-requested once to pick up reply quotes that
+    /// older versions did not store.
+    #[serde(default)]
+    pub quotes_synced: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -102,6 +132,9 @@ pub struct Persisted {
     pub names: HashMap<String, String>,
     /// LID jid -> phone-number jid, used to merge the two forms of a DM.
     pub lid_to_pn: HashMap<String, String>,
+    /// Our own jids (phone number and LID forms), to tell our quoted messages apart.
+    #[serde(default)]
+    pub me: Vec<String>,
 }
 
 #[derive(Default)]
@@ -245,6 +278,11 @@ impl AppState {
         let chat = self.chat_mut(&chat_jid);
         if let Some(existing) = chat.messages.iter_mut().rev().find(|m| m.id == msg.id) {
             // Keep a downloaded file if we already had one.
+            let mut changed = false;
+            if existing.quote.is_none() && msg.quote.is_some() {
+                existing.quote = msg.quote.clone();
+                changed = true;
+            }
             if existing.media.is_none() && msg.media.is_some() {
                 // Messages saved by early versions only kept a text placeholder ("🎤 Voice message…");
                 // a re-sent copy brings the real media and caption.
@@ -252,6 +290,9 @@ impl AppState {
                     existing.text = msg.text;
                 }
                 existing.media = msg.media;
+                changed = true;
+            }
+            if changed {
                 self.dirty = true;
             }
             return false;

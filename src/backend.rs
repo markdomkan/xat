@@ -2,7 +2,7 @@
 //! protocol events into `AppState` updates and executes UI commands.
 
 use crate::media::{self, Outgoing};
-use crate::store::{AppState, Avatar, Media, MediaKind, Msg, Status, avatar_dir, is_group, is_masked_number, media_dir, safe_name, strip_device};
+use crate::store::{AppState, Avatar, Media, MediaKind, Msg, Quote, Status, avatar_dir, is_group, is_masked_number, media_dir, safe_name, strip_device};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -250,7 +250,7 @@ async fn send_text(client: &Client, state: &Shared, chat: String, text: String) 
     let id = local_id();
     state.lock().unwrap().push_message(
         &chat,
-        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: text.clone(), ts: now_ts(), media: None, edited: false, deleted: false },
+        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: text.clone(), ts: now_ts(), media: None, edited: false, deleted: false, quote: None },
         false,
     );
     let res = client.send_message(jid, wa::Message::text(&text)).await;
@@ -300,7 +300,7 @@ async fn send_media(
     }
     state.lock().unwrap().push_message(
         &chat,
-        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: caption.clone(), ts: now_ts(), media: Some(media), edited: false, deleted: false },
+        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: caption.clone(), ts: now_ts(), media: Some(media), edited: false, deleted: false, quote: None },
         false,
     );
     {
@@ -495,6 +495,11 @@ async fn handle_event(state: &Shared, event: &Event, client: &Arc<Client>) {
         Event::Connected(_) => {
             {
                 let mut st = state.lock().unwrap();
+                let me: Vec<String> = [client.pn(), client.lid()].into_iter().flatten().map(|j| strip_device(&j.to_string())).collect();
+                if !me.is_empty() && st.data.me != me {
+                    st.data.me = me;
+                    st.dirty = true;
+                }
                 if st.status != Status::Syncing || !st.data.chats.is_empty() {
                     st.status = Status::Connected;
                 }
@@ -581,6 +586,51 @@ fn content(message: &wa::Message, id: &str) -> Option<(String, Option<Media>)> {
     None
 }
 
+/// The message a reply quotes, read from the `ContextInfo` of its body.
+fn quote_of(message: &wa::Message, id: &str) -> Option<Quote> {
+    let base = message.get_base_message();
+    macro_rules! ctx {
+        ($($field:ident),+) => {{
+            let mut found: Option<&wa::ContextInfo> = None;
+            $(
+                if found.is_none()
+                    && let Some(m) = base.$field.as_option()
+                    && let Some(c) = m.context_info.as_option()
+                {
+                    found = Some(c);
+                }
+            )+
+            found
+        }};
+    }
+    let ctx = ctx!(
+        extended_text_message,
+        image_message,
+        video_message,
+        ptv_message,
+        audio_message,
+        document_message,
+        sticker_message,
+        location_message,
+        live_location_message,
+        contact_message,
+        contacts_array_message
+    )?;
+    let quoted_id = ctx.stanza_id.clone().filter(|s| !s.is_empty())?;
+    let quoted = ctx.quoted_message.as_option()?;
+    // Thumbnails of quoted media are saved under the reply's id.
+    let (text, media) = content(quoted, &format!("{id}.quote")).unwrap_or_default();
+    Some(Quote {
+        id: quoted_id,
+        sender_jid: ctx.participant.as_deref().filter(|s| !s.is_empty()).map(strip_device),
+        text,
+        kind: media.as_ref().map(|m| m.kind),
+        seconds: media.as_ref().map_or(0, |m| m.seconds),
+        file_name: media.as_ref().and_then(|m| m.file_name.clone()),
+        thumb: media.and_then(|m| m.thumb),
+    })
+}
+
 /// Handles edits and "deleted for everyone". Returns true if the message was one.
 fn apply_protocol(st: &mut AppState, chat: &str, message: &wa::Message) -> bool {
     use wa::message::protocol_message::Type;
@@ -634,6 +684,7 @@ fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo) {
         media,
         edited: false,
         deleted: false,
+        quote: quote_of(message, &info.id.to_string()),
     };
     st.push_message(&chat, msg, true);
 }
@@ -689,6 +740,7 @@ fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
                 media,
                 edited: false,
                 deleted: false,
+                quote: quote_of(inner, &key.id.clone().unwrap_or_default()),
             };
             st.push_message(&chat_jid, msg, false);
         }

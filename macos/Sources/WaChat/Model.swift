@@ -49,6 +49,10 @@ final class AppModel {
     var recording = RecordingState(active: false, paused: false, seconds: 0, level: 0)
     var toast: String?
 
+    /// Message to scroll to (tapping a quote) and the one briefly highlighted after the jump.
+    var jumpTarget: String?
+    var highlighted: String?
+
     // Composer
     var draft = ""
     var editing: MessageItem?
@@ -66,7 +70,11 @@ final class AppModel {
     }
 
     func refresh() {
+        let wasConnected = status == .connected
         status = core.status()
+        // The chat restored at launch was opened before the connection; open it again so the
+        // core can do what needs the phone (e.g. fetching missing reply quotes).
+        if !wasConnected, status == .connected, let jid = selected { core.openChat(jid: jid) }
         refreshChats()
         if let jid = selected {
             header = core.chatHeader(jid: jid)
@@ -98,6 +106,20 @@ final class AppModel {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(4))
             if self.toast == text { self.toast = nil }
+        }
+    }
+
+    /// Scroll to the quoted message and flash it, like WhatsApp does.
+    func jump(to id: String) {
+        guard messages.contains(where: { $0.id == id }) else {
+            show("The original message isn't loaded")
+            return
+        }
+        jumpTarget = id
+        highlighted = id
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.4))
+            if self.highlighted == id { self.highlighted = nil }
         }
     }
 
