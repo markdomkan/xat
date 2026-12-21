@@ -697,7 +697,7 @@ struct MediaView: View {
                     .foregroundStyle(onBlue ? AnyShapeStyle(.white) : AnyShapeStyle(accent))
                 VStack(alignment: .leading) {
                     Text(media.fileName ?? "Document").lineLimit(1)
-                    Text(sizeLabel(media.size)).font(.caption).opacity(0.7)
+                    Text(media.askingPhone ? "Asking your phone…" : sizeLabel(media.size)).font(.caption).opacity(0.7)
                 }
                 .foregroundStyle(onBlue ? .white : .primary)
                 Spacer(minLength: 12)
@@ -736,8 +736,15 @@ struct MediaView: View {
                 Rectangle().fill(.quaternary)
             }
             if media.downloading {
-                ProgressView().controlSize(.large)
-                    .padding(10).glassEffect(.regular, in: .circle)
+                VStack(spacing: 8) {
+                    ProgressView().controlSize(.large)
+                        .padding(10).glassEffect(.regular, in: .circle)
+                    if media.askingPhone {
+                        Text("Asking your phone…").font(.caption)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .glassEffect(.regular, in: .capsule)
+                    }
+                }
             } else if showPlay {
                 Image(systemName: media.localPath == nil ? "arrow.down" : "play.fill")
                     .font(.title2).foregroundStyle(.white)
@@ -791,7 +798,7 @@ struct AudioRow: View {
                 model.seek(message, to: fraction)
             }
             .frame(width: 170, height: 26)
-            Text(media.failed ? "Failed" : duration(playing ? UInt32(model.playback.position) : media.seconds))
+            Text(media.askingPhone ? "Asking your phone…" : media.failed ? "Failed" : duration(playing ? UInt32(model.playback.position) : media.seconds))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(onBlue ? .white.opacity(0.85) : .secondary)
                 .frame(minWidth: 30, alignment: .leading)

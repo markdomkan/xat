@@ -216,6 +216,8 @@ public sealed class MessageVM : INotifyPropertyChanged
     public double VisualWidth => VisualSize().w;
     public double VisualHeight => VisualSize().h;
     public bool Downloading => Media?.Downloading ?? false;
+    // Expired media: the phone has to upload it again first.
+    public Visibility AskingPhoneVisibility => Ui.Show(Media?.AskingPhone ?? false);
     public Visibility PlayVisibility => Ui.Show(IsVisual && !Downloading && (IsMotion || (Media?.Failed ?? false)));
     public string VisualGlyph => Media?.Failed == true ? "" : Media?.LocalPath == null ? "" : "";
     public Visibility DurationVisibility => Ui.Show(IsMotion && (Media?.Seconds ?? 0) > 0);
@@ -241,7 +243,7 @@ public sealed class MessageVM : INotifyPropertyChanged
     public double Progress => progress;
     public string PlayGlyph => playing && !paused ? "" : "";
     public Visibility PlayGlyphVisibility => Ui.Show(!Downloading);
-    public string AudioTime => Media?.Failed == true ? "Download failed" : Ui.Duration(playing ? position : Media?.Seconds ?? 0);
+    public string AudioTime => Media?.AskingPhone == true ? "Asking your phone…" : Media?.Failed == true ? "Download failed" : Ui.Duration(playing ? position : Media?.Seconds ?? 0);
 
     /// Playback ticks update the row in place instead of rebuilding it.
     public void UpdatePlayback(PlaybackState p)
@@ -262,6 +264,6 @@ public sealed class MessageVM : INotifyPropertyChanged
     // Document
     public Visibility DocVisibility => Ui.Show(Media?.Kind == MediaType.Document);
     public string FileName => Media?.FileName ?? "Document";
-    public string FileSize => Ui.Size(Media?.Size ?? 0);
+    public string FileSize => Media?.AskingPhone == true ? "Asking your phone…" : Ui.Size(Media?.Size ?? 0);
     public string DocAction => Downloading ? "Downloading…" : Media?.LocalPath == null ? "Download" : "Open";
 }

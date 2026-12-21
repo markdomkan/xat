@@ -3,6 +3,7 @@
 
 use crate::media::{self, Outgoing};
 use crate::preview::{Fetched, Preview};
+use crate::reupload::{self, Expired};
 use crate::store::{AppState, Avatar, LinkPreview, Media, MediaKind, Msg, Quote, Status, avatar_dir, is_group, is_masked_number, media_dir, safe_name, strip_device};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -203,8 +204,7 @@ async fn session(
                             }
                         }
                         Command::Download { chat, id } => {
-                            let _permit = download_limit.acquire().await;
-                            download(&client, &state, chat, id).await
+                            download(&client, &state, &repaint, &download_limit, chat, id).await
                         }
                         Command::FetchAvatar { jid } => {
                             let _permit = avatar_limit.acquire().await;
@@ -498,20 +498,44 @@ async fn send_media(
     finish_send(state, &chat, &id, result.map(|r| r.0));
 }
 
-async fn download(client: &Client, state: &Shared, chat: String, id: String) {
-    let media = {
+async fn download(client: &Client, state: &Shared, repaint: &Notify, limit: &Semaphore, chat: String, id: String) {
+    let permit = limit.acquire().await;
+    let (media, from_me, sender) = {
         let mut st = state.lock().unwrap();
         if st.downloading.contains(&id) {
             return;
         }
-        let Some(media) = st.find_msg_mut(&chat, &id).and_then(|m| m.media.clone()) else { return };
+        let Some(m) = st.find_msg_mut(&chat, &id) else { return };
+        let Some(media) = m.media.clone() else { return };
+        let (from_me, sender) = (m.from_me, m.sender_jid.clone());
         if media.proto.is_empty() {
             return;
         }
         st.downloading.insert(id.clone());
-        media
+        (media, from_me, sender)
     };
-    let result = media::download(client, &id, &media).await;
+    let result = match media::download(client, &id, &media).await {
+        Ok(path) => Ok(path),
+        // Only an expired reference is worth a re-upload; other errors (network) are shown as is.
+        Err(e) if media::is_expired(&e) => {
+            log::info!("media of {id} expired on the CDN ({e}), asking the phone to upload it again");
+            // The phone can take a while: let other downloads through and tell the user.
+            drop(permit);
+            state.lock().unwrap().asking_phone.insert(id.clone());
+            repaint();
+            let fresh = reupload(client, state, &chat, &id, &media, from_me, sender.as_deref()).await;
+            state.lock().unwrap().asking_phone.remove(&id);
+            repaint();
+            match fresh {
+                Ok(fresh) => {
+                    let _permit = limit.acquire().await;
+                    media::download(client, &id, &fresh).await.map_err(|e| format!("Download failed: {e}"))
+                }
+                Err(msg) => Err(msg),
+            }
+        }
+        Err(e) => Err(format!("Download failed: {e}")),
+    };
     let mut st = state.lock().unwrap();
     st.downloading.remove(&id);
     match result {
@@ -526,9 +550,38 @@ async fn download(client: &Client, state: &Shared, chat: String, id: String) {
         Err(e) => {
             log::warn!("download {id} failed: {e}");
             st.failed.insert(id);
-            st.toast = Some(format!("Download failed: {e}"));
+            st.toast = Some(e);
         }
     }
+}
+
+/// Get a new direct path for expired media from the phone and store it, so later downloads use
+/// it. Returns the updated media, or a message for the user.
+async fn reupload(
+    client: &Client,
+    state: &Shared,
+    chat: &str,
+    id: &str,
+    media: &Media,
+    from_me: bool,
+    sender: Option<&str>,
+) -> Result<Media, String> {
+    let Some(media_key) = media::media_key(media) else { return Err("Download failed: the media has no key".into()) };
+    let chat_lid = state.lock().unwrap().lid_of(chat);
+    let expired = Expired { id, chat, chat_lid: chat_lid.as_deref(), from_me, sender, media_key: &media_key };
+    let direct_path = reupload::request(client, &expired).await?;
+    log::info!("phone uploaded the media of {id} again");
+    let Some(proto) = media::with_direct_path(media, &direct_path) else {
+        return Err("Download failed: could not update the media path".into());
+    };
+    let mut st = state.lock().unwrap();
+    if let Some(m) = st.find_msg_mut(chat, id)
+        && let Some(stored) = &mut m.media
+    {
+        stored.proto = proto.clone();
+    }
+    st.dirty = true;
+    Ok(Media { proto, ..media.clone() })
 }
 
 async fn fetch_avatar(client: &Client, state: &Shared, jid: String) {

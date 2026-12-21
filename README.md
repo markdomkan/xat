@@ -17,6 +17,10 @@ Requires stable Rust (`rustup`).
 
 On first launch, scan the QR code from your phone: WhatsApp → Settings → Linked devices → Link a device.
 
+## App icon
+
+`assets/icon.svg` is the flat master. macOS uses the layered `macos/AppIcon.icon` (open it with Icon Composer), with its own dark variant; Windows uses `windows/Xat/Xat.ico` (16 to 24 px have a simplified drawing) and `TitleIcon.png` in the title bar. After changing the drawing, update all of them.
+
 ## Data
 
 Stored in the OS data dir (`~/Library/Application Support/xat` on macOS, `%APPDATA%\xat` on Windows):

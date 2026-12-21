@@ -14,7 +14,7 @@
     <!-- Title bar (content extends into it, Mica behind) -->
     <Grid x:Name="AppTitleBar" Padding="16,0,0,0">
       <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-        <FontIcon Glyph="&#xE8BD;" FontSize="14" Foreground="{StaticResource WaAccentBrush}" />
+        <Image Source="ms-appx:///TitleIcon.png" Width="16" Height="16" />
         <TextBlock Text="Xat" Style="{StaticResource CaptionTextBlockStyle}" />
       </StackPanel>
     </Grid>
@@ -172,6 +172,10 @@
                           <FontIcon Glyph="{x:Bind VisualGlyph, Mode=OneWay}" Foreground="White" FontSize="20" />
                         </Border>
                         <ProgressRing IsActive="{x:Bind Downloading, Mode=OneWay}" Width="36" Height="36" />
+                        <Border Visibility="{x:Bind AskingPhoneVisibility}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
+                                HorizontalAlignment="Center" VerticalAlignment="Top">
+                          <TextBlock Text="Asking your phone…" Foreground="White" FontSize="12" />
+                        </Border>
                         <Border Visibility="{x:Bind DurationVisibility}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
                                 HorizontalAlignment="Left" VerticalAlignment="Bottom">
                           <TextBlock Text="{x:Bind DurationText}" Foreground="White" FontSize="12" />
@@ -293,23 +297,25 @@
               <StackPanel x:Name="AttachmentsPanel" Orientation="Horizontal" Spacing="6" />
             </ScrollViewer>
 
-            <!-- Preview of the link being typed (never shown together with attachments) -->
-            <Grid Grid.Row="1" x:Name="LinkBanner" Visibility="Collapsed" ColumnSpacing="10" Padding="4,0">
+            <!-- Preview of the link being typed (never shown together with attachments). The names must
+                 differ from the MessageItem properties bound above (LinkBanner, LinkThumb): the XAML
+                 compiler fails without a message when they match. -->
+            <Grid Grid.Row="1" x:Name="DraftLinkBanner" Visibility="Collapsed" ColumnSpacing="10" Padding="4,0">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <Grid VerticalAlignment="Center">
-                <ProgressRing x:Name="LinkLoading" Width="20" Height="20" />
+                <ProgressRing x:Name="DraftLinkLoading" Width="20" Height="20" />
                 <Border CornerRadius="6">
-                  <Image x:Name="LinkThumb" Width="44" Height="44" Stretch="UniformToFill" />
+                  <Image x:Name="DraftLinkThumb" Width="44" Height="44" Stretch="UniformToFill" />
                 </Border>
               </Grid>
               <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock x:Name="LinkTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="LinkDescription" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="LinkDomain" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="DraftLinkTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="DraftLinkDescription" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="DraftLinkDomain" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
               </StackPanel>
               <Button Grid.Column="2" Click="OnDismissLink" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Send the link without a preview">
                 <FontIcon Glyph="&#xE711;" FontSize="12" />
