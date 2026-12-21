@@ -290,6 +290,29 @@
               <StackPanel x:Name="AttachmentsPanel" Orientation="Horizontal" Spacing="6" />
             </ScrollViewer>
 
+            <!-- Preview of the link being typed (never shown together with attachments) -->
+            <Grid Grid.Row="1" x:Name="LinkBanner" Visibility="Collapsed" ColumnSpacing="10" Padding="4,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid VerticalAlignment="Center">
+                <ProgressRing x:Name="LinkLoading" Width="20" Height="20" />
+                <Border CornerRadius="6">
+                  <Image x:Name="LinkThumb" Width="44" Height="44" Stretch="UniformToFill" />
+                </Border>
+              </Grid>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="LinkTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="LinkDescription" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="LinkDomain" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Button Grid.Column="2" Click="OnDismissLink" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Send the link without a preview">
+                <FontIcon Glyph="&#xE711;" FontSize="12" />
+              </Button>
+            </Grid>
+
             <!-- Text input row -->
             <Grid x:Name="InputRow" Grid.Row="2" ColumnSpacing="8">
               <Grid.ColumnDefinitions>

@@ -881,6 +881,9 @@ struct Composer: View {
             if let reply = model.replyingTo {
                 ReplyBanner(message: reply)
             }
+            if let link = model.draftLink {
+                DraftLinkBanner(draft: link)
+            }
             if !model.attachments.isEmpty {
                 ScrollView(.horizontal) {
                     HStack {
@@ -971,6 +974,40 @@ struct Composer: View {
         if type.conforms(to: .movie) { return "film" }
         if type.conforms(to: .audio) { return "waveform" }
         return "doc"
+    }
+}
+
+/// Preview of the link being typed, as it will be sent; ✕ sends the link as plain text.
+struct DraftLinkBanner: View {
+    @Environment(AppModel.self) private var model
+    let draft: DraftLink
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let p = draft.preview {
+                if let path = p.thumbPath, let img = ImageCache.shared.image(path) {
+                    Image(nsImage: img).resizable().scaledToFill()
+                        .frame(width: 44, height: 44)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(p.title.isEmpty ? p.domain : p.title).font(.callout.weight(.semibold)).lineLimit(1)
+                    if !p.description.isEmpty {
+                        Text(p.description).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Text(p.domain).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+            } else {
+                ProgressView().controlSize(.small)
+                Text("Loading preview…").font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button("Remove preview", systemImage: "xmark.circle.fill") { model.dismissDraftLink() }
+                .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                .help("Send the link without a preview")
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16, style: .continuous))
     }
 }
 

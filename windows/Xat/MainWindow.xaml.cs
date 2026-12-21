@@ -66,6 +66,10 @@ public sealed partial class MainWindow : Window
     MessageItem? editing;
     /// The message the next text, file or voice note answers.
     MessageItem? replyingTo;
+    /// Preview card of the first link in the draft, and the link whose card was closed with ✕.
+    DraftLink? draftLink;
+    string? dismissedLink;
+    readonly DispatcherQueueTimer linkTimer;
     PlaybackState playback = new(null, false, 0, 0);
     RecordingState recording = new(false, false, 0, 0);
 
@@ -92,6 +96,12 @@ public sealed partial class MainWindow : Window
         toastTimer.Interval = TimeSpan.FromSeconds(4);
         toastTimer.IsRepeating = false;
         toastTimer.Tick += (_, _) => Toast.IsOpen = false;
+
+        // Build a link preview after a short pause in typing, like WhatsApp.
+        linkTimer = DispatcherQueue.CreateTimer();
+        linkTimer.Interval = TimeSpan.FromMilliseconds(600);
+        linkTimer.IsRepeating = false;
+        linkTimer.Tick += (_, _) => UpdateDraftLink(true);
 
         // Ctrl+R: reply to the last message (WhatsApp and Messages have the same command).
         var replyKey = new KeyboardAccelerator { Key = VirtualKey.R, Modifiers = VirtualKeyModifiers.Control };
@@ -123,6 +133,7 @@ public sealed partial class MainWindow : Window
         }
         playback = core.Playback();
         foreach (var m in messages) m.UpdatePlayback(playback);
+        UpdateDraftLink(false);
         RefreshVoice();
         if (core.TakeToast() is string t) ShowToast(t);
     }
@@ -264,6 +275,7 @@ public sealed partial class MainWindow : Window
         attachments.Clear();
         RenderAttachments();
         Draft.Text = "";
+        dismissedLink = null;
         if (recording.Active) core.VoiceDiscard();
         messages.Clear();
         EmptyState.Visibility = Visibility.Collapsed;
@@ -500,7 +512,42 @@ public sealed partial class MainWindow : Window
 
     void OnCancelEdit(object sender, RoutedEventArgs e) => CancelEdit();
 
-    void OnDraftChanged(object sender, TextChangedEventArgs e) => UpdateComposer();
+    void OnDraftChanged(object sender, TextChangedEventArgs e)
+    {
+        UpdateComposer();
+        UpdateDraftLink(false);
+        linkTimer.Stop();
+        linkTimer.Start();
+    }
+
+    void UpdateDraftLink(bool fetch)
+    {
+        DraftLink? fresh = null;
+        if (selected != null && editing == null && attachments.Count == 0)
+            fresh = core.ComposerLink(Draft.Text, fetch);
+        if (fresh != null && fresh.Link == dismissedLink) fresh = null;
+        if (Equals(fresh, draftLink)) return;
+        draftLink = fresh;
+        LinkBanner.Visibility = Ui.Show(fresh != null);
+        if (fresh == null) return;
+        var p = fresh.Preview;
+        LinkLoading.IsActive = p == null;
+        LinkLoading.Visibility = Ui.Show(p == null);
+        LinkTitle.Text = p == null ? "Loading preview…" : p.Title.Length > 0 ? p.Title : p.Domain;
+        LinkDescription.Text = p?.Description ?? "";
+        LinkDescription.Visibility = Ui.Show(!string.IsNullOrEmpty(p?.Description));
+        LinkDomain.Text = p?.Domain ?? "";
+        LinkDomain.Visibility = Ui.Show(p != null);
+        LinkThumb.Source = Ui.Image(p?.ThumbPath, 44);
+        LinkThumb.Visibility = Ui.Show(LinkThumb.Source != null);
+    }
+
+    /// ✕ on the card: send this link without a preview.
+    void OnDismissLink(object sender, RoutedEventArgs e)
+    {
+        dismissedLink = draftLink?.Link;
+        UpdateDraftLink(false);
+    }
 
     void UpdateComposer()
     {
@@ -553,10 +600,13 @@ public sealed partial class MainWindow : Window
         }
         else if (text.Length > 0)
         {
-            core.SendText(selected, text, replyingTo?.Id);
+            var link = core.ComposerLink(text, false)?.Link;
+            core.SendText(selected, text, replyingTo?.Id, dismissedLink == null || link != dismissedLink);
             CancelReply();
         }
         Draft.Text = "";
+        dismissedLink = null;
+        UpdateDraftLink(false);
         UpdateComposer();
     }
 
@@ -611,6 +661,8 @@ public sealed partial class MainWindow : Window
             AttachmentsPanel.Children.Add(chip);
         }
         AttachmentsScroller.Visibility = Ui.Show(attachments.Count > 0);
+        // Files and the link card share a row; the text is a caption while files are attached.
+        UpdateDraftLink(false);
         UpdateComposer();
     }
 

@@ -36,6 +36,7 @@ Delete the folder (or unlink the device from your phone) to log out.
 - Profile pictures for chats and groups, group names, contact names.
 - Photos and stickers shown inline (click a photo for full screen); videos and documents download on click and open in your default app.
 - Link previews (title, description, thumbnail) on received messages, as the sender's app built them; links in text are clickable on macOS.
+- Sent links get a preview too: Xat reads the page (Open Graph tags) while you type and shows the card above the text box; ✕ sends the link as plain text. Only the sender's device contacts the site, like WhatsApp.
 - Voice notes: record with 🎤, play inline (Ogg/Opus, pure Rust, no extra installs).
 - Send photos, videos, audio and any file with 📎 or by dropping files on the window; the text box becomes the caption.
 - Optional: if `ffmpeg` is on PATH, sent videos get a preview thumbnail.
