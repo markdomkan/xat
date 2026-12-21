@@ -1,7 +1,9 @@
 # WaChat
 
-A lightweight native WhatsApp client in Rust (egui + [whatsapp-rust](https://github.com/jlucaso1/whatsapp-rust)).
-Runs on macOS and Windows.
+A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://github.com/jlucaso1/whatsapp-rust)), exposed through UniFFI to native front-ends:
+
+- `macos/`: SwiftUI app.
+- `windows/`: WinUI app.
 
 > ⚠️ Unofficial client using the reverse-engineered WhatsApp Web multi-device protocol.
 > This may violate Meta's Terms of Service and could get the number suspended.
@@ -10,12 +12,8 @@ Runs on macOS and Windows.
 
 Requires stable Rust (`rustup`).
 
-```bash
-cargo run --release
-```
-
-- **macOS**: run `./scripts/bundle-macos.sh` to build `target/WaChat.app` (needed so macOS asks for microphone permission for voice notes), then `open target/WaChat.app`.
-- **Windows**: build on Windows (MSVC toolchain, Visual Studio Build Tools) with the same command; output is `target\release\wachat.exe` (no console window in release).
+- **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/WaChat.app` and installs it in `~/Applications`.
+- **Windows**: run `windows/build.ps1` on Windows (or `./scripts/vm-build.sh` from the Mac to build in the Windows VM).
 
 On first launch, scan the QR code from your phone: WhatsApp → Settings → Linked devices → Link a device.
 

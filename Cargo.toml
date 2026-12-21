@@ -2,16 +2,10 @@
 name = "wachat"
 version = "0.1.0"
 edition = "2024"
-default-run = "wachat"
 
 [lib]
 name = "wachat_core"
 crate-type = ["lib", "staticlib", "cdylib"]
-
-[[bin]]
-name = "wachat"
-path = "src/main.rs"
-required-features = ["egui-app"]
 
 [[bin]]
 name = "uniffi-bindgen"
@@ -19,10 +13,9 @@ path = "uniffi-bindgen.rs"
 required-features = ["cli"]
 
 [features]
-# The egui desktop app and the UniFFI bindgen CLI are only needed on dev machines;
-# the Swift/WinUI front-ends build just the core with --no-default-features.
-default = ["egui-app", "cli"]
-egui-app = ["dep:eframe", "dep:egui_extras", "dep:open", "dep:qrcode", "dep:rfd"]
+# The UniFFI bindgen CLI is only needed on dev machines;
+# the Windows build compiles just the core with --no-default-features.
+default = ["cli"]
 cli = ["uniffi/cli"]
 
 [dependencies]
@@ -30,15 +23,10 @@ anyhow = "1.0.105"
 base64 = "0.23.1"
 chrono = "0.4.45"
 dirs = "7.0.0"
-eframe = { version = "0.37.0", optional = true }
-egui_extras = { version = "0.37", optional = true, features = ["all_loaders", "file", "image"] }
 env_logger = "0.11.12"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 log = "0.4.35"
-open = { version = "5.4.5", optional = true }
 opus-pure = "0.2.5"
-qrcode = { version = "0.15.0", optional = true }
-rfd = { version = "0.18.0", optional = true }
 rodio = "0.23.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"

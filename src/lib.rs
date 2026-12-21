@@ -1,5 +1,5 @@
 //! WaChat core: WhatsApp connection, chat storage, media and voice notes.
-//! Used by the egui app (`src/main.rs`) and, through UniFFI, by the SwiftUI app (`macos/`).
+//! Used through UniFFI by the SwiftUI app (`macos/`) and the WinUI app (`windows/`).
 
 pub mod audio;
 pub mod backend;
