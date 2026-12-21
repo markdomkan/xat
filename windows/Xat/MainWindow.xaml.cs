@@ -13,7 +13,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using QRCoder;
-using uniffi.wachat_core;
+using uniffi.xat_core;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.Storage.Pickers;
@@ -23,7 +23,7 @@ using DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue;
 using DispatcherQueuePriority = Microsoft.UI.Dispatching.DispatcherQueuePriority;
 using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
-namespace WaChat;
+namespace Xat;
 
 /// Rust calls this from its own threads; hop to the UI thread and coalesce bursts.
 sealed class Listener : CoreListener
@@ -409,6 +409,13 @@ public sealed partial class MainWindow : Window
     }
 
     // MARK: Composer
+
+    async void OnLinkTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (VmOf(sender) is not MessageVM vm || vm.Item.Link is not LinkItem link) return;
+        e.Handled = true;
+        if (Uri.TryCreate(link.Url, UriKind.Absolute, out var uri)) await Launcher.LaunchUriAsync(uri);
+    }
 
     void OnQuoteTapped(object sender, TappedRoutedEventArgs e)
     {

@@ -3069,27 +3069,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
-name = "wachat"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64 0.23.1",
- "chrono",
- "dirs",
- "env_logger",
- "image",
- "log",
- "opus-pure",
- "rodio",
- "serde",
- "serde_json",
- "tokio",
- "uniffi",
- "ureq",
- "whatsapp-rust",
-]
-
-[[package]]
 name = "wacore"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3660,6 +3639,27 @@ dependencies = [
  "curve25519-dalek",
  "rand_core",
  "zeroize",
+]
+
+[[package]]
+name = "xat"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "chrono",
+ "dirs",
+ "env_logger",
+ "image",
+ "log",
+ "opus-pure",
+ "rodio",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uniffi",
+ "ureq",
+ "whatsapp-rust",
 ]
 
 [[package]]

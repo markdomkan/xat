@@ -6,10 +6,10 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
-using uniffi.wachat_core;
+using uniffi.xat_core;
 using Windows.UI;
 
-namespace WaChat;
+namespace Xat;
 
 static class Ui
 {
@@ -172,6 +172,22 @@ public sealed class MessageVM : INotifyPropertyChanged
     public Brush QuoteBackground => OnGreen ? Ui.QuoteOnOutgoing : Ui.Res("SubtleFillColorSecondaryBrush");
     public ImageSource? QuoteThumb => Ui.Image(Quote?.ThumbPath, 44);
     public Visibility QuoteThumbVisibility => Ui.Show(QuoteThumb != null);
+
+    // Link preview card (wide thumbnails as a banner on top, square ones small on the left)
+    LinkItem? Link => Item.Deleted || Item.Media != null ? null : Item.Link;
+    public Visibility LinkVisibility => Ui.Show(Link != null);
+    public string LinkTitle => Link?.Title ?? "";
+    public Visibility LinkTitleVisibility => Ui.Show(!string.IsNullOrEmpty(Link?.Title));
+    public string LinkDescription => Link?.Description ?? "";
+    public Visibility LinkDescriptionVisibility => Ui.Show(!string.IsNullOrEmpty(Link?.Description));
+    public string LinkDomain => Link?.Domain ?? "";
+    public string LinkUrl => Link?.Url ?? "";
+    public Brush LinkTitleBrush => OnGreen ? Ui.OnOutgoing : Ui.Res("TextFillColorPrimaryBrush");
+    bool LinkWide => Link?.ThumbWide == true;
+    public ImageSource? LinkBanner => LinkWide ? Ui.Image(Link?.ThumbPath, 320) : null;
+    public Visibility LinkBannerVisibility => Ui.Show(LinkBanner != null);
+    public ImageSource? LinkThumb => LinkWide ? null : Ui.Image(Link?.ThumbPath, 56);
+    public Visibility LinkThumbVisibility => Ui.Show(LinkThumb != null);
 
     // Text
     public bool HasText => Item.Deleted || !string.IsNullOrEmpty(Item.Text);

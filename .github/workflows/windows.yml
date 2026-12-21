@@ -32,20 +32,21 @@ jobs:
           }
 
       # Same script as the local VM build, so CI and VM never drift apart.
+      # -Jobs 0 lets cargo use every core on the runner (the VM default is 2).
       - name: Build app and installer
         shell: pwsh
         env:
           APP_VERSION: 0.1.${{ github.run_number }}
-        run: ./windows/build.ps1 -Arch x64 -Installer
+        run: ./windows/build.ps1 -Arch x64 -Installer -Jobs 0
 
       - name: Portable zip
         shell: pwsh
-        run: Compress-Archive -Path dist/WaChat-x64/* -DestinationPath dist/WaChat-portable-x64.zip
+        run: Compress-Archive -Path dist/Xat-x64/* -DestinationPath dist/Xat-portable-x64.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: WaChat-Windows-x64
+          name: Xat-Windows-x64
           path: |
-            dist/WaChat-Setup-x64.exe
-            dist/WaChat-portable-x64.zip
+            dist/Xat-Setup-x64.exe
+            dist/Xat-portable-x64.zip
           if-no-files-found: error

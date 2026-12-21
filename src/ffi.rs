@@ -96,6 +96,30 @@ pub struct MessageItem {
     pub can_delete_for_everyone: bool,
     /// The message this one replies to.
     pub quote: Option<QuoteItem>,
+    /// Preview card of a link in the text.
+    pub link: Option<LinkItem>,
+}
+
+#[derive(uniffi::Record, Clone, PartialEq)]
+pub struct LinkItem {
+    /// Absolute URL to open (`https://` added when the text had none).
+    pub url: String,
+    /// Host shown under the title, without `www.`.
+    pub domain: String,
+    pub title: String,
+    pub description: String,
+    pub thumb_path: Option<String>,
+    /// The thumbnail is landscape: show it as a banner above the title.
+    pub thumb_wide: bool,
+}
+
+fn link_item(l: &crate::store::LinkPreview) -> LinkItem {
+    let url = if l.url.contains("://") { l.url.clone() } else { format!("https://{}", l.url) };
+    let host = url.split("://").nth(1).unwrap_or_default();
+    let host = host.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.rsplit('@').next().unwrap_or_default();
+    let domain = host.strip_prefix("www.").unwrap_or(host).to_lowercase();
+    LinkItem { url, domain, title: l.title.clone(), description: l.description.clone(), thumb_path: l.thumb.clone(), thumb_wide: l.wide }
 }
 
 #[derive(uniffi::Record, Clone, PartialEq)]
@@ -323,15 +347,20 @@ impl WaCore {
         log::info!("requested {requests} history page(s) to restore {} old media message(s)", broken.len());
     }
 
-    /// Messages saved before replies were supported have no quote. Ask the phone once per
-    /// chat to resend the recent history; the copies fill in the quotes (see `push_message`).
+    /// Messages saved before replies and link previews were supported have neither. Ask the
+    /// phone once per chat to resend the recent history; the copies fill them in (see `push_message`).
     fn sync_quotes(&self, jid: &str) {
         let mut st = self.state.lock().unwrap();
         if !matches!(st.status, Status::Connected) {
             return;
         }
         let Some(chat) = st.data.chats.get_mut(jid) else { return };
-        if chat.quotes_synced {
+        // Link previews came later: chats saved before then only need the resend if a
+        // recent message has a link.
+        let needs_links = !chat.links_synced
+            && chat.messages.iter().rev().take(100).any(|m| m.link.is_none() && (m.text.contains("http") || m.text.contains("www.")));
+        chat.links_synced = true;
+        if chat.quotes_synced && !needs_links {
             return;
         }
         chat.quotes_synced = true;
@@ -479,6 +508,7 @@ impl WaCore {
                     can_edit: m.from_me && sent && !m.deleted && m.media.is_none() && age < EDIT_WINDOW,
                     can_delete_for_everyone: m.from_me && sent && !m.deleted && age < REVOKE_WINDOW,
                     quote: if m.deleted { None } else { m.quote.as_ref().map(|q| quote_item(&st, &jid, q)) },
+                    link: if m.deleted { None } else { m.link.as_ref().map(link_item) },
                 }
             })
             .collect()

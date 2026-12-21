@@ -3,14 +3,14 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
-    <RootNamespace>WaChat</RootNamespace>
-    <AssemblyName>WaChat</AssemblyName>
+    <RootNamespace>Xat</RootNamespace>
+    <AssemblyName>Xat</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Platforms>x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
     <WindowsPackageType>None</WindowsPackageType>
-    <!-- Needed so publish includes WaChat.pri (compiled XAML) for an unpackaged app. -->
+    <!-- Needed so publish includes Xat.pri (compiled XAML) for an unpackaged app. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
@@ -25,6 +25,6 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Rust core, built by CI into native/ -->
-    <None Include="native\wachat_core.dll" Condition="Exists('native\wachat_core.dll')" CopyToOutputDirectory="PreserveNewest" Link="wachat_core.dll" />
+    <None Include="native\xat_core.dll" Condition="Exists('native\xat_core.dll')" CopyToOutputDirectory="PreserveNewest" Link="xat_core.dll" />
   </ItemGroup>
 </Project>

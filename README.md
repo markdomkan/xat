@@ -1,4 +1,4 @@
-# WaChat
+# Xat
 
 A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://github.com/jlucaso1/whatsapp-rust)), exposed through UniFFI to native front-ends:
 
@@ -12,14 +12,14 @@ A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://
 
 Requires stable Rust (`rustup`).
 
-- **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/WaChat.app` and installs it in `~/Applications`.
+- **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/Xat.app` and installs it in `~/Applications`.
 - **Windows**: run `windows/build.ps1` on Windows (or `./scripts/vm-build.sh` from the Mac to build in the Windows VM).
 
 On first launch, scan the QR code from your phone: WhatsApp → Settings → Linked devices → Link a device.
 
 ## Data
 
-Stored in the OS data dir (`~/Library/Application Support/wachat` on macOS, `%APPDATA%\wachat` on Windows):
+Stored in the OS data dir (`~/Library/Application Support/xat` on macOS, `%APPDATA%\xat` on Windows):
 
 - `whatsapp.db` — session keys (SQLite). Anyone with this file can impersonate this linked device; keep it private.
 - `chats.json` — cached chats and messages (last 500 per chat).
@@ -31,6 +31,7 @@ Delete the folder (or unlink the device from your phone) to log out.
 - Text chats (1:1 and groups): history sync, live receive, send, read receipts.
 - Profile pictures for chats and groups, group names, contact names.
 - Photos and stickers shown inline (click a photo for full screen); videos and documents download on click and open in your default app.
+- Link previews (title, description, thumbnail) on received messages, as the sender's app built them; links in text are clickable on macOS.
 - Voice notes: record with 🎤, play inline (Ogg/Opus, pure Rust, no extra installs).
 - Send photos, videos, audio and any file with 📎 or by dropping files on the window; the text box becomes the caption.
 - Optional: if `ffmpeg` is on PATH, sent videos get a preview thumbnail.

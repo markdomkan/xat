@@ -10,7 +10,7 @@ use whatsapp_rust::waproto::codec;
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
-fn write_thumb(msg_id: &str, bytes: &Option<Vec<u8>>, ext: &str) -> Option<String> {
+pub fn write_thumb(msg_id: &str, bytes: &Option<Vec<u8>>, ext: &str) -> Option<String> {
     let bytes = bytes.as_ref().filter(|b| !b.is_empty())?;
     let path = media_dir().join(format!("{}.thumb.{ext}", safe_name(msg_id)));
     if !path.exists() {

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<Window x:Class="WaChat.MainWindow"
+<Window x:Class="Xat.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:WaChat"
-        Title="WaChat">
+        xmlns:local="using:Xat"
+        Title="Xat">
 
   <Grid x:Name="Root" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
     <Grid.RowDefinitions>
@@ -15,7 +15,7 @@
     <Grid x:Name="AppTitleBar" Padding="16,0,0,0">
       <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
         <FontIcon Glyph="&#xE8BD;" FontSize="14" Foreground="{StaticResource WaAccentBrush}" />
-        <TextBlock Text="WaChat" Style="{StaticResource CaptionTextBlockStyle}" />
+        <TextBlock Text="Xat" Style="{StaticResource CaptionTextBlockStyle}" />
       </StackPanel>
     </Grid>
 
@@ -33,7 +33,7 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <StackPanel Spacing="14" VerticalAlignment="Center" MaxWidth="380">
-        <TextBlock Text="Link WaChat to your phone" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
+        <TextBlock Text="Link Xat to your phone" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
         <TextBlock Text="1. Open WhatsApp on your phone" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
         <TextBlock Text="2. Go to Settings → Linked devices → Link a device" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" TextWrapping="Wrap" />
         <TextBlock Text="3. Scan this code" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
@@ -210,6 +210,28 @@
                         </StackPanel>
                         <Button Grid.Column="2" Content="{x:Bind DocAction}" Click="OnDocClicked" VerticalAlignment="Center" />
                       </Grid>
+
+                      <!-- Link preview: click to open in the browser -->
+                      <StackPanel Visibility="{x:Bind LinkVisibility}" CornerRadius="8" Background="{x:Bind QuoteBackground}" MinWidth="240"
+                                  Tapped="OnLinkTapped" ToolTipService.ToolTip="{x:Bind LinkUrl}">
+                        <Image Visibility="{x:Bind LinkBannerVisibility}" Source="{x:Bind LinkBanner}" Height="150" Stretch="UniformToFill" />
+                        <Grid ColumnSpacing="10" Padding="8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <Border Visibility="{x:Bind LinkThumbVisibility}" Width="56" Height="56" CornerRadius="6" VerticalAlignment="Top">
+                            <Image Source="{x:Bind LinkThumb}" Stretch="UniformToFill" />
+                          </Border>
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Visibility="{x:Bind LinkTitleVisibility}" Text="{x:Bind LinkTitle}" FontWeight="SemiBold" Foreground="{x:Bind LinkTitleBrush}"
+                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Visibility="{x:Bind LinkDescriptionVisibility}" Text="{x:Bind LinkDescription}" FontSize="12" Foreground="{x:Bind QuoteTextBrush}"
+                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind LinkDomain}" FontSize="11" Foreground="{x:Bind QuoteTextBrush}" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </Grid>
+                      </StackPanel>
 
                       <!-- Text -->
                       <TextBlock Visibility="{x:Bind TextVisibility}" Text="{x:Bind Text}" TextWrapping="Wrap"
