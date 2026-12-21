@@ -53,25 +53,16 @@ jobs:
             dist/Xat-portable-x64.zip
           if-no-files-found: error
 
-      - name: Icon check
-        if: always()
-        continue-on-error: true
-        shell: powershell
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-          New-Item -ItemType Directory -Force shots | Out-Null
-          foreach ($f in 'dist/Xat-x64/Xat.exe','dist/Xat-Setup-x64.exe') {
-            [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $f)).ToBitmap().Save("$pwd/shots/$(Split-Path $f -Leaf).png")
-          }
-          $p = Start-Process dist/Xat-x64/Xat.exe -PassThru
-          Start-Sleep 20
-          "exited: $($p.HasExited)"
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
-          $bmp.Save("$pwd/shots/screen.png")
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots
-          path: shots
+          $commit = "${{ github.sha }}".Substring(0, 7)
+          $commitDate = git show -s --format=%cs ${{ github.sha }}
+          $tag = "windows-$commitDate-$commit"
+          gh release create $tag `
+            dist/Xat-Setup-x64.exe `
+            dist/Xat-portable-x64.zip `
+            --title "Xat Windows $commitDate ($commit)" `
+            --notes "Windows build for commit ${{ github.sha }} (commit date: $commitDate)."
