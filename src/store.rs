@@ -301,17 +301,18 @@ impl AppState {
         self.data.chats.get_mut(chat)?.messages.iter_mut().rev().find(|m| m.id == id)
     }
 
+    /// Groups: the group subject. 1:1 chats: the contact name first, because the
+    /// conversation name from history sync can be a masked number placeholder.
     pub fn display_name(&self, jid: &str) -> String {
-        if let Some(chat) = self.data.chats.get(jid)
-            && let Some(n) = &chat.name
-            && !n.is_empty()
-        {
-            return n.clone();
-        }
-        if let Some(n) = self.data.names.get(jid) {
-            return n.clone();
-        }
-        pretty_jid(jid)
+        let chat_name = self
+            .data
+            .chats
+            .get(jid)
+            .and_then(|c| c.name.as_ref())
+            .filter(|n| !n.is_empty() && !is_masked_number(n));
+        let contact_name = self.data.names.get(jid).filter(|n| !is_masked_number(n));
+        let best = if is_group(jid) { chat_name.or(contact_name) } else { contact_name.or(chat_name) };
+        best.cloned().unwrap_or_else(|| pretty_jid(jid))
     }
 
     /// Chats sorted by most recent activity.
@@ -359,4 +360,9 @@ pub fn pretty_jid(jid: &str) -> String {
 
 pub fn is_group(jid: &str) -> bool {
     jid.ends_with("@g.us")
+}
+
+/// WhatsApp's privacy placeholder for a hidden number, e.g. "+34∙∙∙∙∙∙∙70".
+pub fn is_masked_number(name: &str) -> bool {
+    name.contains(['∙', '•'])
 }

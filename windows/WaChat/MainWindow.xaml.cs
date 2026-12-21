@@ -135,7 +135,7 @@ public sealed partial class MainWindow : Window
             case CoreStatus.LoggedOut:
                 StartingRing.IsActive = false;
                 StartingText.Text = "This device was logged out";
-                StartingDetail.Text = "Restart WaChat to link it again.";
+                StartingDetail.Text = "Preparing a new code to link it again…";
                 break;
             default:
                 main = true;

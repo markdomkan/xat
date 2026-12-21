@@ -298,7 +298,7 @@ impl eframe::App for App {
             }
             Status::LoggedOut => centered(ui, |ui| {
                 ui.heading("This device was logged out");
-                ui.label("Restart WaChat to link it again.");
+                ui.label("Preparing a new code to link it again…");
             }),
             _ => self.main_ui(ui, &status),
         }

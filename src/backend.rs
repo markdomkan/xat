@@ -2,7 +2,7 @@
 //! protocol events into `AppState` updates and executes UI commands.
 
 use crate::media::{self, Outgoing};
-use crate::store::{AppState, Avatar, Media, MediaKind, Msg, Status, avatar_dir, is_group, media_dir, safe_name, strip_device};
+use crate::store::{AppState, Avatar, Media, MediaKind, Msg, Status, avatar_dir, is_group, is_masked_number, media_dir, safe_name, strip_device};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -54,42 +54,6 @@ fn toast(state: &Shared, text: impl Into<String>) {
 }
 
 async fn run(state: Shared, repaint: Notify, mut rx: mpsc::UnboundedReceiver<Command>) {
-    let db = crate::store::data_dir().join("whatsapp.db");
-    let backend = match SqliteStore::new(db.to_string_lossy().as_ref()).await {
-        Ok(b) => b,
-        Err(e) => {
-            set_status(&state, Status::Disconnected(format!("Database error: {e}")));
-            return;
-        }
-    };
-
-    let ev_state = state.clone();
-    let ev_repaint = repaint.clone();
-    let bot = Bot::builder()
-        .with_backend(backend)
-        .with_push_name("WaChat")
-        .on_event(move |event, client| {
-            let state = ev_state.clone();
-            let repaint = ev_repaint.clone();
-            async move {
-                handle_event(&state, &event, &client).await;
-                repaint();
-            }
-        })
-        .build()
-        .await;
-
-    let bot = match bot {
-        Ok(b) => b,
-        Err(e) => {
-            set_status(&state, Status::Disconnected(format!("Startup error: {e}")));
-            repaint();
-            return;
-        }
-    };
-    let handle = bot.spawn();
-    let client = handle.client();
-
     // Periodically flush chats to disk.
     let save_state = state.clone();
     tokio::spawn(async move {
@@ -103,73 +67,157 @@ async fn run(state: Shared, repaint: Notify, mut rx: mpsc::UnboundedReceiver<Com
     let avatar_limit = Arc::new(Semaphore::new(4));
     let download_limit = Arc::new(Semaphore::new(3));
 
-    while let Some(cmd) = rx.recv().await {
-        let client = client.clone();
-        let state = state.clone();
-        let repaint = repaint.clone();
-        let avatar_limit = avatar_limit.clone();
-        let download_limit = download_limit.clone();
-        tokio::spawn(async move {
-            match cmd {
-                Command::Send { chat, text } => send_text(&client, &state, chat, text).await,
-                Command::SendFile { chat, path, caption } => {
-                    let prepared = tokio::task::spawn_blocking(move || {
-                        let r = media::prepare_file(&path);
-                        (r, path)
-                    })
-                    .await;
-                    match prepared {
-                        Ok((Ok(o), path)) => send_media(&client, &state, &repaint, chat, o, caption, Some(path)).await,
-                        Ok((Err(e), _)) => toast(&state, format!("Could not read file: {e}")),
-                        Err(e) => toast(&state, format!("Could not read file: {e}")),
-                    }
-                }
-                Command::SendVoice { chat, samples, rate } => {
-                    match tokio::task::spawn_blocking(move || crate::audio::encode_voice(&samples, rate)).await {
-                        Ok(Ok((data, seconds, waveform))) => {
-                            let o = Outgoing {
-                                kind: MediaKind::Voice,
-                                mime: "audio/ogg; codecs=opus".into(),
-                                data,
-                                file_name: "voice.ogg".into(),
-                                width: 0,
-                                height: 0,
-                                seconds,
-                                thumbnail: None,
-                                waveform: Some(waveform),
-                            };
-                            send_media(&client, &state, &repaint, chat, o, String::new(), None).await
-                        }
-                        Ok(Err(e)) => toast(&state, format!("Could not encode audio: {e}")),
-                        Err(e) => toast(&state, format!("Could not encode audio: {e}")),
-                    }
-                }
-                Command::Download { chat, id } => {
-                    let _permit = download_limit.acquire().await;
-                    download(&client, &state, chat, id).await
-                }
-                Command::FetchAvatar { jid } => {
-                    let _permit = avatar_limit.acquire().await;
-                    fetch_avatar(&client, &state, jid).await
-                }
-                Command::MarkRead { chat, ids } => mark_read(&client, chat, ids).await,
-                Command::FetchHistory { chat, anchor_id, anchor_from_me, anchor_ts, count } => {
-                    let Ok(jid) = chat.parse::<Jid>() else { return };
-                    if let Err(e) = client
-                        .fetch_message_history(&jid, &anchor_id, anchor_from_me, anchor_ts * 1000, count)
-                        .await
-                    {
-                        log::warn!("history request failed: {e}");
-                    }
-                }
-                Command::Edit { chat, id, text } => edit(&client, &state, chat, id, text).await,
-                Command::DeleteForEveryone { chat, id } => delete_for_everyone(&client, &state, chat, id).await,
-                Command::DeleteForMe { chat, id, from_me, sender, ts } => {
-                    delete_for_me(&client, &state, chat, id, from_me, sender, ts).await
-                }
-            }
+    // A session ends when the device is unlinked from the phone: its credentials are
+    // dead, so wipe them and start over with a fresh QR code.
+    while session(&state, &repaint, &mut rx, &avatar_limit, &download_limit).await {
+        wipe_session();
+        set_status(&state, Status::Starting);
+        repaint();
+    }
+}
+
+/// The protocol store (device keys, sessions). Chats live separately in chats.json.
+fn session_files() -> Vec<PathBuf> {
+    let dir = crate::store::data_dir();
+    ["whatsapp.db", "whatsapp.db-wal", "whatsapp.db-shm", "whatsapp.db-journal"]
+        .iter()
+        .map(|f| dir.join(f))
+        .collect()
+}
+
+fn wipe_session() {
+    for f in session_files() {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
+/// Runs one linked-device session. Returns true if it ended because the device was
+/// logged out (and should restart), false if the UI went away or startup failed.
+async fn session(
+    state: &Shared,
+    repaint: &Notify,
+    rx: &mut mpsc::UnboundedReceiver<Command>,
+    avatar_limit: &Arc<Semaphore>,
+    download_limit: &Arc<Semaphore>,
+) -> bool {
+    let db = crate::store::data_dir().join("whatsapp.db");
+    let backend = match SqliteStore::new(db.to_string_lossy().as_ref()).await {
+        Ok(b) => b,
+        Err(e) => {
+            set_status(state, Status::Disconnected(format!("Database error: {e}")));
             repaint();
-        });
+            return false;
+        }
+    };
+
+    let logged_out = Arc::new(tokio::sync::Notify::new());
+    let ev_logged_out = logged_out.clone();
+    let ev_state = state.clone();
+    let ev_repaint = repaint.clone();
+    let bot = Bot::builder()
+        .with_backend(backend)
+        .with_push_name("WaChat")
+        .on_event(move |event, client| {
+            let state = ev_state.clone();
+            let repaint = ev_repaint.clone();
+            let logged_out = ev_logged_out.clone();
+            async move {
+                if matches!(*event, Event::LoggedOut(_)) {
+                    logged_out.notify_one();
+                }
+                handle_event(&state, &event, &client).await;
+                repaint();
+            }
+        })
+        .build()
+        .await;
+
+    let bot = match bot {
+        Ok(b) => b,
+        Err(e) => {
+            set_status(state, Status::Disconnected(format!("Startup error: {e}")));
+            repaint();
+            return false;
+        }
+    };
+    let handle = bot.spawn();
+    let client = handle.client();
+
+    loop {
+        let cmd = tokio::select! {
+            cmd = rx.recv() => cmd,
+            _ = logged_out.notified() => {
+                let _ = tokio::time::timeout(Duration::from_secs(5), handle.shutdown()).await;
+                return true;
+            }
+        };
+        let Some(cmd) = cmd else { return false };
+                let client = client.clone();
+                let state = state.clone();
+                let repaint = repaint.clone();
+                let avatar_limit = avatar_limit.clone();
+                let download_limit = download_limit.clone();
+                tokio::spawn(async move {
+                    match cmd {
+                        Command::Send { chat, text } => send_text(&client, &state, chat, text).await,
+                        Command::SendFile { chat, path, caption } => {
+                            let prepared = tokio::task::spawn_blocking(move || {
+                                let r = media::prepare_file(&path);
+                                (r, path)
+                            })
+                            .await;
+                            match prepared {
+                                Ok((Ok(o), path)) => send_media(&client, &state, &repaint, chat, o, caption, Some(path)).await,
+                                Ok((Err(e), _)) => toast(&state, format!("Could not read file: {e}")),
+                                Err(e) => toast(&state, format!("Could not read file: {e}")),
+                            }
+                        }
+                        Command::SendVoice { chat, samples, rate } => {
+                            match tokio::task::spawn_blocking(move || crate::audio::encode_voice(&samples, rate)).await {
+                                Ok(Ok((data, seconds, waveform))) => {
+                                    let o = Outgoing {
+                                        kind: MediaKind::Voice,
+                                        mime: "audio/ogg; codecs=opus".into(),
+                                        data,
+                                        file_name: "voice.ogg".into(),
+                                        width: 0,
+                                        height: 0,
+                                        seconds,
+                                        thumbnail: None,
+                                        waveform: Some(waveform),
+                                    };
+                                    send_media(&client, &state, &repaint, chat, o, String::new(), None).await
+                                }
+                                Ok(Err(e)) => toast(&state, format!("Could not encode audio: {e}")),
+                                Err(e) => toast(&state, format!("Could not encode audio: {e}")),
+                            }
+                        }
+                        Command::Download { chat, id } => {
+                            let _permit = download_limit.acquire().await;
+                            download(&client, &state, chat, id).await
+                        }
+                        Command::FetchAvatar { jid } => {
+                            let _permit = avatar_limit.acquire().await;
+                            fetch_avatar(&client, &state, jid).await
+                        }
+                        Command::MarkRead { chat, ids } => mark_read(&client, chat, ids).await,
+                        Command::FetchHistory { chat, anchor_id, anchor_from_me, anchor_ts, count } => {
+                            let Ok(jid) = chat.parse::<Jid>() else { return };
+                            if let Err(e) = client
+                                .fetch_message_history(&jid, &anchor_id, anchor_from_me, anchor_ts * 1000, count)
+                                .await
+                            {
+                                log::warn!("history request failed: {e}");
+                            }
+                        }
+                        Command::Edit { chat, id, text } => edit(&client, &state, chat, id, text).await,
+                        Command::DeleteForEveryone { chat, id } => delete_for_everyone(&client, &state, chat, id).await,
+                        Command::DeleteForMe { chat, id, from_me, sender, ts } => {
+                            delete_for_me(&client, &state, chat, id, from_me, sender, ts).await
+                        }
+                    }
+                    repaint();
+                });
     }
 }
 
@@ -650,6 +698,7 @@ fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
         chat.unread = conv.unread_count.unwrap_or(chat.unread);
         if let Some(name) = conv.name.as_ref().or(conv.display_name.as_ref())
             && !name.is_empty()
+            && !is_masked_number(name)
         {
             chat.name = Some(name.clone());
         }

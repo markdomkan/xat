@@ -50,7 +50,7 @@ struct RootView: View {
                 PairingView(code: code)
             case .loggedOut:
                 ContentUnavailableView("This device was logged out", systemImage: "iphone.slash",
-                                       description: Text("Restart WaChat to link it again."))
+                                       description: Text("Preparing a new code to link it again…"))
             default:
                 MainView()
             }
