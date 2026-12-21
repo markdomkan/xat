@@ -660,6 +660,8 @@ public sealed partial class MainWindow : Window
             AttachmentsPanel.Children.Add(chip);
         }
         AttachmentsScroller.Visibility = Ui.Show(attachments.Count > 0);
+        // Files and the link card share a row; the text is a caption while files are attached.
+        UpdateDraftLink(false);
         UpdateComposer();
     }
 

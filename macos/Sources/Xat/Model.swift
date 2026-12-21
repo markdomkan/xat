@@ -66,7 +66,7 @@ final class AppModel {
     var editing: MessageItem?
     /// The message the next text, file or voice note answers.
     var replyingTo: MessageItem?
-    var attachments: [URL] = []
+    var attachments: [URL] = [] { didSet { if attachments != oldValue { updateDraftLink(fetch: false) } } }
 
     /// Media ids to open/play as soon as their download finishes.
     private var afterDownload: [String: (MessageItem) -> Void] = [:]
