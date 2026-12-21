@@ -16,9 +16,13 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Xat" "$APP/Contents/MacOS/Xat"
 # The selected chat uses the app accent color (NSAccentColorName below), not SwiftUI's .tint.
-xcrun actool Assets.xcassets --compile "$APP/Contents/Resources" --platform macosx \
+# actool can lose the current directory, so it needs absolute paths. It prints its errors to stdout.
+if ! ACTOOL_LOG=$(xcrun actool "$PWD/Assets.xcassets" --compile "$PWD/$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 26.0 --accent-color AccentColor \
-  --output-partial-info-plist .build/assets-info.plist >/dev/null
+  --output-partial-info-plist "$PWD/.build/assets-info.plist" 2>&1); then
+  echo "$ACTOOL_LOG" >&2
+  exit 1
+fi
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
