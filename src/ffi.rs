@@ -4,6 +4,7 @@
 use crate::{audio, media};
 use std::collections::HashMap;
 use crate::backend::{self, Command, Shared};
+use crate::preview::Preview;
 use crate::store::{AppState, Avatar, MediaKind, Status, is_group, is_media_placeholder, pretty_jid};
 use std::path::PathBuf;
 use std::sync::mpsc as std_mpsc;
@@ -111,6 +112,15 @@ pub struct LinkItem {
     pub thumb_path: Option<String>,
     /// The thumbnail is landscape: show it as a banner above the title.
     pub thumb_wide: bool,
+}
+
+/// The link preview shown above the composer.
+#[derive(uniffi::Record, Clone, PartialEq)]
+pub struct DraftLink {
+    /// The link as written in the draft; pass it back to dismiss the card.
+    pub link: String,
+    pub loading: bool,
+    pub preview: Option<LinkItem>,
 }
 
 fn link_item(l: &crate::store::LinkPreview) -> LinkItem {
@@ -549,11 +559,37 @@ impl WaCore {
         let _ = self.tx.send(Command::Download { chat: jid, id });
     }
 
-    /// Send text, optionally as a reply to the message `reply_to`.
-    pub fn send_text(&self, jid: String, text: String, reply_to: Option<String>) {
+    /// Send text, optionally as a reply to the message `reply_to`. With `link_preview`, the
+    /// first link gets its preview card (the one `composer_link` showed; built now if needed).
+    pub fn send_text(&self, jid: String, text: String, reply_to: Option<String>, link_preview: bool) {
         let text = text.trim().to_string();
         if !text.is_empty() {
-            let _ = self.tx.send(Command::Send { chat: jid, text, reply_to });
+            let _ = self.tx.send(Command::Send { chat: jid, text, reply_to, preview: link_preview });
+        }
+    }
+
+    /// Preview card for the first link in a draft. With `fetch`, starts building it when it
+    /// is new (call that after a pause in typing, not on every key); without, only reports
+    /// what is known. `None` when there is no link or the page has nothing to show.
+    pub fn composer_link(&self, text: String, fetch: bool) -> Option<DraftLink> {
+        let link = crate::preview::first_link(&text)?.to_string();
+        let mut st = self.state.lock().unwrap();
+        if fetch && crate::backend::claim_preview(&mut st, &link) {
+            let _ = self.tx.send(Command::FetchPreview { link: link.clone() });
+        }
+        match st.previews.get(&link)? {
+            Preview::Loading => Some(DraftLink { link, loading: true, preview: None }),
+            Preview::Ready(f) => {
+                let item = link_item(&crate::store::LinkPreview {
+                    url: f.matched.clone(),
+                    title: f.title.clone(),
+                    description: f.description.clone(),
+                    thumb: f.thumb_path.clone(),
+                    wide: f.wide,
+                });
+                Some(DraftLink { link, loading: false, preview: Some(item) })
+            }
+            Preview::None => None,
         }
     }
 

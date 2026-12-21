@@ -5,6 +5,7 @@ pub mod audio;
 pub mod backend;
 pub mod ffi;
 pub mod media;
+pub mod preview;
 pub mod store;
 
 uniffi::setup_scaffolding!();

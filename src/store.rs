@@ -174,6 +174,8 @@ pub struct AppState {
     pub failed: std::collections::HashSet<String>,
     /// Transient error/info shown in the UI.
     pub toast: Option<String>,
+    /// Link previews built for the composer, by link as written (runtime only).
+    pub previews: HashMap<String, crate::preview::Preview>,
 }
 
 pub fn media_dir() -> PathBuf {
