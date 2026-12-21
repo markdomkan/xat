@@ -1,9 +1,11 @@
 # Build the Windows app: Rust core -> C# bindings -> WinUI 3 app (-> optional installer).
 #   .\windows\build.ps1                 # native build for this machine (arm64 or x64)
 #   .\windows\build.ps1 -Arch x64 -Installer
+#   .\windows\build.ps1 -Jobs 0         # use every core (CI); the default 2 keeps the VM responsive
 param(
     [ValidateSet("arm64", "x64")] [string] $Arch = $(if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "x64" }),
-    [switch] $Installer
+    [switch] $Installer,
+    [int] $Jobs = 2
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
@@ -16,7 +18,8 @@ $platform = if ($Arch -eq "arm64") { "ARM64" } else { "x64" }
 
 Write-Host "== Rust core ($target)"
 rustup target add $target | Out-Null
-cargo build --release --lib --no-default-features --target $target -j 2
+$jobArgs = if ($Jobs -gt 0) { @("-j", $Jobs) } else { @() }
+cargo build --release --lib --no-default-features --target $target @jobArgs
 if ($LASTEXITCODE) { throw "cargo build failed" }
 $dll = "target\$target\release\xat_core.dll"
 

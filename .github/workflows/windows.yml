@@ -8,6 +8,8 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 60
+    permissions:
+      contents: write
     env:
       CARGO_TERM_COLOR: never
     steps:
@@ -20,41 +22,28 @@ jobs:
         with:
           cache-on-failure: true
 
-      - name: Build Rust core (xat_core.dll)
-        run: cargo build --release --lib
-
-      - name: Install uniffi-bindgen-cs
-        shell: pwsh
-        run: |
-          if (-not (Get-Command uniffi-bindgen-cs -ErrorAction SilentlyContinue)) {
-            cargo install uniffi-bindgen-cs --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag v0.12.0+v0.32.0
-          }
-
-      - name: Generate C# bindings
-        shell: pwsh
-        run: |
-          uniffi-bindgen-cs --library target/release/xat_core.dll --out-dir windows/Xat/Generated
-          New-Item -ItemType Directory -Force windows/Xat/native | Out-Null
-          Copy-Item target/release/xat_core.dll windows/Xat/native/
-
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
 
-      - name: Publish WinUI app
-        run: dotnet publish windows/Xat/Xat.csproj -c Release -r win-x64 -p:Platform=x64 -p:PublishReadyToRun=false -o dist/Xat
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress | Out-Null
+          }
 
-      - name: Build installer
+      # Same script as the local VM build, so CI and VM never drift apart.
+      # -Jobs 0 lets cargo use every core on the runner (the VM default is 2).
+      - name: Build app and installer
         shell: pwsh
         env:
           APP_VERSION: 0.1.${{ github.run_number }}
-        run: |
-          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
-            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-            if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          } else { $iscc = "iscc" }
-          & $iscc windows/installer.iss
-          Compress-Archive -Path dist/Xat/* -DestinationPath dist/Xat-portable-x64.zip
+        run: ./windows/build.ps1 -Arch x64 -Installer -Jobs 0
+
+      - name: Portable zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/Xat-x64/* -DestinationPath dist/Xat-portable-x64.zip
 
       - uses: actions/upload-artifact@v4
         with:
@@ -63,3 +52,17 @@ jobs:
             dist/Xat-Setup-x64.exe
             dist/Xat-portable-x64.zip
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $commit = "${{ github.sha }}".Substring(0, 7)
+          $commitDate = git show -s --format=%cs ${{ github.sha }}
+          $tag = "windows-$commitDate-$commit"
+          gh release create $tag `
+            dist/Xat-Setup-x64.exe `
+            dist/Xat-portable-x64.zip `
+            --title "Xat Windows $commitDate ($commit)" `
+            --notes "Windows build for commit ${{ github.sha }} (commit date: $commitDate)."
