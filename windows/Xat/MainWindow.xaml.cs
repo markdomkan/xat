@@ -82,6 +82,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         SystemBackdrop = new MicaBackdrop();
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Xat.ico"));
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 800));
 
         ChatList.ItemsSource = chats;

@@ -27,6 +27,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=Xat\Xat.ico
 UninstallDisplayIcon={app}\Xat.exe
 CloseApplications=yes
 
