@@ -167,6 +167,62 @@ final class AppModel {
         if let m = messages.last(where: { !$0.deleted && !$0.sending }) { startReply(m) }
     }
 
+    // MARK: Swipe to reply
+
+    /// Message under the pointer, the one a trackpad swipe acts on.
+    var hoveredMessage: String?
+    /// Message being swiped and how far (points); past `swipeThreshold` it becomes a reply.
+    var swipeId: String?
+    var swipeOffset: CGFloat = 0
+    let swipeThreshold: CGFloat = 60
+    private var swipeCandidate: String?
+    private var swipeTravel = CGSize.zero
+    private var swipeDecided = false
+
+    /// Two-finger swipe right on a message replies to it, like Messages and WhatsApp on iPhone.
+    /// Returns true when the event was taken (a horizontal swipe on a message); others go on to the scroll view.
+    func handleScroll(_ e: NSEvent) -> Bool {
+        guard e.hasPreciseScrollingDeltas, e.momentumPhase.isEmpty else { return swipeId != nil }
+        switch e.phase {
+        case .began:
+            swipeCandidate = hoveredMessage
+            swipeTravel = .zero
+            swipeDecided = false
+            return false
+        case .changed:
+            if !swipeDecided {
+                swipeTravel.width += e.scrollingDeltaX
+                swipeTravel.height += e.scrollingDeltaY
+                guard abs(swipeTravel.width) + abs(swipeTravel.height) > 6 else { return false }
+                swipeDecided = true
+                if swipeTravel.width > 0, abs(swipeTravel.width) > abs(swipeTravel.height) * 1.5,
+                   let id = swipeCandidate, messages.contains(where: { $0.id == id && !$0.deleted && !$0.sending }) {
+                    swipeId = id
+                    swipeOffset = swipeTravel.width
+                }
+            } else if swipeId != nil {
+                let before = swipeOffset
+                // Rubber band past the threshold.
+                let step = swipeOffset > swipeThreshold ? e.scrollingDeltaX * 0.3 : e.scrollingDeltaX
+                swipeOffset = min(max(0, swipeOffset + step), swipeThreshold + 30)
+                if (before < swipeThreshold) != (swipeOffset < swipeThreshold) {
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                }
+            }
+            return swipeId != nil
+        case .ended, .cancelled:
+            guard let id = swipeId else { return false }
+            if e.phase == .ended, swipeOffset >= swipeThreshold, let m = messages.first(where: { $0.id == id }) {
+                startReply(m)
+            }
+            withAnimation(.snappy) { swipeOffset = 0 }
+            swipeId = nil
+            return true
+        default:
+            return swipeId != nil
+        }
+    }
+
     func cancelEdit() {
         editing = nil
         draft = ""

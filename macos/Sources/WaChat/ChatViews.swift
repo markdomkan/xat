@@ -162,6 +162,7 @@ struct ConversationView: View {
     @State private var deleting: MessageItem?
     @State private var preview: URL?
     @State private var dropTargeted = false
+    @State private var scrollMonitor: Any?
 
     var body: some View {
         let msgs = model.messages
@@ -194,6 +195,17 @@ struct ConversationView: View {
                 withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) }
                 model.jumpTarget = nil
             }
+        }
+        .onAppear {
+            scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [model] e in
+                nonisolated(unsafe) let event = e
+                let taken = MainActor.assumeIsolated { model.handleScroll(event) }
+                return taken ? nil : e
+            }
+        }
+        .onDisappear {
+            if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+            scrollMonitor = nil
         }
         .safeAreaInset(edge: .bottom) { Composer() }
         .navigationTitle(model.header?.name ?? "")
@@ -280,6 +292,8 @@ struct MessageRow: View {
         !message.text.isEmpty || media?.kind == .voice || media?.kind == .audio || media?.kind == .document
     }
     private var showAvatar: Bool { isGroup && !fromMe }
+    /// How far this message is being swiped to reply.
+    private var swipe: CGFloat { model.swipeId == message.id ? model.swipeOffset : 0 }
 
     var body: some View {
         if message.deleted {
@@ -331,7 +345,27 @@ struct MessageRow: View {
                 }
                 .contextMenu { menu }
                 .help(clock(message.ts))
+                .offset(x: swipe)
+                .background(alignment: .leading) {
+                    // Revealed behind the bubble as it slides right.
+                    Image(systemName: "arrowshape.turn.up.left.circle.fill")
+                        .font(.system(size: 22))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, swipe >= model.swipeThreshold ? accent : Color.secondary.opacity(0.6))
+                        .opacity(min(1, swipe / model.swipeThreshold))
+                        .scaleEffect(swipe >= model.swipeThreshold ? 1.1 : 0.6 + 0.4 * min(1, swipe / model.swipeThreshold))
+                        .animation(.snappy(duration: 0.15), value: swipe >= model.swipeThreshold)
+                        .padding(.leading, 4)
+                }
                 if !fromMe { Spacer(minLength: 90) }
+            }
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside {
+                    model.hoveredMessage = message.id
+                } else if model.hoveredMessage == message.id {
+                    model.hoveredMessage = nil
+                }
             }
             .background {
                 if model.highlighted == message.id {

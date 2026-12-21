@@ -147,6 +147,22 @@
                     <StackPanel Spacing="4">
                       <TextBlock Visibility="{x:Bind SenderVisibility}" Text="{x:Bind Sender}" FontWeight="SemiBold" FontSize="12" Foreground="{x:Bind SenderBrush}" />
 
+                      <!-- Quoted message: click to jump to the original -->
+                      <Grid Visibility="{x:Bind QuoteVisibility}" CornerRadius="8" Background="{x:Bind QuoteBackground}" ColumnSpacing="8"
+                            Tapped="OnQuoteTapped" ToolTipService.ToolTip="Show original message">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="3" />
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Rectangle Fill="{x:Bind QuoteAccent}" />
+                        <StackPanel Grid.Column="1" Padding="0,5,8,5" Spacing="1">
+                          <TextBlock Text="{x:Bind QuoteSender}" FontWeight="SemiBold" FontSize="12" Foreground="{x:Bind QuoteAccent}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{x:Bind QuoteText}" FontSize="12" Foreground="{x:Bind QuoteTextBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Image Grid.Column="2" Visibility="{x:Bind QuoteThumbVisibility}" Source="{x:Bind QuoteThumb}" Width="40" Height="40" Margin="0,4,4,4" Stretch="UniformToFill" />
+                      </Grid>
+
                       <!-- Image / sticker / video -->
                       <Grid Visibility="{x:Bind VisualVisibility}" Width="{x:Bind VisualWidth}" Height="{x:Bind VisualHeight}" CornerRadius="8"
                             Background="{ThemeResource SubtleFillColorSecondaryBrush}" Tapped="OnVisualTapped">
@@ -196,7 +212,7 @@
                       </Grid>
 
                       <!-- Text -->
-                      <TextBlock Visibility="{x:Bind TextVisibility}" Text="{x:Bind Text}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                      <TextBlock Visibility="{x:Bind TextVisibility}" Text="{x:Bind Text}" TextWrapping="Wrap"
                                  FontStyle="{x:Bind TextStyle}" Foreground="{x:Bind TextBrush}" />
 
                       <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
@@ -227,6 +243,23 @@
               <TextBlock Text="Editing message" FontWeight="SemiBold" Foreground="{StaticResource WaAccentBrush}" VerticalAlignment="Center" />
               <TextBlock x:Name="EditPreview" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
               <Button Grid.Column="2" Click="OnCancelEdit" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Cancel (Esc)">
+                <FontIcon Glyph="&#xE711;" FontSize="12" />
+              </Button>
+            </Grid>
+
+            <!-- Replying to … -->
+            <Grid x:Name="ReplyBanner" Visibility="Collapsed" ColumnSpacing="8" Padding="4,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="3" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Rectangle x:Name="ReplyBar" RadiusX="1.5" RadiusY="1.5" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="ReplyTitle" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="ReplyPreview" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <Button Grid.Column="2" Click="OnCancelReply" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Cancel reply (Esc)">
                 <FontIcon Glyph="&#xE711;" FontSize="12" />
               </Button>
             </Grid>

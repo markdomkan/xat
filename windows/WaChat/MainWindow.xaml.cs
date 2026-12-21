@@ -64,6 +64,8 @@ public sealed partial class MainWindow : Window
     string? shownQr;
     bool syncingSelection;
     MessageItem? editing;
+    /// The message the next text, file or voice note answers.
+    MessageItem? replyingTo;
     PlaybackState playback = new(null, false, 0, 0);
     RecordingState recording = new(false, false, 0, 0);
 
@@ -89,6 +91,11 @@ public sealed partial class MainWindow : Window
         toastTimer.Interval = TimeSpan.FromSeconds(4);
         toastTimer.IsRepeating = false;
         toastTimer.Tick += (_, _) => Toast.IsOpen = false;
+
+        // Ctrl+R: reply to the last message (WhatsApp and Messages have the same command).
+        var replyKey = new KeyboardAccelerator { Key = VirtualKey.R, Modifiers = VirtualKeyModifiers.Control };
+        replyKey.Invoked += (_, args) => { args.Handled = true; ReplyToLast(); };
+        Root.KeyboardAccelerators.Add(replyKey);
 
         core = new WaCore(new Listener(DispatcherQueue, Refresh));
         Closed += (_, _) => core.Save();
@@ -252,6 +259,7 @@ public sealed partial class MainWindow : Window
     {
         selected = jid;
         CancelEdit();
+        CancelReply();
         attachments.Clear();
         RenderAttachments();
         Draft.Text = "";
@@ -336,6 +344,12 @@ public sealed partial class MainWindow : Window
         if (VmOf(e.OriginalSource) is not MessageVM vm || e.OriginalSource is not FrameworkElement target) return;
         var m = vm.Item;
         var menu = new MenuFlyout();
+        if (!m.Deleted && !m.Sending)
+        {
+            var reply = new MenuFlyoutItem { Text = "Reply", Icon = new FontIcon { Glyph = "\uE97A" } };
+            reply.Click += (_, _) => StartReply(m);
+            menu.Items.Add(reply);
+        }
         if (!m.Deleted && m.Text.Length > 0)
         {
             var copy = new MenuFlyoutItem { Text = "Copy", Icon = new FontIcon { Glyph = "" } };
@@ -396,8 +410,66 @@ public sealed partial class MainWindow : Window
 
     // MARK: Composer
 
+    void OnQuoteTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (VmOf(sender) is not MessageVM vm || vm.Item.Quote is not QuoteItem q) return;
+        e.Handled = true;
+        if (messages.FirstOrDefault(x => x.Id == q.Id) is MessageVM original)
+            MessageList.ScrollIntoView(original, ScrollIntoViewAlignment.Leading);
+        else
+            ShowToast("The original message isn't loaded");
+    }
+
+    void StartReply(MessageItem m)
+    {
+        CancelEdit();
+        replyingTo = m;
+        var tint = m.FromMe ? Ui.Accent : Ui.SenderBrush(m.SenderJid ?? m.SenderName ?? selected ?? "");
+        ReplyBar.Fill = tint;
+        ReplyTitle.Foreground = tint;
+        ReplyTitle.Text = "Replying to " + (m.FromMe ? "You" : m.SenderName ?? HeaderName.Text);
+        ReplyPreview.Text = Summary(m);
+        ReplyBanner.Visibility = Visibility.Visible;
+        Draft.Focus(FocusState.Programmatic);
+        UpdateComposer();
+    }
+
+    void CancelReply()
+    {
+        if (replyingTo == null) return;
+        replyingTo = null;
+        ReplyBanner.Visibility = Visibility.Collapsed;
+        UpdateComposer();
+    }
+
+    void OnCancelReply(object sender, RoutedEventArgs e) => CancelReply();
+
+    void ReplyToLast()
+    {
+        if (selected != null && messages.LastOrDefault(x => !x.Item.Deleted && !x.Item.Sending) is MessageVM last)
+            StartReply(last.Item);
+    }
+
+    /// One-line description of a message: its first line of text, or what kind of media it is.
+    static string Summary(MessageItem m)
+    {
+        if (m.Text.Length > 0) return m.Text.Split('\n')[0];
+        return m.Media?.Kind switch
+        {
+            MediaType.Image => "📷 Photo",
+            MediaType.Video => "🎥 Video",
+            MediaType.Gif => "GIF",
+            MediaType.Audio => "🎵 Audio",
+            MediaType.Voice => $"🎤 Voice message ({Ui.Duration(m.Media!.Seconds)})",
+            MediaType.Document => $"📄 {m.Media!.FileName ?? "Document"}",
+            MediaType.Sticker => "Sticker",
+            _ => "",
+        };
+    }
+
     void StartEdit(MessageItem m)
     {
+        CancelReply();
         editing = m;
         attachments.Clear();
         RenderAttachments();
@@ -429,7 +501,7 @@ public sealed partial class MainWindow : Window
         MicButton.Visibility = Ui.Show(!canSend);
         AttachButton.Visibility = Ui.Show(editing == null);
         SendGlyph.Glyph = editing == null ? "" : "";
-        Draft.PlaceholderText = attachments.Count > 0 ? "Add a caption" : "Message";
+        Draft.PlaceholderText = attachments.Count > 0 ? "Add a caption" : replyingTo != null ? "Reply" : "Message";
     }
 
     void OnDraftKeyDown(object sender, KeyRoutedEventArgs e)
@@ -446,6 +518,11 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
             CancelEdit();
         }
+        else if (e.Key == VirtualKey.Escape && replyingTo != null)
+        {
+            e.Handled = true;
+            CancelReply();
+        }
     }
 
     void OnSend(object sender, RoutedEventArgs e) => Send();
@@ -461,13 +538,15 @@ public sealed partial class MainWindow : Window
         }
         else if (attachments.Count > 0)
         {
-            core.SendFiles(selected, attachments.ToArray(), text, null);
+            core.SendFiles(selected, attachments.ToArray(), text, replyingTo?.Id);
             attachments.Clear();
             RenderAttachments();
+            CancelReply();
         }
         else if (text.Length > 0)
         {
-            core.SendText(selected, text, null);
+            core.SendText(selected, text, replyingTo?.Id);
+            CancelReply();
         }
         Draft.Text = "";
         UpdateComposer();
@@ -572,7 +651,8 @@ public sealed partial class MainWindow : Window
     void OnVoiceSend(object sender, RoutedEventArgs e)
     {
         if (selected == null) return;
-        if (core.VoiceSend(selected, null) is string err) ShowToast(err);
+        if (core.VoiceSend(selected, replyingTo?.Id) is string err) ShowToast(err);
+        else CancelReply();
         RefreshVoice();
     }
 

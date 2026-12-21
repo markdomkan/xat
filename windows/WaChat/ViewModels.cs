@@ -20,6 +20,8 @@ static class Ui
     public static readonly Brush OnOutgoing = new SolidColorBrush(Colors.White);
     public static readonly Brush OnOutgoingSecondary = new SolidColorBrush(Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF));
     public static readonly Brush Transparent = new SolidColorBrush(Colors.Transparent);
+    /// Darker box for a quote inside a green outgoing bubble.
+    public static readonly Brush QuoteOnOutgoing = new SolidColorBrush(Color.FromArgb(0x33, 0x00, 0x00, 0x00));
 
     public static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
@@ -158,6 +160,18 @@ public sealed class MessageVM : INotifyPropertyChanged
     public Visibility SenderVisibility => Ui.Show(isGroup && !Item.FromMe && !string.IsNullOrEmpty(Item.SenderName));
     public string Sender => Item.SenderName ?? "";
     public Brush SenderBrush => Ui.SenderBrush(Item.SenderJid ?? Sender);
+
+    // Quoted message (this one is a reply)
+    QuoteItem? Quote => Item.Deleted ? null : Item.Quote;
+    public Visibility QuoteVisibility => Ui.Show(Quote != null);
+    public string QuoteSender => Quote?.SenderName ?? "";
+    public string QuoteText => Quote?.Text ?? "";
+    /// White on the green outgoing bubble, otherwise the author's colour (accent for "You").
+    public Brush QuoteAccent => OnGreen ? Ui.OnOutgoing : Quote?.FromMe == true ? Ui.Accent : Ui.SenderBrush(Quote?.SenderKey ?? "");
+    public Brush QuoteTextBrush => OnGreen ? Ui.OnOutgoingSecondary : Ui.Res("TextFillColorSecondaryBrush");
+    public Brush QuoteBackground => OnGreen ? Ui.QuoteOnOutgoing : Ui.Res("SubtleFillColorSecondaryBrush");
+    public ImageSource? QuoteThumb => Ui.Image(Quote?.ThumbPath, 44);
+    public Visibility QuoteThumbVisibility => Ui.Show(QuoteThumb != null);
 
     // Text
     public bool HasText => Item.Deleted || !string.IsNullOrEmpty(Item.Text);
