@@ -185,7 +185,10 @@
                           <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Button Click="OnPlayClicked" Width="40" Height="40" CornerRadius="20" Padding="0" Style="{StaticResource AccentButtonStyle}">
-                          <FontIcon Glyph="{x:Bind PlayGlyph, Mode=OneWay}" FontSize="14" />
+                          <Grid>
+                            <FontIcon Glyph="{x:Bind PlayGlyph, Mode=OneWay}" Visibility="{x:Bind PlayGlyphVisibility}" FontSize="14" />
+                            <ProgressRing IsActive="{x:Bind Downloading}" Width="18" Height="18" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                          </Grid>
                         </Button>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                           <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="1" />

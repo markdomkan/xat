@@ -141,6 +141,16 @@ public sealed class MessageVM : INotifyPropertyChanged
     void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
     public string Id => Item.Id;
+
+    /// Whether this row already shows `fresh`. Records compare by value except for arrays, which
+    /// compare by reference: plain `Equals` is never true for audio because of its waveform.
+    public bool Shows(MessageItem fresh)
+    {
+        if (Item.Media is not MediaItem mine || fresh.Media is not MediaItem theirs) return Item.Equals(fresh);
+        return mine.Waveform.AsSpan().SequenceEqual(theirs.Waveform)
+            && Item.Equals(fresh with { Media = theirs with { Waveform = mine.Waveform } });
+    }
+
     MediaItem? Media => Item.Deleted ? null : Item.Media;
     bool IsSticker => Media?.Kind == MediaType.Sticker;
     bool IsVisual => Media?.Kind is MediaType.Image or MediaType.Sticker or MediaType.Video or MediaType.Gif;
@@ -230,16 +240,18 @@ public sealed class MessageVM : INotifyPropertyChanged
     double position;
     public double Progress => progress;
     public string PlayGlyph => playing && !paused ? "" : "";
+    public Visibility PlayGlyphVisibility => Ui.Show(!Downloading);
     public string AudioTime => Media?.Failed == true ? "Download failed" : Ui.Duration(playing ? position : Media?.Seconds ?? 0);
 
     /// Playback ticks update the row in place instead of rebuilding it.
     public void UpdatePlayback(PlaybackState p)
     {
         var isMe = p.PlayingId == Id;
+        if (!isMe && !playing) return;
         var prog = isMe && p.Duration > 0 ? Math.Min(p.Position / p.Duration, 1) : 0;
         if (isMe == playing && p.Paused == paused && Math.Abs(prog - progress) < 0.001 && Math.Abs(p.Position - position) < 0.05) return;
         playing = isMe;
-        paused = p.Paused;
+        paused = isMe && p.Paused;
         position = isMe ? p.Position : 0;
         progress = prog;
         Changed(nameof(Progress));
