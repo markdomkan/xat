@@ -528,18 +528,18 @@ public sealed partial class MainWindow : Window
         if (fresh != null && fresh.Link == dismissedLink) fresh = null;
         if (Equals(fresh, draftLink)) return;
         draftLink = fresh;
-        LinkBanner.Visibility = Ui.Show(fresh != null);
+        DraftLinkBanner.Visibility = Ui.Show(fresh != null);
         if (fresh == null) return;
         var p = fresh.Preview;
-        LinkLoading.IsActive = p == null;
-        LinkLoading.Visibility = Ui.Show(p == null);
-        LinkTitle.Text = p == null ? "Loading preview…" : p.Title.Length > 0 ? p.Title : p.Domain;
-        LinkDescription.Text = p?.Description ?? "";
-        LinkDescription.Visibility = Ui.Show(!string.IsNullOrEmpty(p?.Description));
-        LinkDomain.Text = p?.Domain ?? "";
-        LinkDomain.Visibility = Ui.Show(p != null);
-        LinkThumb.Source = Ui.Image(p?.ThumbPath, 44);
-        LinkThumb.Visibility = Ui.Show(LinkThumb.Source != null);
+        DraftLinkLoading.IsActive = p == null;
+        DraftLinkLoading.Visibility = Ui.Show(p == null);
+        DraftLinkTitle.Text = p == null ? "Loading preview…" : p.Title.Length > 0 ? p.Title : p.Domain;
+        DraftLinkDescription.Text = p?.Description ?? "";
+        DraftLinkDescription.Visibility = Ui.Show(!string.IsNullOrEmpty(p?.Description));
+        DraftLinkDomain.Text = p?.Domain ?? "";
+        DraftLinkDomain.Visibility = Ui.Show(p != null);
+        DraftLinkThumb.Source = Ui.Image(p?.ThumbPath, 44);
+        DraftLinkThumb.Visibility = Ui.Show(DraftLinkThumb.Source != null);
     }
 
     /// ✕ on the card: send this link without a preview.
