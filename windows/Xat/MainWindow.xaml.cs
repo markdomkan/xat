@@ -410,6 +410,13 @@ public sealed partial class MainWindow : Window
 
     // MARK: Composer
 
+    async void OnLinkTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (VmOf(sender) is not MessageVM vm || vm.Item.Link is not LinkItem link) return;
+        e.Handled = true;
+        if (Uri.TryCreate(link.Url, UriKind.Absolute, out var uri)) await Launcher.LaunchUriAsync(uri);
+    }
+
     void OnQuoteTapped(object sender, TappedRoutedEventArgs e)
     {
         if (VmOf(sender) is not MessageVM vm || vm.Item.Quote is not QuoteItem q) return;

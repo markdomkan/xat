@@ -211,6 +211,28 @@
                         <Button Grid.Column="2" Content="{x:Bind DocAction}" Click="OnDocClicked" VerticalAlignment="Center" />
                       </Grid>
 
+                      <!-- Link preview: click to open in the browser -->
+                      <StackPanel Visibility="{x:Bind LinkVisibility}" CornerRadius="8" Background="{x:Bind QuoteBackground}" MinWidth="240"
+                                  Tapped="OnLinkTapped" ToolTipService.ToolTip="{x:Bind LinkUrl}">
+                        <Image Visibility="{x:Bind LinkBannerVisibility}" Source="{x:Bind LinkBanner}" Height="150" Stretch="UniformToFill" />
+                        <Grid ColumnSpacing="10" Padding="8">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <Border Visibility="{x:Bind LinkThumbVisibility}" Width="56" Height="56" CornerRadius="6" VerticalAlignment="Top">
+                            <Image Source="{x:Bind LinkThumb}" Stretch="UniformToFill" />
+                          </Border>
+                          <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Visibility="{x:Bind LinkTitleVisibility}" Text="{x:Bind LinkTitle}" FontWeight="SemiBold" Foreground="{x:Bind LinkTitleBrush}"
+                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Visibility="{x:Bind LinkDescriptionVisibility}" Text="{x:Bind LinkDescription}" FontSize="12" Foreground="{x:Bind QuoteTextBrush}"
+                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind LinkDomain}" FontSize="11" Foreground="{x:Bind QuoteTextBrush}" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </Grid>
+                      </StackPanel>
+
                       <!-- Text -->
                       <TextBlock Visibility="{x:Bind TextVisibility}" Text="{x:Bind Text}" TextWrapping="Wrap"
                                  FontStyle="{x:Bind TextStyle}" Foreground="{x:Bind TextBrush}" />

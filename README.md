@@ -31,6 +31,7 @@ Delete the folder (or unlink the device from your phone) to log out.
 - Text chats (1:1 and groups): history sync, live receive, send, read receipts.
 - Profile pictures for chats and groups, group names, contact names.
 - Photos and stickers shown inline (click a photo for full screen); videos and documents download on click and open in your default app.
+- Link previews (title, description, thumbnail) on received messages, as the sender's app built them; links in text are clickable on macOS.
 - Voice notes: record with 🎤, play inline (Ogg/Opus, pure Rust, no extra installs).
 - Send photos, videos, audio and any file with 📎 or by dropping files on the window; the text box becomes the caption.
 - Optional: if `ffmpeg` is on PATH, sent videos get a preview thumbnail.

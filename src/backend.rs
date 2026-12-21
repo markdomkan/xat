@@ -2,7 +2,7 @@
 //! protocol events into `AppState` updates and executes UI commands.
 
 use crate::media::{self, Outgoing};
-use crate::store::{AppState, Avatar, Media, MediaKind, Msg, Quote, Status, avatar_dir, is_group, is_masked_number, media_dir, safe_name, strip_device};
+use crate::store::{AppState, Avatar, LinkPreview, Media, MediaKind, Msg, Quote, Status, avatar_dir, is_group, is_masked_number, media_dir, safe_name, strip_device};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -292,7 +292,7 @@ async fn send_text(client: &Client, state: &Shared, chat: String, text: String, 
     let id = local_id();
     state.lock().unwrap().push_message(
         &chat,
-        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: text.clone(), ts: now_ts(), media: None, edited: false, deleted: false, quote },
+        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: text.clone(), ts: now_ts(), media: None, edited: false, deleted: false, quote, link: None },
         false,
     );
     let body = match context {
@@ -349,7 +349,7 @@ async fn send_media(
     }
     state.lock().unwrap().push_message(
         &chat,
-        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: caption.clone(), ts: now_ts(), media: Some(media), edited: false, deleted: false, quote },
+        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: caption.clone(), ts: now_ts(), media: Some(media), edited: false, deleted: false, quote, link: None },
         false,
     );
     {
@@ -683,6 +683,21 @@ fn quote_of(message: &wa::Message, id: &str) -> Option<Quote> {
     })
 }
 
+/// The link preview card the sender attached to a text message, if any.
+fn link_of(message: &wa::Message, id: &str) -> Option<LinkPreview> {
+    let m = message.get_base_message().extended_text_message.as_option()?;
+    let clean = |s: &Option<String>| s.as_deref().unwrap_or_default().trim().to_string();
+    let url = clean(&m.matched_text);
+    let (title, description) = (clean(&m.title), clean(&m.description));
+    // A bare link with nothing to show (the sender's app had no preview).
+    if url.is_empty() || (title.is_empty() && description.is_empty()) {
+        return None;
+    }
+    let thumb = media::write_thumb(&format!("{id}.link"), &m.jpeg_thumbnail, "jpg");
+    let wide = thumb.as_ref().and_then(|p| image::image_dimensions(p).ok()).is_some_and(|(w, h)| w * 10 >= h * 13);
+    Some(LinkPreview { url, title, description, thumb, wide })
+}
+
 /// Handles edits and "deleted for everyone". Returns true if the message was one.
 fn apply_protocol(st: &mut AppState, chat: &str, message: &wa::Message) -> bool {
     use wa::message::protocol_message::Type;
@@ -694,6 +709,12 @@ fn apply_protocol(st: &mut AppState, chat: &str, message: &wa::Message) -> bool 
             if let Some(new) = p.edited_message.as_option() {
                 let text = new.text_content().or_else(|| new.get_caption()).unwrap_or_default().to_string();
                 st.apply_edit(chat, &target, &text);
+                // The edited text carries its own preview (or none if the link was removed).
+                let link = link_of(new, &format!("{target}.edit"));
+                let chat = st.canonical(chat);
+                if let Some(m) = st.find_msg_mut(&chat, &target) {
+                    m.link = link;
+                }
             }
         }
         _ => {}
@@ -737,6 +758,7 @@ fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo) {
         edited: false,
         deleted: false,
         quote: quote_of(message, &info.id.to_string()),
+        link: link_of(message, &info.id.to_string()),
     };
     st.push_message(&chat, msg, true);
 }
@@ -793,6 +815,7 @@ fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
                 edited: false,
                 deleted: false,
                 quote: quote_of(inner, &key.id.clone().unwrap_or_default()),
+                link: link_of(inner, &key.id.clone().unwrap_or_default()),
             };
             st.push_message(&chat_jid, msg, false);
         }

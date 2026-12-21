@@ -42,6 +42,27 @@ pub struct Msg {
     /// The message this one replies to, as quoted inside it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quote: Option<Quote>,
+    /// Preview card of the first link in the text, as the sender's app built it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<LinkPreview>,
+}
+
+/// Link preview carried inside a text message (`ExtendedTextMessage`): WhatsApp
+/// fetches the page on the sender's device, so receivers never contact the site.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LinkPreview {
+    /// The link as it appears in the text (`matched_text`).
+    pub url: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    /// Thumbnail on disk, if the message carried one.
+    #[serde(default)]
+    pub thumb: Option<String>,
+    /// The thumbnail is landscape (shown as a banner above the title).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wide: bool,
 }
 
 /// Snapshot of a quoted message carried inside a reply (`ContextInfo`), so the
@@ -123,6 +144,9 @@ pub struct Chat {
     /// older versions did not store.
     #[serde(default)]
     pub quotes_synced: bool,
+    /// Same, for link previews.
+    #[serde(default)]
+    pub links_synced: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -281,6 +305,10 @@ impl AppState {
             let mut changed = false;
             if existing.quote.is_none() && msg.quote.is_some() {
                 existing.quote = msg.quote.clone();
+                changed = true;
+            }
+            if existing.link.is_none() && msg.link.is_some() {
+                existing.link = msg.link.clone();
                 changed = true;
             }
             if existing.media.is_none() && msg.media.is_some() {
