@@ -13,7 +13,8 @@ let package = Package(
             path: "Sources/Xat",
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
-                .unsafeFlags(["-L../target/release"]),
+                // build.sh puts only the static core here.
+                .unsafeFlags(["-L../target/macos"]),
                 .linkedLibrary("xat_core"),
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),
