@@ -16,7 +16,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/Xat" "$APP/Contents/MacOS/Xat"
 # The selected chat uses the app accent color (NSAccentColorName below), not SwiftUI's .tint.
-xcrun actool Assets.xcassets --compile "$APP/Contents/Resources" --platform macosx \
+xcrun actool Assets.xcassets AppIcon.icon --app-icon AppIcon --compile "$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 26.0 --accent-color AccentColor \
   --output-partial-info-plist .build/assets-info.plist >/dev/null
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -27,6 +27,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>Xat</string>
   <key>CFBundleIdentifier</key><string>local.xat.mac</string>
   <key>CFBundleExecutable</key><string>Xat</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleIconName</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.3.0</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
