@@ -9,7 +9,14 @@ cp target/uniffi/xat_core.swift macos/Sources/Xat/Generated/
 cp target/uniffi/xat_coreFFI.h macos/Sources/xat_coreFFI/
 cp target/uniffi/xat_coreFFI.modulemap macos/Sources/xat_coreFFI/module.modulemap
 
+# target/release also has libxat_core.dylib (the crate is a cdylib for Windows), and the linker prefers it.
+# With only the .a in this folder, the core goes inside the app.
+mkdir -p target/macos
+cp target/release/libxat_core.a target/macos/
+
 cd macos
+# SwiftPM does not see changes in the .a, so remove the old binary to link again.
+rm -f "$(swift build -c release --show-bin-path)/Xat"
 swift build -c release
 APP=build/Xat.app
 rm -rf "$APP"
