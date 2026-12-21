@@ -337,8 +337,12 @@ struct MessageRow: View {
                 if model.highlighted == message.id {
                     RoundedRectangle(cornerRadius: 10).fill(accent.opacity(0.22)).padding(-4)
                         .transition(.opacity)
+                } else if model.replyingTo?.id == message.id {
+                    RoundedRectangle(cornerRadius: 10).fill(accent.opacity(0.1)).padding(-4)
+                        .transition(.opacity)
                 }
             }
+            .animation(.easeOut(duration: 0.2), value: model.replyingTo?.id == message.id)
             .animation(.easeOut(duration: 0.4), value: model.highlighted == message.id)
         }
     }
@@ -356,7 +360,6 @@ struct MessageRow: View {
             }
             if !message.text.isEmpty {
                 Text(message.text)
-                    .textSelection(.enabled)
                     .foregroundStyle(fromMe ? .white : .primary)
             }
         }
@@ -370,6 +373,9 @@ struct MessageRow: View {
     }
 
     @ViewBuilder private var menu: some View {
+        if !message.deleted && !message.sending {
+            Button("Reply", systemImage: "arrowshape.turn.up.left") { model.startReply(message) }
+        }
         if !message.deleted && !message.text.isEmpty {
             Button("Copy", systemImage: "doc.on.doc") {
                 NSPasteboard.general.clearContents()
@@ -723,6 +729,9 @@ struct Composer: View {
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .glassEffect(.regular, in: .capsule)
             }
+            if let reply = model.replyingTo {
+                ReplyBanner(message: reply)
+            }
             if !model.attachments.isEmpty {
                 ScrollView(.horizontal) {
                     HStack {
@@ -767,7 +776,8 @@ struct Composer: View {
                 .help("Attach photos, videos or files (or drop them on the chat)")
             }
             HStack(alignment: .bottom, spacing: 6) {
-                TextField(model.attachments.isEmpty ? "Message" : "Add a caption", text: $model.draft, axis: .vertical)
+                TextField(model.attachments.isEmpty ? (model.replyingTo == nil ? "Message" : "Reply") : "Add a caption",
+                          text: $model.draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...8)
                     .padding(.vertical, 8)
@@ -803,6 +813,7 @@ struct Composer: View {
         .animation(.snappy(duration: 0.2), value: canSend)
         .onAppear { focused = true }
         .onChange(of: model.editing?.id) { _, _ in focused = true }
+        .onChange(of: model.replyingTo?.id) { _, _ in focused = true }
     }
 
     private func icon(for url: URL) -> String {
@@ -811,6 +822,60 @@ struct Composer: View {
         if type.conforms(to: .movie) { return "film" }
         if type.conforms(to: .audio) { return "waveform" }
         return "doc"
+    }
+}
+
+/// "Replying to …" above the composer: who and what is being answered, with a way out.
+struct ReplyBanner: View {
+    @Environment(AppModel.self) private var model
+    let message: MessageItem
+
+    private var title: String { message.fromMe ? "You" : (message.senderName ?? model.header?.name ?? "") }
+    private var tint: Color { message.fromMe ? accent : senderColor(message.senderJid ?? message.senderName ?? model.selected ?? "") }
+    private var thumb: NSImage? {
+        guard let media = message.media else { return nil }
+        let isPicture = media.kind == .image || media.kind == .sticker
+        let path = media.thumbPath ?? (isPicture ? media.localPath : nil)
+        return path.flatMap { ImageCache.shared.image($0) }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 3, height: 32)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Replying to \(title)").font(.caption.weight(.semibold)).foregroundStyle(tint)
+                Text(summary(message)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if let thumb {
+                Image(nsImage: thumb).resizable().scaledToFill()
+                    .frame(width: 34, height: 34)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+            Button("Cancel reply", systemImage: "xmark.circle.fill") { model.cancelReply() }
+                .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                .keyboardShortcut(.escape, modifiers: [])
+                .help("Cancel reply (Esc)")
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16, style: .continuous))
+        .contentShape(Rectangle())
+        .onTapGesture { model.jump(to: message.id) }
+    }
+}
+
+/// One-line description of a message: its text, or what kind of media it is.
+func summary(_ m: MessageItem) -> String {
+    if !m.text.isEmpty { return m.text.split(separator: "\n").first.map(String.init) ?? m.text }
+    guard let media = m.media else { return "" }
+    switch media.kind {
+    case .image: return "📷 Photo"
+    case .video: return "🎥 Video"
+    case .gif: return "GIF"
+    case .audio: return "🎵 Audio"
+    case .voice: return "🎤 Voice message (\(duration(media.seconds)))"
+    case .document: return "📄 \(media.fileName ?? "Document")"
+    case .sticker: return "Sticker"
     }
 }
 

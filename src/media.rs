@@ -133,6 +133,20 @@ pub fn proto_waveform(media: &Media) -> Option<Vec<u8>> {
     msg.audio_message.as_option()?.waveform.clone().filter(|w| !w.is_empty())
 }
 
+/// The stored body of a media message with its thumbnail put back, so a reply can quote it.
+pub fn stored_message(media: &Media) -> Option<wa::Message> {
+    let raw = B64.decode(&media.proto).ok()?;
+    let mut msg = codec::message_decode(&raw).ok()?;
+    if let Some(bytes) = media.thumb.as_ref().and_then(|p| std::fs::read(p).ok()) {
+        if let Some(m) = msg.image_message.as_option_mut() {
+            m.jpeg_thumbnail = Some(bytes);
+        } else if let Some(m) = msg.video_message.as_option_mut() {
+            m.jpeg_thumbnail = Some(bytes);
+        }
+    }
+    Some(msg)
+}
+
 /// Download and decrypt the media of a stored message, writing it to the media
 /// directory. Returns the local path.
 pub async fn download(client: &Client, msg_id: &str, media: &Media) -> anyhow::Result<String> {

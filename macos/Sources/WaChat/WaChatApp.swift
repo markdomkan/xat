@@ -16,6 +16,14 @@ struct WaChatApp: App {
                 .frame(minWidth: 760, minHeight: 480)
         }
         .defaultSize(width: 1100, height: 720)
+        .commands {
+            // Same commands WhatsApp (Chat menu) and Messages (Edit menu) offer.
+            CommandMenu("Chat") {
+                Button("Reply to Last Message") { model.replyToLast() }
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(model.selected == nil)
+            }
+        }
     }
 }
 

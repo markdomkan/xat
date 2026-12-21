@@ -519,18 +519,25 @@ impl WaCore {
         let _ = self.tx.send(Command::Download { chat: jid, id });
     }
 
-    pub fn send_text(&self, jid: String, text: String) {
+    /// Send text, optionally as a reply to the message `reply_to`.
+    pub fn send_text(&self, jid: String, text: String, reply_to: Option<String>) {
         let text = text.trim().to_string();
         if !text.is_empty() {
-            let _ = self.tx.send(Command::Send { chat: jid, text });
+            let _ = self.tx.send(Command::Send { chat: jid, text, reply_to });
         }
     }
 
-    /// Send files; the caption goes on the first one.
-    pub fn send_files(&self, jid: String, paths: Vec<String>, caption: String) {
+    /// Send files; the caption and the reply quote go on the first one.
+    pub fn send_files(&self, jid: String, paths: Vec<String>, caption: String, reply_to: Option<String>) {
         let mut caption = caption.trim().to_string();
+        let mut reply_to = reply_to;
         for p in paths {
-            let _ = self.tx.send(Command::SendFile { chat: jid.clone(), path: PathBuf::from(p), caption: std::mem::take(&mut caption) });
+            let _ = self.tx.send(Command::SendFile {
+                chat: jid.clone(),
+                path: PathBuf::from(p),
+                caption: std::mem::take(&mut caption),
+                reply_to: reply_to.take(),
+            });
         }
     }
 
@@ -646,12 +653,12 @@ impl WaCore {
         *self.voice.lock().unwrap() = None;
     }
 
-    pub fn voice_send(&self, jid: String) -> Option<String> {
+    pub fn voice_send(&self, jid: String, reply_to: Option<String>) -> Option<String> {
         self.stop_playback();
         let Some(v) = self.voice.lock().unwrap().take() else { return None };
         match merge(v) {
             Ok((samples, rate)) if samples.len() > rate as usize / 2 => {
-                let _ = self.tx.send(Command::SendVoice { chat: jid, samples, rate });
+                let _ = self.tx.send(Command::SendVoice { chat: jid, samples, rate, reply_to });
                 None
             }
             Ok(_) => Some("Recording too short".into()),

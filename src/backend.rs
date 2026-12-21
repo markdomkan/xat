@@ -15,9 +15,10 @@ pub type Shared = Arc<Mutex<AppState>>;
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
 
 pub enum Command {
-    Send { chat: String, text: String },
-    SendFile { chat: String, path: PathBuf, caption: String },
-    SendVoice { chat: String, samples: Vec<f32>, rate: u32 },
+    /// `reply_to` is the id of the message being answered, if any.
+    Send { chat: String, text: String, reply_to: Option<String> },
+    SendFile { chat: String, path: PathBuf, caption: String, reply_to: Option<String> },
+    SendVoice { chat: String, samples: Vec<f32>, rate: u32, reply_to: Option<String> },
     Download { chat: String, id: String },
     FetchAvatar { jid: String },
     Edit { chat: String, id: String, text: String },
@@ -159,20 +160,22 @@ async fn session(
                 let download_limit = download_limit.clone();
                 tokio::spawn(async move {
                     match cmd {
-                        Command::Send { chat, text } => send_text(&client, &state, chat, text).await,
-                        Command::SendFile { chat, path, caption } => {
+                        Command::Send { chat, text, reply_to } => send_text(&client, &state, chat, text, reply_to).await,
+                        Command::SendFile { chat, path, caption, reply_to } => {
                             let prepared = tokio::task::spawn_blocking(move || {
                                 let r = media::prepare_file(&path);
                                 (r, path)
                             })
                             .await;
                             match prepared {
-                                Ok((Ok(o), path)) => send_media(&client, &state, &repaint, chat, o, caption, Some(path)).await,
+                                Ok((Ok(o), path)) => {
+                                    send_media(&client, &state, &repaint, chat, o, caption, Some(path), reply_to).await
+                                }
                                 Ok((Err(e), _)) => toast(&state, format!("Could not read file: {e}")),
                                 Err(e) => toast(&state, format!("Could not read file: {e}")),
                             }
                         }
-                        Command::SendVoice { chat, samples, rate } => {
+                        Command::SendVoice { chat, samples, rate, reply_to } => {
                             match tokio::task::spawn_blocking(move || crate::audio::encode_voice(&samples, rate)).await {
                                 Ok(Ok((data, seconds, waveform))) => {
                                     let o = Outgoing {
@@ -186,7 +189,7 @@ async fn session(
                                         thumbnail: None,
                                         waveform: Some(waveform),
                                     };
-                                    send_media(&client, &state, &repaint, chat, o, String::new(), None).await
+                                    send_media(&client, &state, &repaint, chat, o, String::new(), None, reply_to).await
                                 }
                                 Ok(Err(e)) => toast(&state, format!("Could not encode audio: {e}")),
                                 Err(e) => toast(&state, format!("Could not encode audio: {e}")),
@@ -241,19 +244,62 @@ fn finish_send(state: &Shared, chat: &str, local_id: &str, result: Result<String
     st.dirty = true;
 }
 
-async fn send_text(client: &Client, state: &Shared, chat: String, text: String) {
+/// What a reply to message `id` carries: the `ContextInfo` for the outgoing message
+/// (quoting the original like WhatsApp Web does) and the quote for the local echo.
+fn reply_context(st: &AppState, chat: &str, id: &str) -> Option<(wa::ContextInfo, Quote)> {
+    let chat = st.canonical(chat);
+    let orig = st.data.chats.get(&chat)?.messages.iter().rev().find(|m| m.id == id)?;
+    if orig.id.starts_with("local-") || orig.deleted {
+        return None;
+    }
+    let body = match &orig.media {
+        Some(m) if !m.proto.is_empty() => media::stored_message(m)?,
+        _ => wa::Message::text(&orig.text),
+    };
+    let participant = if orig.from_me {
+        st.data.me.iter().find(|j| j.ends_with("@s.whatsapp.net")).or(st.data.me.first()).cloned()
+    } else if is_group(&chat) {
+        orig.sender_jid.clone()
+    } else {
+        Some(chat.clone())
+    };
+    let context = wa::ContextInfo {
+        stanza_id: Some(id.to_string()),
+        participant: participant.clone(),
+        quoted_message: whatsapp_rust::waproto::buffa::MessageField::from_box(body.prepare_for_quote()),
+        ..Default::default()
+    };
+    let quote = Quote {
+        id: id.to_string(),
+        sender_jid: participant,
+        text: orig.text.clone(),
+        kind: orig.media.as_ref().map(|m| m.kind),
+        seconds: orig.media.as_ref().map_or(0, |m| m.seconds),
+        file_name: orig.media.as_ref().and_then(|m| m.file_name.clone()),
+        thumb: orig.media.as_ref().and_then(|m| m.thumb.clone()),
+    };
+    Some((context, quote))
+}
+
+async fn send_text(client: &Client, state: &Shared, chat: String, text: String, reply_to: Option<String>) {
     let jid: Jid = match chat.parse() {
         Ok(j) => j,
         Err(e) => return toast(state, format!("Invalid chat {chat}: {e}")),
     };
+    let reply = reply_to.and_then(|r| reply_context(&state.lock().unwrap(), &chat, &r));
+    let (context, quote) = reply.unzip();
     // Optimistic local echo so the UI updates instantly.
     let id = local_id();
     state.lock().unwrap().push_message(
         &chat,
-        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: text.clone(), ts: now_ts(), media: None, edited: false, deleted: false, quote: None },
+        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: text.clone(), ts: now_ts(), media: None, edited: false, deleted: false, quote },
         false,
     );
-    let res = client.send_message(jid, wa::Message::text(&text)).await;
+    let body = match context {
+        Some(c) => wa::Message::text_with_context(&text, c),
+        None => wa::Message::text(&text),
+    };
+    let res = client.send_message(jid, body).await;
     finish_send(state, &chat, &id, res.map(|r| r.message_id).map_err(|e| e.to_string()));
 }
 
@@ -265,11 +311,14 @@ async fn send_media(
     o: Outgoing,
     caption: String,
     source: Option<PathBuf>,
+    reply_to: Option<String>,
 ) {
     let jid: Jid = match chat.parse() {
         Ok(j) => j,
         Err(e) => return toast(state, format!("Invalid chat {chat}: {e}")),
     };
+    let reply = reply_to.and_then(|r| reply_context(&state.lock().unwrap(), &chat, &r));
+    let (context, quote) = reply.unzip();
     let id = local_id();
 
     // Keep a local copy so the message can be shown/played immediately and later.
@@ -300,7 +349,7 @@ async fn send_media(
     }
     state.lock().unwrap().push_message(
         &chat,
-        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: caption.clone(), ts: now_ts(), media: Some(media), edited: false, deleted: false, quote: None },
+        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: caption.clone(), ts: now_ts(), media: Some(media), edited: false, deleted: false, quote },
         false,
     );
     {
@@ -314,8 +363,11 @@ async fn send_media(
             .upload(o.data.clone(), media::media_type(o.kind), UploadOptions::default())
             .await
             .map_err(|e| format!("upload failed: {e}"))?;
-        let msg = media::build_message(&o, &up, &caption);
+        let mut msg = media::build_message(&o, &up, &caption);
         let proto = media::extract(&msg, &id).map(|(m, _)| m.proto);
+        if let Some(c) = context {
+            msg.set_context_info(c);
+        }
         let sent = client.send_message(jid, msg).await.map_err(|e| e.to_string())?;
         Ok::<_, String>((sent.message_id, proto))
     }

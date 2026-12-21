@@ -37,6 +37,7 @@ final class AppModel {
             guard selected != oldValue else { return }
             draft = ""
             editing = nil
+            replyingTo = nil
             attachments = []
             if recording.active { core.voiceDiscard() }
             if let jid = selected { core.openChat(jid: jid) }
@@ -56,6 +57,8 @@ final class AppModel {
     // Composer
     var draft = ""
     var editing: MessageItem?
+    /// The message the next text, file or voice note answers.
+    var replyingTo: MessageItem?
     var attachments: [URL] = []
 
     /// Media ids to open/play as soon as their download finishes.
@@ -132,18 +135,36 @@ final class AppModel {
             if !text.isEmpty, text != msg.text { core.editMessage(jid: jid, id: msg.id, text: text) }
             editing = nil
         } else if !attachments.isEmpty {
-            core.sendFiles(jid: jid, paths: attachments.map(\.path), caption: text)
+            core.sendFiles(jid: jid, paths: attachments.map(\.path), caption: text, replyTo: replyingTo?.id)
             attachments = []
+            replyingTo = nil
         } else if !text.isEmpty {
-            core.sendText(jid: jid, text: text)
+            core.sendText(jid: jid, text: text, replyTo: replyingTo?.id)
+            replyingTo = nil
         }
         draft = ""
     }
 
     func startEdit(_ m: MessageItem) {
         editing = m
+        replyingTo = nil
         attachments = []
         draft = m.text
+    }
+
+    /// Answer `m`: keeps whatever is already typed, like Messages and WhatsApp.
+    func startReply(_ m: MessageItem) {
+        if editing != nil { cancelEdit() }
+        replyingTo = m
+    }
+
+    func cancelReply() {
+        replyingTo = nil
+    }
+
+    /// Reply to the newest message that can be answered.
+    func replyToLast() {
+        if let m = messages.last(where: { !$0.deleted && !$0.sending }) { startReply(m) }
     }
 
     func cancelEdit() {
@@ -237,7 +258,7 @@ final class AppModel {
 
     func sendVoice() {
         guard let jid = selected else { return }
-        if let err = core.voiceSend(jid: jid) { show(err) }
+        if let err = core.voiceSend(jid: jid, replyTo: replyingTo?.id) { show(err) } else { replyingTo = nil }
         recordLevels = []
         refresh()
     }

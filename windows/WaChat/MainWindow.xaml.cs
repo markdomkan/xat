@@ -461,13 +461,13 @@ public sealed partial class MainWindow : Window
         }
         else if (attachments.Count > 0)
         {
-            core.SendFiles(selected, attachments.ToArray(), text);
+            core.SendFiles(selected, attachments.ToArray(), text, null);
             attachments.Clear();
             RenderAttachments();
         }
         else if (text.Length > 0)
         {
-            core.SendText(selected, text);
+            core.SendText(selected, text, null);
         }
         Draft.Text = "";
         UpdateComposer();
@@ -572,7 +572,7 @@ public sealed partial class MainWindow : Window
     void OnVoiceSend(object sender, RoutedEventArgs e)
     {
         if (selected == null) return;
-        if (core.VoiceSend(selected) is string err) ShowToast(err);
+        if (core.VoiceSend(selected, null) is string err) ShowToast(err);
         RefreshVoice();
     }
 
