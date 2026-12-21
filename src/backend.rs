@@ -386,19 +386,32 @@ async fn send_media(
 }
 
 async fn download(client: &Client, state: &Shared, chat: String, id: String) {
-    let media = {
+    let (media, from_me, sender) = {
         let mut st = state.lock().unwrap();
         if st.downloading.contains(&id) {
             return;
         }
-        let Some(media) = st.find_msg_mut(&chat, &id).and_then(|m| m.media.clone()) else { return };
+        let Some(m) = st.find_msg_mut(&chat, &id) else { return };
+        let Some(media) = m.media.clone() else { return };
+        let (from_me, sender) = (m.from_me, m.sender_jid.clone());
         if media.proto.is_empty() {
             return;
         }
         st.downloading.insert(id.clone());
-        media
+        (media, from_me, sender)
     };
-    let result = media::download(client, &id, &media).await;
+    let result = match media::download(client, &id, &media).await {
+        Ok(path) => Ok(path),
+        // Only an expired reference is worth a re-upload; other errors (network) are shown as is.
+        Err(e) if media::is_expired(&e) => {
+            log::info!("media of {id} expired on the CDN ({e}), asking the phone to upload it again");
+            match reupload(client, state, &chat, &id, &media, from_me, sender.as_deref()).await {
+                Ok(fresh) => media::download(client, &id, &fresh).await.map_err(|e| format!("Download failed: {e}")),
+                Err(msg) => Err(msg),
+            }
+        }
+        Err(e) => Err(format!("Download failed: {e}")),
+    };
     let mut st = state.lock().unwrap();
     st.downloading.remove(&id);
     match result {
@@ -413,9 +426,80 @@ async fn download(client: &Client, state: &Shared, chat: String, id: String) {
         Err(e) => {
             log::warn!("download {id} failed: {e}");
             st.failed.insert(id);
-            st.toast = Some(format!("Download failed: {e}"));
+            st.toast = Some(e);
         }
     }
+}
+
+/// WhatsApp deletes media from its CDN about 30 days after it was sent. Like WhatsApp Web, send a
+/// `server-error` receipt so the phone uploads its copy again, then store the new direct path so
+/// later downloads use it. Returns the updated media, or a message for the user.
+async fn reupload(
+    client: &Client,
+    state: &Shared,
+    chat: &str,
+    id: &str,
+    media: &Media,
+    from_me: bool,
+    sender: Option<&str>,
+) -> Result<Media, String> {
+    use whatsapp_rust::{MediaRetryResult, MediaReuploadError, MediaReuploadRequest};
+    let Some(key) = media::media_key(media) else { return Err("Download failed: the media has no key".into()) };
+    // A DM can be stored under the phone number while the phone keys it by LID (or the other way
+    // round). The phone ignores a request for a chat it doesn't know, so try the LID form first
+    // (what current phones use) and the other form if it doesn't answer.
+    let mut chats = vec![chat.to_string()];
+    if !is_group(chat) {
+        let st = state.lock().unwrap();
+        if chat.ends_with("@lid") {
+            chats.extend(st.data.lid_to_pn.get(chat).cloned());
+        } else if let Some(lid) = st.data.lid_to_pn.iter().find(|(_, pn)| pn.as_str() == chat).map(|(lid, _)| lid.clone()) {
+            chats.insert(0, lid);
+        }
+    }
+    let participant = if is_group(chat) && !from_me { sender.and_then(|s| s.parse::<Jid>().ok()) } else { None };
+    let mut outcome = Err("This media is no longer on your phone. Ask for it to be sent again.".to_string());
+    for jid in &chats {
+        let Ok(chat_jid) = jid.parse::<Jid>() else { continue };
+        let req = MediaReuploadRequest {
+            msg_id: id,
+            chat_jid: &chat_jid,
+            media_key: &key,
+            is_from_me: from_me,
+            participant: participant.as_ref(),
+        };
+        match client.media_reupload().request(&req).await {
+            Ok(MediaRetryResult::Success { direct_path }) => {
+                let Some(proto) = media::with_direct_path(media, &direct_path) else {
+                    return Err("Download failed: could not update the media path".into());
+                };
+                let mut st = state.lock().unwrap();
+                if let Some(m) = st.find_msg_mut(chat, id)
+                    && let Some(stored) = &mut m.media
+                {
+                    stored.proto = proto.clone();
+                }
+                st.dirty = true;
+                log::info!("phone uploaded the media of {id} again");
+                return Ok(Media { proto, ..media.clone() });
+            }
+            Ok(MediaRetryResult::NotFound | MediaRetryResult::GeneralError) => continue,
+            Ok(MediaRetryResult::DecryptionError) => {
+                outcome = Err("Download failed: the phone's answer could not be decrypted".into());
+                break;
+            }
+            Err(MediaReuploadError::Timeout) => {
+                log::info!("phone did not answer the re-upload of {id} for {jid}");
+                outcome = Err("Your phone did not answer. Open WhatsApp on it and try again.".into());
+                continue;
+            }
+            Err(e) => {
+                outcome = Err(format!("Download failed: {e}"));
+                break;
+            }
+        }
+    }
+    outcome
 }
 
 async fn fetch_avatar(client: &Client, state: &Shared, jid: String) {

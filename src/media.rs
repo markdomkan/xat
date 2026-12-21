@@ -170,6 +170,56 @@ pub async fn download(client: &Client, msg_id: &str, media: &Media) -> anyhow::R
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// The CDN refused the stored reference (401/403/404/410). The library has already retried
+/// with fresh media credentials by then, so the direct path itself has expired: WhatsApp
+/// keeps media on its CDN for about 30 days, after that the phone has to upload it again.
+pub fn is_expired(err: &anyhow::Error) -> bool {
+    use whatsapp_rust::ErrorChainExt;
+    matches!(err.http_status(), Some(401 | 403 | 404 | 410))
+}
+
+/// The media key of a stored message, needed to ask the phone to upload the media again.
+pub fn media_key(media: &Media) -> Option<Vec<u8>> {
+    let raw = B64.decode(&media.proto).ok()?;
+    let msg = codec::message_decode(&raw).ok()?;
+    let key = if let Some(m) = msg.image_message.as_option() {
+        m.media_key.clone()
+    } else if let Some(m) = msg.video_message.as_option() {
+        m.media_key.clone()
+    } else if let Some(m) = msg.audio_message.as_option() {
+        m.media_key.clone()
+    } else if let Some(m) = msg.document_message.as_option() {
+        m.media_key.clone()
+    } else if let Some(m) = msg.sticker_message.as_option() {
+        m.media_key.clone()
+    } else {
+        None
+    };
+    key.filter(|k| !k.is_empty())
+}
+
+/// The stored message pointed at a new direct path (after the phone uploaded it again),
+/// encoded like `Media::proto`.
+pub fn with_direct_path(media: &Media, direct_path: &str) -> Option<String> {
+    let raw = B64.decode(&media.proto).ok()?;
+    let mut msg = codec::message_decode(&raw).ok()?;
+    let path = Some(direct_path.to_string());
+    if let Some(m) = msg.image_message.as_option_mut() {
+        (m.direct_path, m.url) = (path, None);
+    } else if let Some(m) = msg.video_message.as_option_mut() {
+        (m.direct_path, m.url) = (path, None);
+    } else if let Some(m) = msg.audio_message.as_option_mut() {
+        (m.direct_path, m.url) = (path, None);
+    } else if let Some(m) = msg.document_message.as_option_mut() {
+        (m.direct_path, m.url) = (path, None);
+    } else if let Some(m) = msg.sticker_message.as_option_mut() {
+        (m.direct_path, m.url) = (path, None);
+    } else {
+        return None;
+    }
+    Some(encode(msg))
+}
+
 pub fn local_path(msg_id: &str, media: &Media) -> PathBuf {
     let ext = media
         .file_name
