@@ -200,7 +200,7 @@
                                  FontStyle="{x:Bind TextStyle}" Foreground="{x:Bind TextBrush}" />
 
                       <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                        <TextBlock Text="{x:Bind Meta}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{x:Bind Meta}" FontSize="11" Foreground="{x:Bind MetaBrush}" />
                       </StackPanel>
                     </StackPanel>
                   </Border>

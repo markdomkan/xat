@@ -3,12 +3,15 @@ import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Messages layout with WhatsApp's green for outgoing bubbles and accents, so it never looks like Messages itself.
-let accent = Color(red: 0.11, green: 0.67, blue: 0.38)
+// Messages layout with WhatsApp-style greens, so it never looks like Messages itself.
+// Outgoing bubbles use a deep emerald (#0B6B4F) so white text stays readable;
+// accents (badges, icons, send button) use a brighter green (#25B074) so they stand out.
+let accent = Color(red: 0.145, green: 0.690, blue: 0.455)
+let outgoingBubble = Color(red: 0.043, green: 0.420, blue: 0.310)
 let incomingBubble = Color(nsColor: NSColor(name: nil) { appearance in
     appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        ? NSColor(calibratedRed: 0.23, green: 0.23, blue: 0.24, alpha: 1)
-        : NSColor(calibratedRed: 0.91, green: 0.91, blue: 0.92, alpha: 1)
+        ? NSColor(srgbRed: 0.165, green: 0.173, blue: 0.184, alpha: 1)
+        : NSColor(srgbRed: 0.831, green: 0.843, blue: 0.863, alpha: 1)
 })
 
 // MARK: - Layout
@@ -361,7 +364,7 @@ struct BubbleBackground: View {
     let tail: Bool
 
     var body: some View {
-        let fill = fromMe ? accent : incomingBubble
+        let fill = fromMe ? outgoingBubble : incomingBubble
         ZStack(alignment: fromMe ? .bottomTrailing : .bottomLeading) {
             RoundedRectangle(cornerRadius: 18, style: .continuous).fill(fill)
             if tail {

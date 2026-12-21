@@ -13,9 +13,12 @@ namespace WaChat;
 
 static class Ui
 {
-    public static readonly Color AccentColor = Color.FromArgb(0xFF, 0x00, 0xA8, 0x84);
+    public static readonly Color AccentColor = Color.FromArgb(0xFF, 0x25, 0xB0, 0x74);
     public static readonly Brush Accent = new SolidColorBrush(AccentColor);
-    public static readonly Brush Outgoing = new SolidColorBrush(Color.FromArgb(0x40, 0x00, 0xA8, 0x84));
+    // Deep emerald so white text stays readable in light and dark mode.
+    public static readonly Brush Outgoing = new SolidColorBrush(Color.FromArgb(0xFF, 0x0B, 0x6B, 0x4F));
+    public static readonly Brush OnOutgoing = new SolidColorBrush(Colors.White);
+    public static readonly Brush OnOutgoingSecondary = new SolidColorBrush(Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF));
     public static readonly Brush Transparent = new SolidColorBrush(Colors.Transparent);
 
     public static Brush Res(string key) => (Brush)Application.Current.Resources[key];
@@ -161,7 +164,10 @@ public sealed class MessageVM : INotifyPropertyChanged
     public Visibility TextVisibility => Ui.Show(HasText);
     public string Text => Item.Deleted ? (Item.FromMe ? "You deleted this message" : "This message was deleted") : Item.Text;
     public Windows.UI.Text.FontStyle TextStyle => Item.Deleted ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal;
-    public Brush TextBrush => Item.Deleted ? Ui.Res("TextFillColorSecondaryBrush") : Ui.Res("TextFillColorPrimaryBrush");
+    bool OnGreen => Item.FromMe && !IsSticker;
+    public Brush TextBrush => OnGreen ? (Item.Deleted ? Ui.OnOutgoingSecondary : Ui.OnOutgoing)
+        : Item.Deleted ? Ui.Res("TextFillColorSecondaryBrush") : Ui.Res("TextFillColorPrimaryBrush");
+    public Brush MetaBrush => OnGreen ? Ui.OnOutgoingSecondary : Ui.Res("TextFillColorSecondaryBrush");
     public string Meta => (Item.Edited ? "edited · " : "") + Ui.Clock(Item.Ts) + (Item.Sending ? " · sending" : "");
 
     // Image / video
