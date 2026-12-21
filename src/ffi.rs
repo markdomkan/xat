@@ -76,6 +76,8 @@ pub struct MediaItem {
     pub waveform: Vec<u8>,
     pub local_path: Option<String>,
     pub downloading: bool,
+    /// Downloading, but waiting for the phone to upload expired media again.
+    pub asking_phone: bool,
     pub failed: bool,
 }
 
@@ -513,6 +515,7 @@ impl WaCore {
                         },
                         local_path: md.local.clone(),
                         downloading: st.downloading.contains(&m.id),
+                        asking_phone: st.asking_phone.contains(&m.id),
                         failed: st.failed.contains(&m.id),
                     }),
                     can_edit: m.from_me && sent && !m.deleted && m.media.is_none() && age < EDIT_WINDOW,

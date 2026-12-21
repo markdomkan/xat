@@ -172,6 +172,10 @@
                           <FontIcon Glyph="{x:Bind VisualGlyph, Mode=OneWay}" Foreground="White" FontSize="20" />
                         </Border>
                         <ProgressRing IsActive="{x:Bind Downloading, Mode=OneWay}" Width="36" Height="36" />
+                        <Border Visibility="{x:Bind AskingPhoneVisibility}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
+                                HorizontalAlignment="Center" VerticalAlignment="Top">
+                          <TextBlock Text="Asking your phone…" Foreground="White" FontSize="12" />
+                        </Border>
                         <Border Visibility="{x:Bind DurationVisibility}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
                                 HorizontalAlignment="Left" VerticalAlignment="Bottom">
                           <TextBlock Text="{x:Bind DurationText}" Foreground="White" FontSize="12" />

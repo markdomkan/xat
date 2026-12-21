@@ -170,6 +170,56 @@ pub async fn download(client: &Client, msg_id: &str, media: &Media) -> anyhow::R
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// The CDN refused the stored reference (401/403/404/410). The library has already retried
+/// with fresh media credentials by then, so the direct path itself has expired: WhatsApp
+/// keeps media on its CDN for about 30 days, after that the phone has to upload it again.
+pub fn is_expired(err: &anyhow::Error) -> bool {
+    use whatsapp_rust::ErrorChainExt;
+    matches!(err.http_status(), Some(401 | 403 | 404 | 410))
+}
+
+/// The media key of a stored message, needed to ask the phone to upload the media again.
+pub fn media_key(media: &Media) -> Option<Vec<u8>> {
+    let raw = B64.decode(&media.proto).ok()?;
+    let msg = codec::message_decode(&raw).ok()?;
+    let key = if let Some(m) = msg.image_message.as_option() {
+        m.media_key.clone()
+    } else if let Some(m) = msg.video_message.as_option() {
+        m.media_key.clone()
+    } else if let Some(m) = msg.audio_message.as_option() {
+        m.media_key.clone()
+    } else if let Some(m) = msg.document_message.as_option() {
+        m.media_key.clone()
+    } else if let Some(m) = msg.sticker_message.as_option() {
+        m.media_key.clone()
+    } else {
+        None
+    };
+    key.filter(|k| !k.is_empty())
+}
+
+/// The stored message pointed at a new direct path (after the phone uploaded it again),
+/// encoded like `Media::proto`.
+pub fn with_direct_path(media: &Media, direct_path: &str) -> Option<String> {
+    let raw = B64.decode(&media.proto).ok()?;
+    let mut msg = codec::message_decode(&raw).ok()?;
+    let path = Some(direct_path.to_string());
+    if let Some(m) = msg.image_message.as_option_mut() {
+        (m.direct_path, m.url) = (path, None);
+    } else if let Some(m) = msg.video_message.as_option_mut() {
+        (m.direct_path, m.url) = (path, None);
+    } else if let Some(m) = msg.audio_message.as_option_mut() {
+        (m.direct_path, m.url) = (path, None);
+    } else if let Some(m) = msg.document_message.as_option_mut() {
+        (m.direct_path, m.url) = (path, None);
+    } else if let Some(m) = msg.sticker_message.as_option_mut() {
+        (m.direct_path, m.url) = (path, None);
+    } else {
+        return None;
+    }
+    Some(encode(msg))
+}
+
 pub fn local_path(msg_id: &str, media: &Media) -> PathBuf {
     let ext = media
         .file_name
@@ -394,5 +444,28 @@ pub fn human_size(bytes: u64) -> String {
         format!("{:.0} KB", b / 1024.0)
     } else {
         format!("{bytes} B")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// After a re-upload only the location changes; the key must survive or it can't be decrypted.
+    #[test]
+    fn with_direct_path_keeps_the_key() {
+        let mut image = wa::message::ImageMessage::default();
+        image.media_key = Some(vec![7; 32]);
+        image.direct_path = Some("/old".into());
+        image.url = Some("https://mmg.whatsapp.net/old".into());
+        let mut msg = wa::Message::default();
+        msg.image_message = image.into();
+        let media = Media { proto: encode(msg), ..serde_json::from_str(r#"{"kind":"Image","mime":"image/jpeg"}"#).unwrap() };
+
+        let proto = with_direct_path(&media, "/new").unwrap();
+        let fresh = codec::message_decode(&B64.decode(&proto).unwrap()).unwrap();
+        let image = fresh.image_message.as_option().unwrap();
+        assert_eq!((image.direct_path.as_deref(), image.url.as_deref()), (Some("/new"), None));
+        assert_eq!(media_key(&Media { proto, ..media }), Some(vec![7; 32]));
     }
 }
