@@ -2,6 +2,7 @@
 //! protocol events into `AppState` updates and executes UI commands.
 
 use crate::media::{self, Outgoing};
+use crate::preview::{Fetched, Preview};
 use crate::store::{AppState, Avatar, LinkPreview, Media, MediaKind, Msg, Quote, Status, avatar_dir, is_group, is_masked_number, media_dir, safe_name, strip_device};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -15,8 +16,11 @@ pub type Shared = Arc<Mutex<AppState>>;
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
 
 pub enum Command {
-    /// `reply_to` is the id of the message being answered, if any.
-    Send { chat: String, text: String, reply_to: Option<String> },
+    /// `reply_to` is the id of the message being answered, if any; `preview` attaches the
+    /// preview card of the first link in the text.
+    Send { chat: String, text: String, reply_to: Option<String>, preview: bool },
+    /// Build the preview of a link typed in the composer (already marked as loading).
+    FetchPreview { link: String },
     SendFile { chat: String, path: PathBuf, caption: String, reply_to: Option<String> },
     SendVoice { chat: String, samples: Vec<f32>, rate: u32, reply_to: Option<String> },
     Download { chat: String, id: String },
@@ -160,7 +164,10 @@ async fn session(
                 let download_limit = download_limit.clone();
                 tokio::spawn(async move {
                     match cmd {
-                        Command::Send { chat, text, reply_to } => send_text(&client, &state, chat, text, reply_to).await,
+                        Command::Send { chat, text, reply_to, preview } => {
+                            send_text(&client, &state, &repaint, chat, text, reply_to, preview).await
+                        }
+                        Command::FetchPreview { link } => fetch_preview(&state, link).await,
                         Command::SendFile { chat, path, caption, reply_to } => {
                             let prepared = tokio::task::spawn_blocking(move || {
                                 let r = media::prepare_file(&path);
@@ -281,7 +288,15 @@ fn reply_context(st: &AppState, chat: &str, id: &str) -> Option<(wa::ContextInfo
     Some((context, quote))
 }
 
-async fn send_text(client: &Client, state: &Shared, chat: String, text: String, reply_to: Option<String>) {
+async fn send_text(
+    client: &Client,
+    state: &Shared,
+    repaint: &Notify,
+    chat: String,
+    text: String,
+    reply_to: Option<String>,
+    preview: bool,
+) {
     let jid: Jid = match chat.parse() {
         Ok(j) => j,
         Err(e) => return toast(state, format!("Invalid chat {chat}: {e}")),
@@ -295,12 +310,110 @@ async fn send_text(client: &Client, state: &Shared, chat: String, text: String, 
         Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: text.clone(), ts: now_ts(), media: None, edited: false, deleted: false, quote, link: None },
         false,
     );
-    let body = match context {
-        Some(c) => wa::Message::text_with_context(&text, c),
-        None => wa::Message::text(&text),
+    let link = if preview { crate::preview::first_link(&text).map(str::to_string) } else { None };
+    let fetched = match link {
+        Some(l) => wait_preview(state, &l).await,
+        None => None,
     };
+    let Some(f) = fetched else {
+        let body = match context {
+            Some(c) => wa::Message::text_with_context(&text, c),
+            None => wa::Message::text(&text),
+        };
+        let res = client.send_message(jid, body).await;
+        return finish_send(state, &chat, &id, res.map(|r| r.message_id).map_err(|e| e.to_string()));
+    };
+
+    // Show the card on our copy right away, while the thumbnail uploads.
+    {
+        let mut st = state.lock().unwrap();
+        if let Some(m) = st.find_msg_mut(&chat, &id) {
+            m.link = Some(LinkPreview {
+                url: f.matched.clone(),
+                title: f.title.clone(),
+                description: f.description.clone(),
+                thumb: f.thumb_path.clone(),
+                wide: f.wide,
+            });
+        }
+    }
+    repaint();
+
+    use whatsapp_rust::waproto::buffa::MessageField;
+    let mut ext = wa::message::ExtendedTextMessage {
+        text: Some(text.clone()),
+        matched_text: Some(f.matched.clone()),
+        title: Some(f.title.clone()).filter(|s| !s.is_empty()),
+        description: Some(f.description.clone()).filter(|s| !s.is_empty()),
+        jpeg_thumbnail: f.thumb.clone(),
+        preview_type: Some(wa::message::extended_text_message::PreviewType::NONE.into()),
+        context_info: context.map(MessageField::some).unwrap_or_default(),
+        ..Default::default()
+    };
+    // The large thumbnail goes up like media, encrypted; phones show it as a big card.
+    if let Some((hq, w, h)) = &f.hq {
+        match client.upload(hq.clone(), whatsapp_rust::download::MediaType::LinkThumbnail, UploadOptions::default()).await {
+            Ok(up) => {
+                ext.thumbnail_direct_path = Some(up.direct_path);
+                ext.thumbnail_sha256 = Some(up.file_sha256.to_vec());
+                ext.thumbnail_enc_sha256 = Some(up.file_enc_sha256.to_vec());
+                ext.media_key = Some(up.media_key.to_vec());
+                ext.media_key_timestamp = Some(up.media_key_timestamp);
+                ext.thumbnail_width = Some(*w);
+                ext.thumbnail_height = Some(*h);
+            }
+            Err(e) => log::warn!("link thumbnail upload failed, sending the small one only: {e}"),
+        }
+    }
+    let body = wa::Message { extended_text_message: MessageField::some(ext), ..Default::default() };
     let res = client.send_message(jid, body).await;
     finish_send(state, &chat, &id, res.map(|r| r.message_id).map_err(|e| e.to_string()));
+}
+
+/// Mark `link` as loading and build its preview, unless it is already known.
+/// Returns true when the caller should run `fetch_preview`.
+pub fn claim_preview(st: &mut AppState, link: &str) -> bool {
+    if st.previews.contains_key(link) {
+        return false;
+    }
+    // A small cache: drop finished entries now and then.
+    if st.previews.len() >= 64 {
+        st.previews.retain(|_, p| matches!(p, Preview::Loading));
+    }
+    st.previews.insert(link.to_string(), Preview::Loading);
+    true
+}
+
+async fn fetch_preview(state: &Shared, link: String) {
+    let l = link.clone();
+    let preview = match tokio::task::spawn_blocking(move || crate::preview::fetch(&l)).await {
+        Ok(Ok(f)) => Preview::Ready(Arc::new(f)),
+        Ok(Err(e)) => {
+            log::info!("no preview for {link}: {e}");
+            Preview::None
+        }
+        Err(_) => Preview::None,
+    };
+    state.lock().unwrap().previews.insert(link, preview);
+}
+
+/// The preview of `link`, building it if the composer had not (sent before the typing
+/// pause). Gives up after a few seconds so a slow site doesn't hold the message back.
+async fn wait_preview(state: &Shared, link: &str) -> Option<Arc<Fetched>> {
+    if claim_preview(&mut state.lock().unwrap(), link) {
+        let (state, link) = (state.clone(), link.to_string());
+        tokio::spawn(async move { fetch_preview(&state, link).await });
+    }
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let current = state.lock().unwrap().previews.get(link).cloned();
+        match current {
+            Some(Preview::Ready(f)) => return Some(f),
+            Some(Preview::Loading) if std::time::Instant::now() < deadline => {}
+            _ => return None,
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 async fn send_media(

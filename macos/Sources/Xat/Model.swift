@@ -40,6 +40,8 @@ final class AppModel {
             replyingTo = nil
             attachments = []
             if recording.active { core.voiceDiscard() }
+            dismissedLink = nil
+            draftLink = nil
             if let jid = selected { core.openChat(jid: jid) }
             refresh()
         }
@@ -55,7 +57,12 @@ final class AppModel {
     var highlighted: String?
 
     // Composer
-    var draft = ""
+    var draft = "" { didSet { if draft != oldValue { draftChanged() } } }
+    /// Preview card of the first link in the draft, sent with the message unless dismissed.
+    var draftLink: DraftLink?
+    /// Link whose card the user closed with ✕; it goes out as plain text.
+    var dismissedLink: String?
+    private var linkTask: Task<Void, Never>?
     var editing: MessageItem?
     /// The message the next text, file or voice note answers.
     var replyingTo: MessageItem?
@@ -90,6 +97,7 @@ final class AppModel {
             header = nil
             messages = []
         }
+        updateDraftLink(fetch: false)
         playback = core.playback()
         recording = core.voiceState()
         if let t = core.takeToast() { show(t) }
@@ -139,10 +147,43 @@ final class AppModel {
             attachments = []
             replyingTo = nil
         } else if !text.isEmpty {
-            core.sendText(jid: jid, text: text, replyTo: replyingTo?.id)
+            let link = core.composerLink(text: text, fetch: false)?.link
+            let wantsPreview = dismissedLink == nil || link != dismissedLink
+            core.sendText(jid: jid, text: text, replyTo: replyingTo?.id, linkPreview: wantsPreview)
             replyingTo = nil
         }
         draft = ""
+        dismissedLink = nil
+        draftLink = nil
+    }
+
+    // MARK: Link preview in the composer
+
+    /// Build the preview after a short pause in typing, like WhatsApp, not on every key.
+    private func draftChanged() {
+        linkTask?.cancel()
+        updateDraftLink(fetch: false)
+        guard editing == nil, attachments.isEmpty, draftLink == nil || draftLink?.loading == true else { return }
+        linkTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            self.updateDraftLink(fetch: true)
+        }
+    }
+
+    private func updateDraftLink(fetch: Bool) {
+        var fresh: DraftLink?
+        if editing == nil, attachments.isEmpty, selected != nil {
+            fresh = core.composerLink(text: draft, fetch: fetch)
+        }
+        if let f = fresh, f.link == dismissedLink { fresh = nil }
+        if fresh != draftLink { draftLink = fresh }
+    }
+
+    /// ✕ on the card: send this link without a preview.
+    func dismissDraftLink() {
+        dismissedLink = draftLink?.link
+        draftLink = nil
     }
 
     func startEdit(_ m: MessageItem) {
@@ -150,6 +191,7 @@ final class AppModel {
         replyingTo = nil
         attachments = []
         draft = m.text
+        draftLink = nil
     }
 
     /// Answer `m`: keeps whatever is already typed, like Messages and WhatsApp.
