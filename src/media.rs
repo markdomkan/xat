@@ -446,3 +446,26 @@ pub fn human_size(bytes: u64) -> String {
         format!("{bytes} B")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// After a re-upload only the location changes; the key must survive or it can't be decrypted.
+    #[test]
+    fn with_direct_path_keeps_the_key() {
+        let mut image = wa::message::ImageMessage::default();
+        image.media_key = Some(vec![7; 32]);
+        image.direct_path = Some("/old".into());
+        image.url = Some("https://mmg.whatsapp.net/old".into());
+        let mut msg = wa::Message::default();
+        msg.image_message = image.into();
+        let media = Media { proto: encode(msg), ..serde_json::from_str(r#"{"kind":"Image","mime":"image/jpeg"}"#).unwrap() };
+
+        let proto = with_direct_path(&media, "/new").unwrap();
+        let fresh = codec::message_decode(&B64.decode(&proto).unwrap()).unwrap();
+        let image = fresh.image_message.as_option().unwrap();
+        assert_eq!((image.direct_path.as_deref(), image.url.as_deref()), (Some("/new"), None));
+        assert_eq!(media_key(&Media { proto, ..media }), Some(vec![7; 32]));
+    }
+}

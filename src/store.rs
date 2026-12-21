@@ -170,6 +170,8 @@ pub struct AppState {
     pub avatars: HashMap<String, Avatar>,
     /// Message ids whose media is currently downloading.
     pub downloading: std::collections::HashSet<String>,
+    /// The ones among them that expired and wait for the phone to upload them again.
+    pub asking_phone: std::collections::HashSet<String>,
     /// Message ids whose download failed (so we don't retry in a loop).
     pub failed: std::collections::HashSet<String>,
     /// Transient error/info shown in the UI.
@@ -250,6 +252,11 @@ impl AppState {
             .get(&bare)
             .cloned()
             .unwrap_or(bare)
+    }
+
+    /// The LID form of a jid stored under its phone number, when known.
+    pub fn lid_of(&self, jid: &str) -> Option<String> {
+        self.data.lid_to_pn.iter().find(|(_, pn)| pn.as_str() == jid).map(|(lid, _)| lid.clone())
     }
 
     pub fn add_lid_mapping(&mut self, lid: &str, pn: &str) {

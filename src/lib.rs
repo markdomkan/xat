@@ -6,6 +6,7 @@ pub mod backend;
 pub mod ffi;
 pub mod media;
 pub mod preview;
+mod reupload;
 pub mod store;
 
 uniffi::setup_scaffolding!();
