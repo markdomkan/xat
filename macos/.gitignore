@@ -2,3 +2,4 @@
 build/
 Sources/Xat/Generated/
 Sources/xat_coreFFI/
+Package.resolved
