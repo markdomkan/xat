@@ -1,0 +1,118 @@
+//! What WhatsApp tells us: connection changes, new messages, names and pictures.
+
+use super::messages::{ingest_history, ingest_live};
+use crate::application::Status;
+use crate::application::commands::{Context, Shared};
+use crate::domain::strip_device;
+use std::sync::Arc;
+use whatsapp_rust::prelude::*;
+
+fn set_status(state: &Shared, status: Status) {
+    state.lock().unwrap().status = status;
+}
+
+pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
+    let state = &cx.state;
+    match event {
+        Event::PairingQrCode(q) => set_status(state, Status::Qr(q.code.clone())),
+        Event::PairSuccess(_) => set_status(state, Status::Syncing),
+        Event::Connected(_) => {
+            {
+                let mut st = state.lock().unwrap();
+                let me: Vec<String> = [client.pn(), client.lid()]
+                    .into_iter()
+                    .flatten()
+                    .map(|j| strip_device(&j.to_string()))
+                    .collect();
+                if !me.is_empty() && st.data.me != me {
+                    st.data.me = me;
+                    st.data.dirty = true;
+                }
+                if st.status != Status::Syncing || !st.data.chats.is_empty() {
+                    st.status = Status::Connected;
+                }
+            }
+            let (client, state) = (client.clone(), state.clone());
+            tokio::spawn(async move { refresh_groups(&client, &state).await });
+        }
+        Event::OfflineSyncCompleted(_) => set_status(state, Status::Connected),
+        Event::Disconnected(_) => set_status(state, Status::Disconnected("Reconnecting…".into())),
+        Event::LoggedOut(_) => {
+            let mut st = state.lock().unwrap();
+            st.clear();
+            st.save();
+            st.status = Status::LoggedOut;
+        }
+        Event::Messages(batch) => {
+            let mut st = state.lock().unwrap();
+            for m in batch.iter() {
+                ingest_live(&mut st, &m.message, &m.info);
+            }
+            if st.status == Status::Syncing {
+                st.status = Status::Connected;
+            }
+        }
+        Event::HistorySync(h) => {
+            let h = h.clone();
+            let bg_state = state.clone();
+            // Decoding multi-MB history chunks is CPU work: keep it off the async workers.
+            let _ = tokio::task::spawn_blocking(move || {
+                if let Some(sync) = h.get() {
+                    ingest_history(&mut bg_state.lock().unwrap(), sync);
+                }
+            })
+            .await;
+            let mut st = state.lock().unwrap();
+            if st.status == Status::Syncing {
+                st.status = Status::Connected;
+            }
+        }
+        Event::GroupUpdate(_) => {
+            let (client, state) = (client.clone(), state.clone());
+            tokio::spawn(async move { refresh_groups(&client, &state).await });
+        }
+        Event::PictureUpdate(p) => {
+            // Force a re-fetch next time the avatar is shown.
+            let jid = p.jid.to_string();
+            cx.files.forget_picture(&jid);
+            state.lock().unwrap().avatars.remove(&jid);
+        }
+        Event::ContactUpdate(c) => {
+            let mut st = state.lock().unwrap();
+            let a = &c.action;
+            if let (Some(lid), Some(pn)) = (&a.lid_jid, &a.pn_jid) {
+                st.data.add_lid_mapping(lid, pn);
+            }
+            let name = a
+                .full_name
+                .as_deref()
+                .or(a.first_name.as_deref())
+                .unwrap_or("");
+            st.data.set_name(&c.jid.to_string(), name, true);
+        }
+        Event::PushNameUpdate(p) => {
+            state
+                .lock()
+                .unwrap()
+                .data
+                .set_name(&p.jid.to_string(), &p.new_push_name, false);
+        }
+        _ => {}
+    }
+}
+
+/// Load all group names in one request.
+async fn refresh_groups(client: &Client, state: &Shared) {
+    match client.groups().get_participating().await {
+        Ok(groups) => {
+            let mut st = state.lock().unwrap();
+            for (jid, meta) in groups {
+                if !meta.subject.is_empty() {
+                    let chat = st.data.chat_mut(&jid.to_string());
+                    chat.name = Some(meta.subject.clone());
+                }
+            }
+        }
+        Err(e) => log::warn!("fetching groups failed: {e}"),
+    }
+}

@@ -3,7 +3,6 @@
 
 mod adapters;
 mod application;
-mod backend;
 mod domain;
 pub mod ffi;
 
