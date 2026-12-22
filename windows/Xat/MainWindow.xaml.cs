@@ -196,14 +196,24 @@ public sealed partial class MainWindow : Window
 
     void OnMessagePointerExited(object sender, PointerRoutedEventArgs e) => ShowReactButton(sender, false);
 
+    void PickReaction(FrameworkElement target, MessageRow message) =>
+        ReactionFlyouts.Pick(target, Model, message, emoji => React(message, emoji));
+
+    void React(MessageRow message, string emoji)
+    {
+        // The message gets a new row. If the old one had the focus, the list would scroll to wherever the focus goes.
+        Draft.Focus(FocusState.Programmatic);
+        Model.React(message, emoji);
+    }
+
     void OnReactClicked(object sender, RoutedEventArgs e)
     {
-        if (VmOf(sender) is MessageVM m) ReactionFlyouts.Pick((Button)sender, Model, m);
+        if (VmOf(sender) is MessageVM m) PickReaction((Button)sender, m);
     }
 
     void OnReactionsClicked(object sender, RoutedEventArgs e)
     {
-        if (VmOf(sender) is MessageVM m) ReactionFlyouts.ShowPeople((Button)sender, Model, m);
+        if (VmOf(sender) is MessageVM m) ReactionFlyouts.ShowPeople((Button)sender, m, emoji => React(m, emoji));
     }
 
     void OnMessageRightTapped(object sender, RightTappedRoutedEventArgs e)
@@ -221,7 +231,7 @@ public sealed partial class MainWindow : Window
         {
             var react = new MenuFlyoutItem { Text = "React…", Icon = new FontIcon { Glyph = "\uE76E" } };
             // After the menu closes, or it would take the emojis with it.
-            react.Click += (_, _) => DispatcherQueue.TryEnqueue(() => ReactionFlyouts.Pick(target, Model, vm));
+            react.Click += (_, _) => DispatcherQueue.TryEnqueue(() => PickReaction(target, vm));
             menu.Items.Add(react);
         }
         if (!m.Deleted && m.Text.Length > 0)
