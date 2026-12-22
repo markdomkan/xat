@@ -54,7 +54,7 @@ struct MessageRow: View {
                             .padding(.leading, 12)
                     }
                     if let media, isVisual {
-                        BubbleStack(spacing: 3) {
+                        BubbleStack(spacing: 3, trailing: fromMe) {
                             if let quote = message.quote {
                                 QuoteBlock(quote: quote, inOutgoing: fromMe)
                                     .padding(5)

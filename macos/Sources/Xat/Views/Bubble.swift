@@ -7,10 +7,12 @@ extension View {
     func fillsBubbleWidth() -> some View { layoutValue(key: FillsWidth.self, value: true) }
 }
 
-/// Leading-aligned vertical stack as wide as its widest child, where children marked
-/// `fillsBubbleWidth()` count only with their natural width and then stretch to fill.
+/// Vertical stack as wide as its widest child, where children marked `fillsBubbleWidth()`
+/// count only with their natural width and then stretch to fill.
 struct BubbleStack: Layout {
     var spacing: CGFloat = 6
+    /// Puts the children narrower than the stack at its right edge.
+    var trailing = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let w = width(proposal, subviews)
@@ -23,7 +25,8 @@ struct BubbleStack: Layout {
         for s in subviews {
             let h = s.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
             s.place(
-                at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading,
+                at: CGPoint(x: trailing ? bounds.maxX : bounds.minX, y: y),
+                anchor: trailing ? .topTrailing : .topLeading,
                 proposal: ProposedViewSize(width: bounds.width, height: h))
             y += h + spacing
         }
