@@ -238,7 +238,8 @@ final class AppModel {
                 guard abs(swipeTravel.width) + abs(swipeTravel.height) > 6 else { return false }
                 swipeDecided = true
                 if swipeTravel.width > 0, abs(swipeTravel.width) > abs(swipeTravel.height) * 1.5,
-                   let id = swipeCandidate, messages.contains(where: { $0.id == id && !$0.deleted && !$0.sending }) {
+                    let id = swipeCandidate, messages.contains(where: { $0.id == id && !$0.deleted && !$0.sending })
+                {
                     swipeId = id
                     swipeOffset = swipeTravel.width
                 }
@@ -292,7 +293,9 @@ final class AppModel {
     }
 
     func ensureDownloaded(_ m: MessageItem) {
-        guard let jid = selected, let media = m.media, media.localPath == nil, !media.downloading, !media.failed else { return }
+        guard let jid = selected, let media = m.media, media.localPath == nil, !media.downloading, !media.failed else {
+            return
+        }
         core.download(jid: jid, id: m.id)
     }
 

@@ -57,8 +57,9 @@ struct RootView: View {
             case .qr(let code):
                 PairingView(code: code)
             case .loggedOut:
-                ContentUnavailableView("This device was logged out", systemImage: "iphone.slash",
-                                       description: Text("Preparing a new code to link it again…"))
+                ContentUnavailableView(
+                    "This device was logged out", systemImage: "iphone.slash",
+                    description: Text("Preparing a new code to link it again…"))
             default:
                 MainView()
             }

@@ -9,11 +9,12 @@ import UniformTypeIdentifiers
 let accent = Color(red: 0.145, green: 0.690, blue: 0.455)
 // Keep outgoingBubble in sync with Assets.xcassets/AccentColor, which colors the selected chat.
 let outgoingBubble = Color(red: 0.043, green: 0.420, blue: 0.310)
-let incomingBubble = Color(nsColor: NSColor(name: nil) { appearance in
-    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        ? NSColor(srgbRed: 0.165, green: 0.173, blue: 0.184, alpha: 1)
-        : NSColor(srgbRed: 0.831, green: 0.843, blue: 0.863, alpha: 1)
-})
+let incomingBubble = Color(
+    nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.165, green: 0.173, blue: 0.184, alpha: 1)
+            : NSColor(srgbRed: 0.831, green: 0.843, blue: 0.863, alpha: 1)
+    })
 
 // MARK: - Layout
 
@@ -29,8 +30,9 @@ struct MainView: View {
             if model.selected != nil {
                 ConversationView()
             } else {
-                ContentUnavailableView("No Conversation Selected", systemImage: "message",
-                                       description: Text("Choose a chat from the sidebar."))
+                ContentUnavailableView(
+                    "No Conversation Selected", systemImage: "message",
+                    description: Text("Choose a chat from the sidebar."))
             }
         }
         .searchable(text: $model.search, placement: .sidebar, prompt: "Search")
@@ -113,12 +115,15 @@ struct Avatar: View {
             } else {
                 // Messages-style monogram: gray gradient with white initials or a person glyph.
                 ZStack {
-                    Circle().fill(LinearGradient(colors: [Color(white: 0.66), Color(white: 0.52)], startPoint: .top, endPoint: .bottom))
+                    Circle().fill(
+                        LinearGradient(
+                            colors: [Color(white: 0.66), Color(white: 0.52)], startPoint: .top, endPoint: .bottom))
                     if initials.isEmpty {
                         Image(systemName: jid.hasSuffix("@g.us") ? "person.2.fill" : "person.fill")
                             .font(.system(size: size * 0.45)).foregroundStyle(.white)
                     } else {
-                        Text(initials).font(.system(size: size * 0.4, weight: .medium, design: .rounded)).foregroundStyle(.white)
+                        Text(initials).font(.system(size: size * 0.4, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white)
                     }
                 }
             }
@@ -149,7 +154,9 @@ private let groupGap: Int64 = 30 * 60
 func grouping(_ msgs: [MessageItem], _ i: Int) -> Grouping {
     let m = msgs[i]
     func breaks(_ a: MessageItem, _ b: MessageItem) -> Bool { b.ts - a.ts > groupGap || !sameDay(a.ts, b.ts) }
-    func sameSender(_ a: MessageItem, _ b: MessageItem) -> Bool { a.fromMe == b.fromMe && a.senderName == b.senderName && !a.deleted && !b.deleted }
+    func sameSender(_ a: MessageItem, _ b: MessageItem) -> Bool {
+        a.fromMe == b.fromMe && a.senderName == b.senderName && !a.deleted && !b.deleted
+    }
     let prev = i > 0 ? msgs[i - 1] : nil
     let next = i + 1 < msgs.count ? msgs[i + 1] : nil
     let timestamp = prev.map { breaks($0, m) } ?? true
@@ -242,10 +249,14 @@ struct ConversationView: View {
                     .padding(8).allowsHitTesting(false)
             }
         }
-        .confirmationDialog("Delete message?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            presenting: deleting) { m in
+        .confirmationDialog(
+            "Delete message?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            presenting: deleting
+        ) { m in
             if m.canDeleteForEveryone {
-                Button("Delete for Everyone", role: .destructive) { model.core.deleteForEveryone(jid: model.selected ?? "", id: m.id) }
+                Button("Delete for Everyone", role: .destructive) {
+                    model.core.deleteForEveryone(jid: model.selected ?? "", id: m.id)
+                }
             }
             Button("Delete for Me", role: .destructive) { model.core.deleteForMe(jid: model.selected ?? "", id: m.id) }
             Button("Cancel", role: .cancel) {}
@@ -268,7 +279,9 @@ struct TimestampLabel: View {
         let cal = Calendar.current
         if cal.isDateInToday(d) { return "Today" }
         if cal.isDateInYesterday(d) { return "Yesterday" }
-        if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: .now)).day, days < 7 {
+        if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: .now)).day,
+            days < 7
+        {
             return d.formatted(.dateTime.weekday(.wide))
         }
         return d.formatted(date: .abbreviated, time: .omitted)
@@ -309,8 +322,9 @@ struct MessageRow: View {
                 if showAvatar {
                     Group {
                         if grouping.last, let name = message.senderName {
-                            Avatar(jid: message.senderJid ?? name, name: name, path: message.senderAvatarPath,
-                                   size: 28, fetch: message.senderJid != nil)
+                            Avatar(
+                                jid: message.senderJid ?? name, name: name, path: message.senderAvatarPath,
+                                size: 28, fetch: message.senderJid != nil)
                         } else {
                             Color.clear
                         }
@@ -354,7 +368,9 @@ struct MessageRow: View {
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, swipe >= model.swipeThreshold ? accent : Color.secondary.opacity(0.6))
                         .opacity(min(1, swipe / model.swipeThreshold))
-                        .scaleEffect(swipe >= model.swipeThreshold ? 1.1 : 0.6 + 0.4 * min(1, swipe / model.swipeThreshold))
+                        .scaleEffect(
+                            swipe >= model.swipeThreshold ? 1.1 : 0.6 + 0.4 * min(1, swipe / model.swipeThreshold)
+                        )
                         .animation(.snappy(duration: 0.15), value: swipe >= model.swipeThreshold)
                         .padding(.leading, 4)
                 }
@@ -424,7 +440,8 @@ struct MessageRow: View {
                 NSPasteboard.general.setString(message.text, forType: .string)
             }
         }
-        if !message.deleted, let url = message.link.flatMap({ URL(string: $0.url) }) ?? Linkified.firstURL(message.text) {
+        if !message.deleted, let url = message.link.flatMap({ URL(string: $0.url) }) ?? Linkified.firstURL(message.text)
+        {
             Button("Open Link", systemImage: "safari") { NSWorkspace.shared.open(url) }
             Button("Copy Link", systemImage: "link") {
                 NSPasteboard.general.clearContents()
@@ -461,7 +478,9 @@ struct BubbleStack: Layout {
         var y = bounds.minY
         for s in subviews {
             let h = s.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height
-            s.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: h))
+            s.place(
+                at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading,
+                proposal: ProposedViewSize(width: bounds.width, height: h))
             y += h + spacing
         }
     }
@@ -469,7 +488,8 @@ struct BubbleStack: Layout {
     private func width(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
         let limit = proposal.width ?? .infinity
         return subviews.map { s in
-            let natural = s[FillsWidth.self] ? ProposedViewSize.unspecified : ProposedViewSize(width: proposal.width, height: nil)
+            let natural =
+                s[FillsWidth.self] ? ProposedViewSize.unspecified : ProposedViewSize(width: proposal.width, height: nil)
             return min(s.sizeThatFits(natural).width, limit)
         }.max() ?? 0
     }
@@ -488,10 +508,14 @@ struct QuoteBlock: View {
     }
 
     var body: some View {
-        Button { model.jump(to: quote.id) } label: { label }
-            .buttonStyle(.plain)
-            .help("Show original message")
-            .accessibilityLabel("Reply to \(quote.senderName): \(quote.text)")
+        Button {
+            model.jump(to: quote.id)
+        } label: {
+            label
+        }
+        .buttonStyle(.plain)
+        .help("Show original message")
+        .accessibilityLabel("Reply to \(quote.senderName): \(quote.text)")
     }
 
     private var label: some View {
@@ -543,10 +567,12 @@ struct LinkCard: View {
     var body: some View {
         Button {
             if let url = URL(string: link.url) { NSWorkspace.shared.open(url) }
-        } label: { label }
-            .buttonStyle(.plain)
-            .help(link.url)
-            .accessibilityLabel("Link: \(link.title.isEmpty ? link.domain : link.title)")
+        } label: {
+            label
+        }
+        .buttonStyle(.plain)
+        .help(link.url)
+        .accessibilityLabel("Link: \(link.title.isEmpty ? link.domain : link.title)")
     }
 
     private var label: some View {
@@ -609,8 +635,9 @@ enum Linkified {
         var out = AttributedString(s)
         for match in matches(s) {
             guard let url = match.url, let r = Range(match.range, in: s),
-                  let lo = AttributedString.Index(r.lowerBound, within: out),
-                  let hi = AttributedString.Index(r.upperBound, within: out) else { continue }
+                let lo = AttributedString.Index(r.lowerBound, within: out),
+                let hi = AttributedString.Index(r.upperBound, within: out)
+            else { continue }
             out[lo..<hi].link = url
             out[lo..<hi].underlineStyle = .single
         }
@@ -654,16 +681,19 @@ struct BubbleBackground: View {
 /// The left part overlaps the bubble; the rest fills the rounded corner and curls out.
 struct BubbleTail: Shape {
     func path(in r: CGRect) -> Path {
-        let w = r.width, h = r.height
+        let w = r.width
+        let h = r.height
         var p = Path()
         p.move(to: CGPoint(x: 0, y: 0))
         p.addLine(to: CGPoint(x: w * 0.6, y: 0))
-        p.addCurve(to: CGPoint(x: w, y: h),
-                   control1: CGPoint(x: w * 0.6, y: h * 0.62),
-                   control2: CGPoint(x: w * 0.78, y: h * 0.9))
-        p.addCurve(to: CGPoint(x: w * 0.1, y: h * 0.84),
-                   control1: CGPoint(x: w * 0.62, y: h * 1.04),
-                   control2: CGPoint(x: w * 0.3, y: h))
+        p.addCurve(
+            to: CGPoint(x: w, y: h),
+            control1: CGPoint(x: w * 0.6, y: h * 0.62),
+            control2: CGPoint(x: w * 0.78, y: h * 0.9))
+        p.addCurve(
+            to: CGPoint(x: w * 0.1, y: h * 0.84),
+            control1: CGPoint(x: w * 0.62, y: h * 1.04),
+            control2: CGPoint(x: w * 0.3, y: h))
         p.addLine(to: CGPoint(x: 0, y: h * 0.6))
         p.closeSubpath()
         return p
@@ -684,11 +714,15 @@ struct MediaView: View {
             visual(showPlay: false)
                 .onAppear { model.ensureDownloaded(message) }
                 .onTapGesture {
-                    if media.kind == .image { model.withMedia(message) { m in preview = m.media?.localPath.map(URL.init(fileURLWithPath:)) } }
+                    if media.kind == .image {
+                        model.withMedia(message) { m in preview = m.media?.localPath.map(URL.init(fileURLWithPath:)) }
+                    }
                 }
         case .video, .gif:
             visual(showPlay: true)
-                .onTapGesture { model.withMedia(message) { m in preview = m.media?.localPath.map(URL.init(fileURLWithPath:)) } }
+                .onTapGesture {
+                    model.withMedia(message) { m in preview = m.media?.localPath.map(URL.init(fileURLWithPath:)) }
+                }
         case .voice, .audio:
             AudioRow(message: message, media: media, onBlue: onBlue)
         case .document:
@@ -705,11 +739,16 @@ struct MediaView: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Button {
-                        model.withMedia(message) { m in if let p = m.media?.localPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) } }
+                        model.withMedia(message) { m in
+                            if let p = m.media?.localPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
+                        }
                     } label: {
-                        Image(systemName: media.localPath == nil ? "arrow.down.circle.fill" : "arrow.up.forward.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(onBlue ? AnyShapeStyle(.white) : AnyShapeStyle(accent))
+                        Image(
+                            systemName: media.localPath == nil
+                                ? "arrow.down.circle.fill" : "arrow.up.forward.circle.fill"
+                        )
+                        .font(.title2)
+                        .foregroundStyle(onBlue ? AnyShapeStyle(.white) : AnyShapeStyle(accent))
                     }
                     .buttonStyle(.plain)
                     .help(media.localPath == nil ? "Download" : "Open")
@@ -721,14 +760,16 @@ struct MediaView: View {
 
     private var size: CGSize {
         if media.kind == .sticker { return CGSize(width: 150, height: 150) }
-        let w = CGFloat(max(media.width, 1)), h = CGFloat(max(media.height, 1))
+        let w = CGFloat(max(media.width, 1))
+        let h = CGFloat(max(media.height, 1))
         if media.width == 0 || media.height == 0 { return CGSize(width: 300, height: 220) }
         let scale = min(320 / w, 320 / h, 1)
         return CGSize(width: max(w * scale, 120), height: max(h * scale, 80))
     }
 
     @ViewBuilder private func visual(showPlay: Bool) -> some View {
-        let path = (media.kind == .image || media.kind == .sticker) ? (media.localPath ?? media.thumbPath) : media.thumbPath
+        let path =
+            (media.kind == .image || media.kind == .sticker) ? (media.localPath ?? media.thumbPath) : media.thumbPath
         ZStack {
             if let path, let image = ImageCache.shared.image(path) {
                 Image(nsImage: image).resizable().scaledToFill()
@@ -775,7 +816,8 @@ struct AudioRow: View {
 
     var body: some View {
         let playing = model.playback.playingId == message.id
-        let progress = playing && model.playback.duration > 0 ? min(model.playback.position / model.playback.duration, 1) : 0
+        let progress =
+            playing && model.playback.duration > 0 ? min(model.playback.position / model.playback.duration, 1) : 0
         let tint: Color = onBlue ? .white : accent
         HStack(spacing: 10) {
             Button {
@@ -798,10 +840,14 @@ struct AudioRow: View {
                 model.seek(message, to: fraction)
             }
             .frame(width: 170, height: 26)
-            Text(media.askingPhone ? "Asking your phone…" : media.failed ? "Failed" : duration(playing ? UInt32(model.playback.position) : media.seconds))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(onBlue ? .white.opacity(0.85) : .secondary)
-                .frame(minWidth: 30, alignment: .leading)
+            Text(
+                media.askingPhone
+                    ? "Asking your phone…"
+                    : media.failed ? "Failed" : duration(playing ? UInt32(model.playback.position) : media.seconds)
+            )
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(onBlue ? .white.opacity(0.85) : .secondary)
+            .frame(minWidth: 30, alignment: .leading)
         }
     }
 }
@@ -847,10 +893,10 @@ struct Waveform: View {
     /// Real levels squeezed to `barCount` bars (peak per bucket); a stable placeholder until they're known.
     private var resampled: [CGFloat] {
         guard !levels.isEmpty else {
-            var h: UInt64 = 1469598103934665603
-            for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+            var h: UInt64 = 1_469_598_103_934_665_603
+            for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1_099_511_628_211 }
             return (0..<barCount).map { _ in
-                h = h &* 6364136223846793005 &+ 1442695040888963407
+                h = h &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
                 return 0.15 + CGFloat((h >> 33) % 300) / 1000
             }
         }
@@ -898,8 +944,12 @@ struct Composer: View {
                             HStack(spacing: 6) {
                                 Image(systemName: icon(for: url))
                                 Text(url.lastPathComponent).lineLimit(1)
-                                Button { model.attachments.removeAll { $0 == url } } label: { Image(systemName: "xmark.circle.fill") }
-                                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                                Button {
+                                    model.attachments.removeAll { $0 == url }
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                }
+                                .buttonStyle(.plain).foregroundStyle(.secondary)
                             }
                             .padding(.horizontal, 10).padding(.vertical, 6)
                             .glassEffect(.regular, in: .capsule)
@@ -926,7 +976,9 @@ struct Composer: View {
         let canSend = !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.attachments.isEmpty
         return HStack(alignment: .bottom, spacing: 10) {
             if model.editing == nil {
-                Button { model.pickFiles() } label: {
+                Button {
+                    model.pickFiles()
+                } label: {
                     Image(systemName: "plus").font(.system(size: 16, weight: .semibold))
                         .frame(width: 34, height: 34)
                 }
@@ -935,15 +987,19 @@ struct Composer: View {
                 .help("Attach photos, videos or files (or drop them on the chat)")
             }
             HStack(alignment: .bottom, spacing: 6) {
-                TextField(model.attachments.isEmpty ? (model.replyingTo == nil ? "Message" : "Reply") : "Add a caption",
-                          text: $model.draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...8)
-                    .padding(.vertical, 8)
-                    .focused($focused)
-                    .onSubmit { model.send() }
+                TextField(
+                    model.attachments.isEmpty ? (model.replyingTo == nil ? "Message" : "Reply") : "Add a caption",
+                    text: $model.draft, axis: .vertical
+                )
+                .textFieldStyle(.plain)
+                .lineLimit(1...8)
+                .padding(.vertical, 8)
+                .focused($focused)
+                .onSubmit { model.send() }
                 if canSend || model.editing != nil {
-                    Button { model.send() } label: {
+                    Button {
+                        model.send()
+                    } label: {
                         Image(systemName: model.editing == nil ? "arrow.up.circle.fill" : "checkmark.circle.fill")
                             .font(.system(size: 26))
                             .symbolRenderingMode(.palette)
@@ -954,7 +1010,9 @@ struct Composer: View {
                     .padding(.bottom, 3)
                     .transition(.scale.combined(with: .opacity))
                 } else {
-                    Button { model.recordVoice() } label: {
+                    Button {
+                        model.recordVoice()
+                    } label: {
                         Image(systemName: "waveform").font(.system(size: 17, weight: .medium))
                             .foregroundStyle(.secondary)
                             .frame(width: 26, height: 30)
@@ -1024,7 +1082,9 @@ struct ReplyBanner: View {
     let message: MessageItem
 
     private var title: String { message.fromMe ? "You" : (message.senderName ?? model.header?.name ?? "") }
-    private var tint: Color { message.fromMe ? accent : senderColor(message.senderJid ?? message.senderName ?? model.selected ?? "") }
+    private var tint: Color {
+        message.fromMe ? accent : senderColor(message.senderJid ?? message.senderName ?? model.selected ?? "")
+    }
     private var thumb: NSImage? {
         guard let media = message.media else { return nil }
         let isPicture = media.kind == .image || media.kind == .sticker
@@ -1079,7 +1139,9 @@ struct VoiceBar: View {
         let r = model.recording
         let previewing = model.playback.playingId == "__voice_preview__"
         HStack(spacing: 10) {
-            Button { model.discardVoice() } label: {
+            Button {
+                model.discardVoice()
+            } label: {
                 Image(systemName: "trash").frame(width: 34, height: 34)
             }
             .buttonStyle(.plain).foregroundStyle(.red)
@@ -1088,20 +1150,27 @@ struct VoiceBar: View {
 
             HStack(spacing: 10) {
                 if r.paused {
-                    Button { model.core.voicePreviewToggle() } label: {
+                    Button {
+                        model.core.voicePreviewToggle()
+                    } label: {
                         Image(systemName: previewing && !model.playback.paused ? "pause.fill" : "play.fill")
                             .foregroundStyle(accent).frame(width: 22)
                     }
                     .buttonStyle(.plain)
-                    Waveform(levels: model.recordLevels.map { UInt8(min(100, sqrt(max($0, 0)) * 100)) }, seed: "recording",
-                             progress: previewing && model.playback.duration > 0 ? min(model.playback.position / model.playback.duration, 1) : 0,
-                             tint: accent) { fraction in
+                    Waveform(
+                        levels: model.recordLevels.map { UInt8(min(100, sqrt(max($0, 0)) * 100)) }, seed: "recording",
+                        progress: previewing && model.playback.duration > 0
+                            ? min(model.playback.position / model.playback.duration, 1) : 0,
+                        tint: accent
+                    ) { fraction in
                         if !previewing { model.core.voicePreviewToggle() }
                         model.core.seek(fraction: fraction)
                     }
                     .frame(height: 24)
                     Text(duration(UInt32(previewing ? model.playback.position : r.seconds))).monospacedDigit()
-                    Button { model.recordVoice() } label: {
+                    Button {
+                        model.recordVoice()
+                    } label: {
                         Image(systemName: "mic.fill").foregroundStyle(.red).frame(width: 22)
                     }
                     .buttonStyle(.plain).help("Continue recording")
@@ -1110,12 +1179,16 @@ struct VoiceBar: View {
                     Text(duration(UInt32(r.seconds))).monospacedDigit()
                     LiveWaveform(levels: model.recordLevels)
                         .frame(height: 24)
-                    Button { model.pauseVoice() } label: {
+                    Button {
+                        model.pauseVoice()
+                    } label: {
                         Image(systemName: "pause.fill").foregroundStyle(.red).frame(width: 22)
                     }
                     .buttonStyle(.plain).help("Pause and listen")
                 }
-                Button { model.sendVoice() } label: {
+                Button {
+                    model.sendVoice()
+                } label: {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 26))
                         .symbolRenderingMode(.palette).foregroundStyle(.white, accent)
                 }
@@ -1165,8 +1238,8 @@ private let senderPalette: [Color] = [
 ]
 
 func senderColor(_ key: String) -> Color {
-    var h: UInt64 = 1469598103934665603
-    for b in key.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+    var h: UInt64 = 1_469_598_103_934_665_603
+    for b in key.utf8 { h = (h ^ UInt64(b)) &* 1_099_511_628_211 }
     return senderPalette[Int(h % UInt64(senderPalette.count))]
 }
 
@@ -1209,7 +1282,8 @@ func shortTime(_ ts: Int64) -> String {
     let cal = Calendar.current
     if cal.isDateInToday(d) { return clockFormatter.string(from: d) }
     if cal.isDateInYesterday(d) { return "Yesterday" }
-    if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: .now)).day, days < 7 {
+    if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: .now)).day, days < 7
+    {
         return d.formatted(.dateTime.weekday(.wide))
     }
     return shortDateFormatter.string(from: d)
