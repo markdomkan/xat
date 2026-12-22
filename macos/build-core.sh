@@ -22,7 +22,12 @@ cp target/uniffi/xat_core.swift macos/Sources/XatCore/
 cp target/uniffi/xat_coreFFI.h macos/Sources/xat_coreFFI/
 cp target/uniffi/xat_coreFFI.modulemap macos/Sources/xat_coreFFI/module.modulemap
 
-# target also has libxat_core.dylib (the crate is a cdylib for Windows), and the linker prefers it.
-# With only the .a in this folder, the core goes inside the app.
+# `swift build` links the only core in this folder. The app gets the .a, so the core goes inside it.
+# The tests get the .dylib, which links in no time but only works on this machine.
+rm -rf target/macos
 mkdir -p target/macos
-cp "target/$DIR/libxat_core.a" target/macos/
+if [ "$PROFILE" = dev ]; then
+  cp target/debug/libxat_core.dylib target/macos/
+else
+  cp target/release/libxat_core.a target/macos/
+fi
