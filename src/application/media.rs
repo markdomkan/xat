@@ -2,6 +2,7 @@
 
 use super::Avatar;
 use super::commands::Context;
+use super::opening;
 use super::ports::{DownloadError, ExpiredMedia, SavedPicture, WhatsApp};
 use crate::domain::Media;
 
@@ -62,10 +63,12 @@ pub async fn download(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &s
                 media.local = Some(path);
             }
             st.data.dirty = true;
+            opening::downloaded(&mut st, cx.player.as_ref(), chat, id);
         }
         Err(e) => {
             log::warn!("download {id} failed: {e}");
             st.failed.insert(id.to_string());
+            st.after_download.remove(id);
             st.toast = Some(e);
         }
     }

@@ -55,7 +55,6 @@ public sealed partial class MainWindow : Window
     readonly ObservableCollection<ChatVM> chats = new();
     readonly ObservableCollection<MessageVM> messages = new();
     readonly List<string> attachments = new();
-    readonly Dictionary<string, Action<MessageItem>> afterDownload = new();
     readonly HashSet<string> avatarRequested = new();
     readonly DispatcherQueueTimer voiceTimer;
     readonly DispatcherQueueTimer toastTimer;
@@ -129,7 +128,7 @@ public sealed partial class MainWindow : Window
             HeaderAvatar.ProfilePicture = Ui.Image(header.AvatarPath, 72);
             SyncMessages(core.Messages(selected), header.IsGroup);
             if (chats.FirstOrDefault(c => c.Jid == selected)?.Item.Unread > 0) core.OpenChat(selected);
-            RunAfterDownload();
+            foreach (var file in core.TakeFilesToOpen(selected)) OpenFile(file.Path);
         }
         playback = core.Playback();
         foreach (var m in messages) m.UpdatePlayback(playback);
@@ -296,59 +295,30 @@ public sealed partial class MainWindow : Window
 
     void OnMessageContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        // Auto-download pictures and stickers as they scroll into view.
-        if (args.Item is MessageVM m && selected != null && m.Item.Media is MediaItem media && !m.Item.Deleted
-            && (media.Kind == MediaType.Image || media.Kind == MediaType.Sticker)
-            && media.LocalPath == null && !media.Downloading && !media.Failed)
-            core.Download(selected, m.Id);
+        // The core downloads pictures and stickers as they scroll into view.
+        if (args.Item is MessageVM m && selected != null && !args.InRecycleQueue && !m.Item.Deleted && m.Item.Media != null)
+            core.MessageSeen(selected, m.Id);
     }
 
     static MessageVM? VmOf(object source) => (source as FrameworkElement)?.DataContext as MessageVM;
 
     void OnVisualTapped(object sender, TappedRoutedEventArgs e)
     {
-        if (VmOf(sender) is not MessageVM m || m.Item.Media is not MediaItem media) return;
-        if (media.Kind == MediaType.Sticker) return;
-        WithMedia(m.Item, item => OpenFile(item.Media?.LocalPath));
+        if (VmOf(sender) is MessageVM m && selected != null) core.OpenFile(selected, m.Id);
     }
 
     void OnPlayClicked(object sender, RoutedEventArgs e)
     {
-        if (VmOf(sender) is not MessageVM m) return;
-        if (playback.PlayingId == m.Id) { core.TogglePause(); return; }
-        WithMedia(m.Item, item => { if (item.Media?.LocalPath is string p) core.Play(item.Id, p); });
+        if (VmOf(sender) is MessageVM m && selected != null) core.PlayOrPause(selected, m.Id);
     }
 
     void OnDocClicked(object sender, RoutedEventArgs e)
     {
-        if (VmOf(sender) is MessageVM m) WithMedia(m.Item, item => OpenFile(item.Media?.LocalPath));
+        if (VmOf(sender) is MessageVM m && selected != null) core.OpenFile(selected, m.Id);
     }
 
-    void WithMedia(MessageItem m, Action<MessageItem> action)
+    static void OpenFile(string path)
     {
-        if (selected == null || m.Media is not MediaItem media) return;
-        if (media.LocalPath != null) action(m);
-        else if (!media.Downloading)
-        {
-            afterDownload[m.Id] = action;
-            core.Download(selected, m.Id);
-        }
-    }
-
-    void RunAfterDownload()
-    {
-        if (afterDownload.Count == 0) return;
-        foreach (var vm in messages.ToList())
-        {
-            if (!afterDownload.TryGetValue(vm.Id, out var action)) continue;
-            if (vm.Item.Media?.LocalPath != null) { afterDownload.Remove(vm.Id); action(vm.Item); }
-            else if (vm.Item.Media?.Failed == true) afterDownload.Remove(vm.Id);
-        }
-    }
-
-    static void OpenFile(string? path)
-    {
-        if (path == null) return;
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); } catch { }
     }
 
@@ -444,11 +414,11 @@ public sealed partial class MainWindow : Window
     {
         CancelEdit();
         replyingTo = m;
-        var tint = m.FromMe ? Ui.Accent : Ui.SenderBrush(m.SenderJid ?? m.SenderName ?? selected ?? "");
+        var tint = m.FromMe ? Ui.Accent : Ui.Rgb(m.SenderColor);
         ReplyBar.Fill = tint;
         ReplyTitle.Foreground = tint;
         ReplyTitle.Text = "Replying to " + (m.FromMe ? "You" : m.SenderName ?? HeaderName.Text);
-        ReplyPreview.Text = Summary(m);
+        ReplyPreview.Text = m.Summary;
         ReplyBanner.Visibility = Visibility.Visible;
         Draft.Focus(FocusState.Programmatic);
         UpdateComposer();
@@ -468,23 +438,6 @@ public sealed partial class MainWindow : Window
     {
         if (selected != null && messages.LastOrDefault(x => !x.Item.Deleted && !x.Item.Sending) is MessageVM last)
             StartReply(last.Item);
-    }
-
-    /// One-line description of a message: its first line of text, or what kind of media it is.
-    static string Summary(MessageItem m)
-    {
-        if (m.Text.Length > 0) return m.Text.Split('\n')[0];
-        return m.Media?.Kind switch
-        {
-            MediaType.Image => "📷 Photo",
-            MediaType.Video => "🎥 Video",
-            MediaType.Gif => "GIF",
-            MediaType.Audio => "🎵 Audio",
-            MediaType.Voice => $"🎤 Voice message ({Ui.Duration(m.Media!.Seconds)})",
-            MediaType.Document => $"📄 {m.Media!.FileName ?? "Document"}",
-            MediaType.Sticker => "Sticker",
-            _ => "",
-        };
     }
 
     void StartEdit(MessageItem m)

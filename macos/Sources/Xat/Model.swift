@@ -68,8 +68,8 @@ final class AppModel {
     var replyingTo: MessageItem?
     var attachments: [URL] = [] { didSet { if attachments != oldValue { updateDraftLink(fetch: false) } } }
 
-    /// Media ids to open/play as soon as their download finishes.
-    private var afterDownload: [String: (MessageItem) -> Void] = [:]
+    /// Photo or video shown in Quick Look.
+    var preview: URL?
     private var recordingTimer: Timer?
 
     init() {
@@ -92,7 +92,7 @@ final class AppModel {
             if fresh != messages { messages = fresh }
             // Viewing the chat: keep it marked as read.
             if chats.first(where: { $0.jid == jid })?.unread ?? 0 > 0 { core.openChat(jid: jid) }
-            runAfterDownload()
+            for file in core.takeFilesToOpen(jid: jid) { open(file) }
         } else {
             header = nil
             messages = []
@@ -281,57 +281,27 @@ final class AppModel {
 
     // MARK: Media
 
-    /// Download if needed, then run `action` with the updated message.
-    func withMedia(_ m: MessageItem, _ action: @escaping (MessageItem) -> Void) {
-        guard let jid = selected, let media = m.media else { return }
-        if media.localPath != nil {
-            action(m)
-        } else if !media.downloading {
-            afterDownload[m.id] = action
-            core.download(jid: jid, id: m.id)
-        }
+    func seen(_ m: MessageItem) {
+        if let jid = selected { core.messageSeen(jid: jid, id: m.id) }
     }
 
-    func ensureDownloaded(_ m: MessageItem) {
-        guard let jid = selected, let media = m.media, media.localPath == nil, !media.downloading, !media.failed else {
-            return
-        }
-        core.download(jid: jid, id: m.id)
+    /// Open the file of a message; the core downloads it first if needed.
+    func openFile(_ m: MessageItem) {
+        if let jid = selected { core.openFile(jid: jid, id: m.id) }
     }
 
-    private func runAfterDownload() {
-        guard !afterDownload.isEmpty else { return }
-        for m in messages where afterDownload[m.id] != nil {
-            if m.media?.localPath != nil {
-                afterDownload.removeValue(forKey: m.id)?(m)
-            } else if m.media?.failed == true {
-                afterDownload.removeValue(forKey: m.id)
-            }
-        }
+    private func open(_ file: FileItem) {
+        let url = URL(fileURLWithPath: file.path)
+        if file.kind == .document { NSWorkspace.shared.open(url) } else { preview = url }
     }
 
     func togglePlay(_ m: MessageItem) {
-        if playback.playingId == m.id {
-            core.togglePause()
-        } else {
-            withMedia(m) { [core] m in
-                if let p = m.media?.localPath { core.play(id: m.id, path: p) }
-            }
-        }
+        if let jid = selected { core.playOrPause(jid: jid, id: m.id) }
     }
 
     /// Seek within a message; starts it first if another one (or none) is playing.
     func seek(_ m: MessageItem, to fraction: Double) {
-        if playback.playingId == m.id {
-            core.seek(fraction: fraction)
-            if playback.paused { core.togglePause() }
-        } else {
-            withMedia(m) { [core] m in
-                guard let p = m.media?.localPath else { return }
-                core.play(id: m.id, path: p)
-                core.seek(fraction: fraction)
-            }
-        }
+        if let jid = selected { core.playFrom(jid: jid, id: m.id, fraction: fraction) }
     }
 
     // MARK: Voice notes

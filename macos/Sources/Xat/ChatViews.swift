@@ -168,11 +168,11 @@ func grouping(_ msgs: [MessageItem], _ i: Int) -> Grouping {
 struct ConversationView: View {
     @Environment(AppModel.self) private var model
     @State private var deleting: MessageItem?
-    @State private var preview: URL?
     @State private var dropTargeted = false
     @State private var scrollMonitor: Any?
 
     var body: some View {
+        @Bindable var model = model
         let msgs = model.messages
         let isGroup = model.header?.isGroup ?? false
         ScrollViewReader { proxy in
@@ -183,7 +183,7 @@ struct ConversationView: View {
                         if g.timestamp {
                             TimestampLabel(ts: m.ts).padding(.top, index == 0 ? 4 : 14).padding(.bottom, 6)
                         }
-                        MessageRow(message: m, isGroup: isGroup, grouping: g, preview: $preview, deleting: $deleting)
+                        MessageRow(message: m, isGroup: isGroup, grouping: g, deleting: $deleting)
                             .padding(.top, g.first && !g.timestamp ? 8 : 2)
                             .id(m.id)
                     }
@@ -234,7 +234,7 @@ struct ConversationView: View {
                 }
             }
         }
-        .quickLookPreview($preview)
+        .quickLookPreview($model.preview)
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
@@ -293,7 +293,6 @@ struct MessageRow: View {
     let message: MessageItem
     let isGroup: Bool
     let grouping: Grouping
-    @Binding var preview: URL?
     @Binding var deleting: MessageItem?
 
     private var fromMe: Bool { message.fromMe }
@@ -334,7 +333,7 @@ struct MessageRow: View {
                 VStack(alignment: fromMe ? .trailing : .leading, spacing: 2) {
                     if isGroup, !fromMe, grouping.first, let name = message.senderName {
                         Text(name).font(.caption.weight(.semibold))
-                            .foregroundStyle(senderColor(message.senderJid ?? name))
+                            .foregroundStyle(Color(rgb: message.senderColor))
                             .padding(.leading, 12)
                     }
                     if let media, isVisual {
@@ -345,7 +344,7 @@ struct MessageRow: View {
                                     .background { BubbleBackground(fromMe: fromMe, tail: false) }
                                     .fillsBubbleWidth()
                             }
-                            MediaView(message: message, media: media, preview: $preview)
+                            MediaView(message: message, media: media)
                         }
                     }
                     if hasBubble {
@@ -407,7 +406,7 @@ struct MessageRow: View {
                     .fillsBubbleWidth()
             }
             if let media, !isVisual {
-                MediaView(message: message, media: media, preview: $preview)
+                MediaView(message: message, media: media)
             }
             if let link = message.link, media == nil {
                 LinkCard(link: link, inOutgoing: fromMe)
@@ -504,7 +503,7 @@ struct QuoteBlock: View {
 
     private var tint: Color {
         if inOutgoing { return .white }
-        return quote.fromMe ? accent : senderColor(quote.senderKey)
+        return quote.fromMe ? accent : Color(rgb: quote.senderColor)
     }
 
     var body: some View {
@@ -704,7 +703,6 @@ struct MediaView: View {
     @Environment(AppModel.self) private var model
     let message: MessageItem
     let media: MediaItem
-    @Binding var preview: URL?
 
     private var onBlue: Bool { message.fromMe }
 
@@ -712,17 +710,11 @@ struct MediaView: View {
         switch media.kind {
         case .image, .sticker:
             visual(showPlay: false)
-                .onAppear { model.ensureDownloaded(message) }
-                .onTapGesture {
-                    if media.kind == .image {
-                        model.withMedia(message) { m in preview = m.media?.localPath.map(URL.init(fileURLWithPath:)) }
-                    }
-                }
+                .onAppear { model.seen(message) }
+                .onTapGesture { model.openFile(message) }
         case .video, .gif:
             visual(showPlay: true)
-                .onTapGesture {
-                    model.withMedia(message) { m in preview = m.media?.localPath.map(URL.init(fileURLWithPath:)) }
-                }
+                .onTapGesture { model.openFile(message) }
         case .voice, .audio:
             AudioRow(message: message, media: media, onBlue: onBlue)
         case .document:
@@ -739,9 +731,7 @@ struct MediaView: View {
                     ProgressView().controlSize(.small)
                 } else {
                     Button {
-                        model.withMedia(message) { m in
-                            if let p = m.media?.localPath { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
-                        }
+                        model.openFile(message)
                     } label: {
                         Image(
                             systemName: media.localPath == nil
@@ -1083,7 +1073,7 @@ struct ReplyBanner: View {
 
     private var title: String { message.fromMe ? "You" : (message.senderName ?? model.header?.name ?? "") }
     private var tint: Color {
-        message.fromMe ? accent : senderColor(message.senderJid ?? message.senderName ?? model.selected ?? "")
+        message.fromMe ? accent : Color(rgb: message.senderColor)
     }
     private var thumb: NSImage? {
         guard let media = message.media else { return nil }
@@ -1097,7 +1087,7 @@ struct ReplyBanner: View {
             RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 3, height: 32)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Replying to \(title)").font(.caption.weight(.semibold)).foregroundStyle(tint)
-                Text(summary(message)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(message.summary).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
             if let thumb {
@@ -1114,21 +1104,6 @@ struct ReplyBanner: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 16, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { model.jump(to: message.id) }
-    }
-}
-
-/// One-line description of a message: its text, or what kind of media it is.
-func summary(_ m: MessageItem) -> String {
-    if !m.text.isEmpty { return m.text.split(separator: "\n").first.map(String.init) ?? m.text }
-    guard let media = m.media else { return "" }
-    switch media.kind {
-    case .image: return "📷 Photo"
-    case .video: return "🎥 Video"
-    case .gif: return "GIF"
-    case .audio: return "🎵 Audio"
-    case .voice: return "🎤 Voice message (\(duration(media.seconds)))"
-    case .document: return "📄 \(media.fileName ?? "Document")"
-    case .sticker: return "Sticker"
     }
 }
 
@@ -1163,8 +1138,7 @@ struct VoiceBar: View {
                             ? min(model.playback.position / model.playback.duration, 1) : 0,
                         tint: accent
                     ) { fraction in
-                        if !previewing { model.core.voicePreviewToggle() }
-                        model.core.seek(fraction: fraction)
+                        model.core.voicePreviewFrom(fraction: fraction)
                     }
                     .frame(height: 24)
                     Text(duration(UInt32(previewing ? model.playback.position : r.seconds))).monospacedDigit()
@@ -1227,20 +1201,12 @@ struct LiveWaveform: View {
 
 // MARK: - Helpers
 
-/// WhatsApp-style per-person name colours in groups: a fixed palette picked by a stable hash of the jid.
-private let senderPalette: [Color] = [
-    Color(red: 0.89, green: 0.26, blue: 0.64), Color(red: 0.12, green: 0.48, blue: 0.93),
-    Color(red: 0.13, green: 0.60, blue: 0.33), Color(red: 0.88, green: 0.42, blue: 0.10),
-    Color(red: 0.56, green: 0.33, blue: 0.90), Color(red: 0.02, green: 0.60, blue: 0.66),
-    Color(red: 0.84, green: 0.20, blue: 0.24), Color(red: 0.72, green: 0.53, blue: 0.02),
-    Color(red: 0.33, green: 0.42, blue: 0.96), Color(red: 0.42, green: 0.60, blue: 0.10),
-    Color(red: 0.93, green: 0.35, blue: 0.45), Color(red: 0.27, green: 0.55, blue: 0.78),
-]
-
-func senderColor(_ key: String) -> Color {
-    var h: UInt64 = 1_469_598_103_934_665_603
-    for b in key.utf8 { h = (h ^ UInt64(b)) &* 1_099_511_628_211 }
-    return senderPalette[Int(h % UInt64(senderPalette.count))]
+extension Color {
+    /// A colour from the core, as 0xRRGGBB.
+    init(rgb: UInt32) {
+        self.init(
+            red: Double(rgb >> 16 & 0xFF) / 255, green: Double(rgb >> 8 & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
+    }
 }
 
 @MainActor

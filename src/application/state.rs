@@ -1,5 +1,6 @@
 //! What the apps show: the chats plus what only matters while Xat runs.
 
+use super::opening::{AfterDownload, FileToOpen};
 use super::ports::{ChatRepository, LoadError};
 use super::previews::Preview;
 use crate::domain::Chats;
@@ -41,6 +42,10 @@ pub struct AppState {
     pub asking_phone: HashSet<String>,
     /// Message ids whose download failed (so we don't retry in a loop).
     pub failed: HashSet<String>,
+    /// What the user asked to do with a message (by id) once its file is downloaded.
+    pub after_download: HashMap<String, AfterDownload>,
+    /// Downloaded files the app has to open.
+    pub to_open: Vec<FileToOpen>,
     /// Transient error/info shown in the UI.
     pub toast: Option<String>,
     /// Link previews built for the composer, by link as written (runtime only).

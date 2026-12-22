@@ -136,22 +136,29 @@ impl Msg {
         if self.deleted {
             return "🚫 Message deleted".into();
         }
-        let body = match &self.media {
-            Some(media) => {
-                let label = media_label(media.kind, media.seconds, media.file_name.as_deref());
-                if self.text.is_empty() {
-                    label
-                } else {
-                    self.text.clone()
-                }
-            }
-            None => self.text.lines().next().unwrap_or("").to_string(),
-        };
+        let line = self.headline();
         if self.from_me {
-            format!("You: {body}")
+            format!("You: {line}")
         } else {
-            body
+            line
         }
+    }
+
+    /// The first line of its text, or what kind of media it is.
+    pub fn headline(&self) -> String {
+        match &self.media {
+            Some(media) if self.text.is_empty() => {
+                media_label(media.kind, media.seconds, media.file_name.as_deref())
+            }
+            _ => self.text.lines().next().unwrap_or_default().to_string(),
+        }
+    }
+}
+
+impl Media {
+    /// Pictures download by themselves when they are on screen; the rest wait for a click.
+    pub fn is_picture(&self) -> bool {
+        matches!(self.kind, MediaKind::Image | MediaKind::Sticker)
     }
 }
 
@@ -205,6 +212,11 @@ mod tests {
             summary(serde_json::json!({"deleted": true})),
             "🚫 Message deleted"
         );
+        let photo = serde_json::json!({"kind": "Image", "mime": "image/jpeg"});
+        let photo = msg(serde_json::json!({"text": "one\ntwo", "from_me": true, "media": photo}));
+        assert_eq!(photo.summary(), "You: one");
+        // The reply bar already says who wrote it.
+        assert_eq!(photo.headline(), "one");
     }
 
     #[test]
