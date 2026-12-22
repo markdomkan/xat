@@ -63,6 +63,9 @@ struct MessageRow: View {
                             }
                             MediaView(message: message, media: media)
                         }
+                        .overlay(alignment: fromMe ? .leading : .trailing) {
+                            if !hasBubble { reactButton }
+                        }
                     }
                     if hasBubble {
                         bubble
@@ -81,11 +84,6 @@ struct MessageRow: View {
                 }
                 .contextMenu { menu }
                 .help(clock(message.ts))
-                .overlay(alignment: fromMe ? .leading : .trailing) {
-                    if message.canReact, hovering || picking {
-                        ReactButton(message: message, picking: $picking).offset(x: fromMe ? -32 : 32)
-                    }
-                }
                 .offset(x: swipe)
                 .background(alignment: .leading) {
                     // Revealed behind the bubble as it slides right.
@@ -153,8 +151,17 @@ struct MessageRow: View {
         .background {
             BubbleBackground(fromMe: fromMe, tail: grouping.last)
         }
+        // Before the frame, which is wider than the bubble when the text is short.
+        .overlay(alignment: fromMe ? .leading : .trailing) { reactButton }
         .frame(maxWidth: 480, alignment: fromMe ? .trailing : .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Just outside the edge of the bubble that faces the middle.
+    @ViewBuilder private var reactButton: some View {
+        if message.canReact, hovering || picking {
+            ReactButton(message: message, picking: $picking).offset(x: fromMe ? -32 : 32)
+        }
     }
 
     @ViewBuilder private var menu: some View {

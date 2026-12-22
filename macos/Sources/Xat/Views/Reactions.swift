@@ -139,6 +139,8 @@ struct ReactionsBadge: View {
                     Text("…").font(.caption2).foregroundStyle(.secondary)
                 }
             }
+            // In a narrow window it goes past the bubble instead of drawing one emoji over another.
+            .fixedSize()
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(Color(nsColor: .windowBackgroundColor), in: Capsule())
@@ -169,7 +171,9 @@ private struct ReactionPeople: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(reaction.emoji).font(.system(size: 18))
                         VStack(alignment: .leading, spacing: 3) {
-                            ForEach(Array(reaction.names.enumerated()), id: \.offset) { _, name in Text(name) }
+                            ForEach(Array(reaction.names.enumerated()), id: \.offset) { _, name in
+                                Text(name).lineLimit(1).help(name)
+                            }
                         }
                         Spacer(minLength: 12)
                         if reaction.mine {
