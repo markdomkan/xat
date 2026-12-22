@@ -23,7 +23,7 @@ function Stop-Xat { Get-Process Xat -ErrorAction SilentlyContinue | Stop-Process
 
 Remove-Item $feed -Recurse -Force -ErrorAction SilentlyContinue
 target\vpk\vpk.exe pack --packId Xat.Desktop --packTitle Xat --packAuthors Xat --packVersion $next `
-    --packDir "dist\Xat-$Arch" --mainExe Xat.exe --channel "win-$Arch" --runtime "win-$Arch" --noInst --noPortable --outputDir $feed
+    --packDir "dist\Xat-$Arch" --mainExe Xat.exe --channel "win-$Arch" --runtime "win-$Arch" --noInst --outputDir $feed
 if ($LASTEXITCODE) { throw "vpk pack failed" }
 
 $setup = Get-ChildItem "dist\release-$Arch\*Setup.exe" | Select-Object -First 1
