@@ -1,0 +1,17 @@
+#!/bin/sh
+# Builds the Rust core and regenerates the Swift bindings: what `swift build` and `swift test` need.
+set -e
+cd "$(dirname "$0")/.."
+# The C code inside the core must target the same macOS as the app, not the one of this Mac.
+export MACOSX_DEPLOYMENT_TARGET=26.0
+cargo build --release --lib
+cargo run -q --release --bin uniffi-bindgen -- generate --library target/release/libxat_core.a --language swift --out-dir target/uniffi
+mkdir -p macos/Sources/XatCore macos/Sources/xat_coreFFI
+cp target/uniffi/xat_core.swift macos/Sources/XatCore/
+cp target/uniffi/xat_coreFFI.h macos/Sources/xat_coreFFI/
+cp target/uniffi/xat_coreFFI.modulemap macos/Sources/xat_coreFFI/module.modulemap
+
+# target/release also has libxat_core.dylib (the crate is a cdylib for Windows), and the linker prefers it.
+# With only the .a in this folder, the core goes inside the app.
+mkdir -p target/macos
+cp target/release/libxat_core.a target/macos/

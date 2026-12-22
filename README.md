@@ -12,7 +12,7 @@ A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://
 
 Requires stable Rust (`rustup`).
 
-- **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/Xat.app` and installs it in `~/Applications`.
+- **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/Xat.app` and installs it in `~/Applications` (`--no-install` skips that).
 - **Windows**: run `windows/build.ps1` on Windows (or `./scripts/vm-build.sh` from the Mac to build in the Windows VM).
 
 On first launch, scan the QR code from your phone: WhatsApp → Settings → Linked devices → Link a device.
@@ -22,7 +22,7 @@ On first launch, scan the QR code from your phone: WhatsApp → Settings → Lin
 Every pull request runs these; run them before you push:
 
 - **Rust**: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
-- **Swift**: `swift format lint --strict --recursive macos/Sources/Xat/*.swift macos/Package.swift` (rules in `.swift-format`).
+- **Swift**: `swift format lint --strict --recursive macos/Sources/Xat macos/Tests macos/Package.swift` (rules in `.swift-format`). Tests: `./macos/build-core.sh`, then `swift test` inside `macos`.
 - **C#**: `dotnet format whitespace windows/Xat --folder --verify-no-changes` (rules in `.editorconfig`).
 
 ## App icon

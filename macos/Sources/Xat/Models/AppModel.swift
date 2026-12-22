@@ -1,0 +1,190 @@
+import Foundation
+import Observation
+import XatCore
+
+/// What the window shows: the connection, the chats and the open conversation.
+@MainActor
+@Observable
+final class AppModel {
+    let composer: ComposerModel
+    let voice: VoiceModel
+    let swipe = SwipeModel()
+
+    private(set) var status: CoreStatus = .starting
+    private(set) var chats: [ChatItem] = []
+    var search = "" { didSet { refreshChats() } }
+    var selected: String? { didSet { if selected != oldValue { chatChanged() } } }
+    private(set) var header: ChatHeader?
+    private(set) var messages: [MessageItem] = []
+    private(set) var playback = PlaybackState(playingId: nil, paused: false, position: 0, duration: 0)
+    private(set) var toast: String?
+
+    /// Message to scroll to (tapping a quote) and the one briefly highlighted after the jump.
+    var jumpTarget: String?
+    private(set) var highlighted: String?
+    /// Photo or video shown in Quick Look.
+    var preview: URL?
+
+    private let core: any WaCoreProtocol
+    /// Opens a document with its app.
+    private let openDocument: (URL) -> Void
+
+    init(core: any WaCoreProtocol, openDocument: @escaping (URL) -> Void) {
+        self.core = core
+        self.openDocument = openDocument
+        composer = ComposerModel(core: core)
+        voice = VoiceModel(core: core)
+        refresh()
+    }
+
+    /// The model of the real account.
+    static func live(openDocument: @escaping (URL) -> Void) -> AppModel {
+        let listener = ChangeListener()
+        let model = AppModel(core: WaCore(listener: listener), openDocument: openDocument)
+        listener.connect { [weak model] in model?.refresh() }
+        // Whatever changed before connecting.
+        model.refresh()
+        return model
+    }
+
+    /// Unread total for the Dock icon, like Messages.
+    var badge: String {
+        let unread = chats.reduce(0) { $0 + Int($1.unread) }
+        return unread == 0 ? "" : unread > 99 ? "99+" : String(unread)
+    }
+
+    func refresh() {
+        let wasConnected = status == .connected
+        status = core.status()
+        // The chat restored at launch was opened before the connection; open it again so the
+        // core can do what needs the phone (e.g. fetching missing reply quotes).
+        if !wasConnected, status == .connected, let jid = selected { core.openChat(jid: jid) }
+        refreshChats()
+        if let jid = selected {
+            header = core.chatHeader(jid: jid)
+            let fresh = core.messages(jid: jid)
+            if fresh != messages { messages = fresh }
+            // Viewing the chat: keep it marked as read.
+            if chats.first(where: { $0.jid == jid })?.unread ?? 0 > 0 { core.openChat(jid: jid) }
+            for file in core.takeFilesToOpen(jid: jid) { open(file) }
+        } else {
+            header = nil
+            messages = []
+        }
+        composer.refreshLink()
+        playback = core.playback()
+        voice.refresh()
+        if let text = core.takeToast() { show(text) }
+    }
+
+    private func refreshChats() {
+        let fresh = core.chats(query: search)
+        if fresh != chats { chats = fresh }
+    }
+
+    private func chatChanged() {
+        composer.chat = selected
+        voice.discardIfActive()
+        if let jid = selected { core.openChat(jid: jid) }
+        refresh()
+    }
+
+    func show(_ text: String) {
+        toast = text
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if toast == text { toast = nil }
+        }
+    }
+
+    func requestAvatar(_ jid: String) {
+        core.requestAvatar(jid: jid)
+    }
+
+    // MARK: Messages
+
+    /// Scroll to the quoted message and flash it, like WhatsApp does.
+    func jump(to id: String) {
+        guard messages.contains(where: { $0.id == id }) else {
+            show("The original message isn't loaded")
+            return
+        }
+        jumpTarget = id
+        highlighted = id
+        Task {
+            try? await Task.sleep(for: .seconds(1.4))
+            if highlighted == id { highlighted = nil }
+        }
+    }
+
+    /// Reply to the newest message that can be answered.
+    func replyToLast() {
+        if let message = messages.last(where: \.canReply) { composer.startReply(message) }
+    }
+
+    /// Reply to a message after swiping it.
+    func reply(to id: String) {
+        if let message = messages.first(where: { $0.id == id && $0.canReply }) { composer.startReply(message) }
+    }
+
+    func canReply(to id: String) -> Bool {
+        messages.contains { $0.id == id && $0.canReply }
+    }
+
+    func delete(_ message: MessageItem, forEveryone: Bool) {
+        guard let jid = selected else { return }
+        if forEveryone {
+            core.deleteForEveryone(jid: jid, id: message.id)
+        } else {
+            core.deleteForMe(jid: jid, id: message.id)
+        }
+    }
+
+    // MARK: Media
+
+    func seen(_ message: MessageItem) {
+        if let jid = selected { core.messageSeen(jid: jid, id: message.id) }
+    }
+
+    /// Open the file of a message; the core downloads it first if needed.
+    func openFile(_ message: MessageItem) {
+        if let jid = selected { core.openFile(jid: jid, id: message.id) }
+    }
+
+    private func open(_ file: FileItem) {
+        let url = URL(fileURLWithPath: file.path)
+        if file.kind == .document { openDocument(url) } else { preview = url }
+    }
+
+    func togglePlay(_ message: MessageItem) {
+        if let jid = selected { core.playOrPause(jid: jid, id: message.id) }
+    }
+
+    /// Seek within a message; starts it first if another one (or none) is playing.
+    func seek(_ message: MessageItem, to fraction: Double) {
+        if let jid = selected { core.playFrom(jid: jid, id: message.id, fraction: fraction) }
+    }
+
+    // MARK: Voice notes
+
+    func recordVoice() {
+        if let error = voice.record() { show(error) }
+    }
+
+    func pauseVoice() {
+        if let error = voice.pause() { show(error) }
+    }
+
+    func sendVoice() {
+        guard let jid = selected else { return }
+        if let error = voice.send(to: jid, replyingTo: composer.replyingTo?.id) {
+            show(error)
+        } else {
+            composer.cancelReply()
+        }
+    }
+}
+
+extension MessageItem {
+    var canReply: Bool { !deleted && !sending }
+}
