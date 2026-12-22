@@ -1,7 +1,8 @@
 //! The chats and the rules to keep them in order.
 
-use super::jid::{is_group, is_masked_number, pretty_jid, strip_device};
+use super::jid::{is_broadcast, is_group, is_masked_number, pretty_jid, strip_device};
 use super::message::{Msg, is_media_placeholder};
+use super::mute::Mute;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -57,6 +58,12 @@ pub struct Chats {
     /// Our own jids (phone number and LID forms), to tell our quoted messages apart.
     #[serde(default)]
     pub me: Vec<String>,
+    /// jid -> what the user last chose about silencing that chat.
+    #[serde(default)]
+    pub mutes: HashMap<String, Mute>,
+    /// `mutes` has the ones from before this device was linked, or before Xat stored them.
+    #[serde(default)]
+    pub mutes_synced: bool,
     /// Changed since the last save.
     #[serde(skip)]
     pub dirty: bool,
@@ -95,6 +102,9 @@ impl Chats {
             if chat.name.is_none() {
                 chat.name = old.name;
             }
+        }
+        if let Some(mute) = self.mutes.remove(&lid) {
+            self.set_mute(&pn, mute);
         }
         if let Some(name) = self.names.get(&lid).cloned() {
             self.names.entry(pn).or_insert(name);
@@ -243,6 +253,11 @@ impl Chats {
         }
     }
 
+    pub fn find_msg(&self, chat: &str, id: &str) -> Option<&Msg> {
+        let messages = &self.chats.get(chat)?.messages;
+        messages.iter().rev().find(|m| m.id == id)
+    }
+
     pub fn find_msg_mut(&mut self, chat: &str, id: &str) -> Option<&mut Msg> {
         self.chats
             .get_mut(chat)?
@@ -269,12 +284,22 @@ impl Chats {
         best.cloned().unwrap_or_else(|| pretty_jid(jid))
     }
 
+    /// Who wrote a message of a group.
+    pub fn sender_name(&self, m: &Msg) -> String {
+        m.sender_jid
+            .as_ref()
+            .and_then(|s| self.names.get(&self.canonical(s)).cloned())
+            .or_else(|| m.sender.clone())
+            .or_else(|| m.sender_jid.as_deref().map(pretty_jid))
+            .unwrap_or_default()
+    }
+
     /// Chats sorted by most recent activity.
     pub fn sorted_chats(&self) -> Vec<&Chat> {
         let mut v: Vec<&Chat> = self
             .chats
             .values()
-            .filter(|c| !c.jid.ends_with("@broadcast") && !c.jid.ends_with("@newsletter"))
+            .filter(|c| !is_broadcast(&c.jid))
             .collect();
         v.sort_by_key(|c| std::cmp::Reverse(c.last_ts));
         v

@@ -4,6 +4,7 @@ mod client;
 mod events;
 pub mod media;
 mod messages;
+mod mutes;
 mod reupload;
 
 use self::client::Account;
@@ -88,6 +89,11 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> boo
             return false;
         }
     };
+
+    let mutes_synced = cx.state.lock().unwrap().data.mutes_synced;
+    if !mutes_synced && let Err(e) = mutes::forget_version(&backend).await {
+        log::warn!("the muted chats will not be asked for: {e}");
+    }
 
     let logged_out = Arc::new(tokio::sync::Notify::new());
     let ev_logged_out = logged_out.clone();

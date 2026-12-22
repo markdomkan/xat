@@ -14,6 +14,7 @@ sealed class FakeCore : IWaCore
     public MessageItem[] MessageList = [];
     public DraftLink? Link;
     public FileItem[] Files = [];
+    public NotificationChanges Notifications = new([], []);
     public string? VoiceError;
     public RecordingState Recording = new(false, false, 0, 0);
     public PlaybackState Now = new(null, false, 0, 0);
@@ -26,6 +27,12 @@ sealed class FakeCore : IWaCore
     public void OpenChat(string jid) => Calls.Add($"open {jid}");
     public void SetForeground(bool foreground) => Calls.Add($"foreground {foreground}");
     public void RequestAvatar(string jid) => Calls.Add($"avatar {jid}");
+    public NotificationChanges TakeNotifications()
+    {
+        var changes = Notifications;
+        Notifications = new([], []);
+        return changes;
+    }
     public string? TakeToast() => null;
     public void Save() { }
 
@@ -80,6 +87,14 @@ sealed class PlainRows : IRowFactory
 {
     public ChatRow Chat(ChatItem item) => new(item);
     public MessageRow Message(MessageItem item, bool firstOfDay, bool isGroup) => new(item, firstOfDay, isGroup);
+}
+
+sealed class FakeNotifier : INotifier
+{
+    public readonly List<string> Calls = [];
+
+    public void Remove(string jid) => Calls.Add($"remove {jid}");
+    public void Show(NotificationItem item) => Calls.Add($"show {item.Text}");
 }
 
 static class Sample

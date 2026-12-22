@@ -25,6 +25,11 @@ pub fn is_group(jid: &str) -> bool {
     jid.ends_with("@g.us")
 }
 
+/// Statuses, broadcast lists and channels: Xat does not show them.
+pub fn is_broadcast(jid: &str) -> bool {
+    jid.ends_with("@broadcast") || jid.ends_with("@newsletter")
+}
+
 /// WhatsApp's privacy placeholder for a hidden number, e.g. "+34∙∙∙∙∙∙∙70".
 pub fn is_masked_number(name: &str) -> bool {
     name.contains(['∙', '•'])

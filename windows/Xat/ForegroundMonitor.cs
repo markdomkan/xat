@@ -26,6 +26,11 @@ sealed class ForegroundMonitor
             onChange(args.WindowActivationState != WindowActivationState.Deactivated && GetForegroundWindow() == handle);
     }
 
+    public static void BringToFront(Window window) => SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
+
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(nint window);
+
     [DllImport("user32.dll")]
     static extern nint SetWinEventHook(uint min, uint max, nint module, WinEventProc proc, uint process, uint thread, uint flags);
 

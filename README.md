@@ -103,7 +103,9 @@ Delete the folder (or unlink the device from your phone) to log out.
 
 - Replies, edits and deletions.
 
-Not yet: inline video playback, delivery ticks, reactions, notifications.
+- Notifications of new messages while Xat is not in front, except for muted chats. On Windows, only while its window is open or minimized.
+
+Not yet: inline video playback, delivery ticks, reactions.
 
 ## Propose an idea
 
