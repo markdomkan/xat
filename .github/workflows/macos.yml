@@ -27,6 +27,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup update stable --no-self-update && rustup default stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          # The script sets the compiler flags, so when it changes the old cache is useless.
+          key: ${{ hashFiles('macos/build-core.sh') }}
       - run: ./macos/build.sh --no-install
       - name: Zip
         if: ${{ !inputs.sign }}
