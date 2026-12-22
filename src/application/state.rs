@@ -7,6 +7,8 @@ use crate::domain::Chats;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+const MAX_EARLY_TIMES: usize = 32;
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum Status {
     #[default]
@@ -48,6 +50,10 @@ pub struct AppState {
     pub to_open: Vec<FileToOpen>,
     /// Transient error/info shown in the UI.
     pub toast: Option<String>,
+    /// Seconds that WhatsApp's clock is ahead of this computer's, which may be wrong.
+    clock_offset: i64,
+    /// Times of sent messages that WhatsApp confirmed before we knew their final id.
+    early_times: Vec<(String, i64)>,
     /// Link previews built for the composer, by link as written (runtime only).
     pub previews: HashMap<String, Preview>,
 }
@@ -85,6 +91,35 @@ impl AppState {
         match repository.save(&self.data) {
             Ok(()) => self.data.dirty = false,
             Err(e) => log::error!("{e}"),
+        }
+    }
+
+    /// The time (Unix seconds) by WhatsApp's clock, as far as we know it.
+    pub fn now(&self) -> i64 {
+        chrono::Utc::now().timestamp() + self.clock_offset
+    }
+
+    /// WhatsApp says what time it is.
+    pub fn set_clock(&mut self, now: i64) {
+        self.clock_offset = now - chrono::Utc::now().timestamp();
+    }
+
+    /// WhatsApp says when it got the message `id` that we sent.
+    pub fn confirm_time(&mut self, id: &str, ts: i64) {
+        if !self.data.set_time(id, ts) {
+            // Edits and deletions are confirmed too, and never claimed: keep only a few.
+            if self.early_times.len() == MAX_EARLY_TIMES {
+                self.early_times.remove(0);
+            }
+            self.early_times.push((id.to_string(), ts));
+        }
+    }
+
+    /// The message we sent got its final id: use its time if it was already confirmed.
+    pub fn claim_time(&mut self, id: &str) {
+        if let Some(i) = self.early_times.iter().position(|(early, _)| early == id) {
+            let (id, ts) = self.early_times.remove(i);
+            self.data.set_time(&id, ts);
         }
     }
 

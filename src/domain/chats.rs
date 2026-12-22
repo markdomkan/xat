@@ -23,6 +23,27 @@ pub struct Chat {
     /// Same, for link previews.
     #[serde(default)]
     pub links_synced: bool,
+    /// Same, for the times of our own messages: older versions used the computer's clock.
+    #[serde(default)]
+    pub times_synced: bool,
+}
+
+impl Chat {
+    /// Put a message at its real time. `last` tells where it goes among the messages of the
+    /// same second.
+    fn move_to(&mut self, index: usize, ts: i64, last: bool) {
+        let mut msg = self.messages.remove(index);
+        let pos = self
+            .messages
+            .partition_point(|m| m.ts < ts || (last && m.ts == ts));
+        if self.last_ts == msg.ts {
+            // It was the last activity, maybe with a time that is still to come.
+            self.last_ts = self.messages.last().map_or(ts, |m| m.ts);
+        }
+        self.last_ts = self.last_ts.max(ts);
+        msg.ts = ts;
+        self.messages.insert(pos, msg);
+    }
 }
 
 /// Every chat and the names of the people in them.
@@ -107,6 +128,7 @@ impl Chats {
         if let Some(existing) = chat.messages.iter_mut().rev().find(|m| m.id == msg.id) {
             // Keep a downloaded file if we already had one.
             let mut changed = false;
+            let real_time = (msg.from_me && msg.ts > 0 && msg.ts != existing.ts).then_some(msg.ts);
             if existing.quote.is_none() && msg.quote.is_some() {
                 existing.quote = msg.quote.clone();
                 changed = true;
@@ -124,6 +146,13 @@ impl Chats {
                 existing.media = msg.media;
                 changed = true;
             }
+            if let Some(ts) = real_time
+                && let Some(index) = chat.messages.iter().rposition(|m| m.id == msg.id)
+            {
+                // Copies come from the newest to the oldest.
+                chat.move_to(index, ts, false);
+                changed = true;
+            }
             if changed {
                 self.dirty = true;
             }
@@ -139,6 +168,26 @@ impl Chats {
             chat.messages.drain(..excess);
         }
         true
+    }
+
+    /// Time of the last message of a chat.
+    pub fn newest_ts(&self, chat: &str) -> Option<i64> {
+        let chat = self.chats.get(&self.canonical(chat))?;
+        chat.messages.last().map(|m| m.ts)
+    }
+
+    /// Set when WhatsApp got a message of ours. Returns false if there is no such message.
+    pub fn set_time(&mut self, id: &str, ts: i64) -> bool {
+        for chat in self.chats.values_mut() {
+            let found = chat.messages.iter().rposition(|m| m.from_me && m.id == id);
+            if let Some(index) = found {
+                // WhatsApp confirms them in the order they were sent.
+                chat.move_to(index, ts, true);
+                self.dirty = true;
+                return true;
+            }
+        }
+        false
     }
 
     /// Apply an edit received from the network (or made locally).
@@ -259,6 +308,62 @@ mod tests {
         assert!(!st.push_message(ANA, msg("a", 1), true));
         assert_eq!(ids(&st, ANA), ["a"]);
         assert_eq!(st.chats[ANA].unread, 1);
+    }
+
+    fn mine(id: &str, ts: i64) -> Msg {
+        Msg {
+            from_me: true,
+            ..msg(id, ts)
+        }
+    }
+
+    #[test]
+    fn our_messages_move_to_the_time_of_whatsapp() {
+        let mut st = Chats::default();
+        st.push_message(ANA, mine("question", 460), false); // clock 6 minutes ahead
+        st.push_message(ANA, msg("answer", 110), true);
+        assert_eq!(ids(&st, ANA), ["answer", "question"]);
+        assert!(st.set_time("question", 100));
+        assert_eq!(ids(&st, ANA), ["question", "answer"]);
+        assert_eq!(st.chats[ANA].last_ts, 110);
+
+        st.push_message(ANA, mine("late", 50), false); // clock behind
+        st.set_time("late", 120);
+        assert_eq!(ids(&st, ANA), ["question", "answer", "late"]);
+        assert_eq!(st.chats[ANA].last_ts, 120);
+        assert!(!st.set_time("answer", 1) && !st.set_time("unknown", 1));
+    }
+
+    #[test]
+    fn messages_sent_in_the_same_second_keep_their_order() {
+        for (a, b) in [(5, 5), (20, 20), (10, 11)] {
+            let sent = || {
+                let mut st = Chats::default();
+                st.push_message(ANA, mine("a", a), false);
+                st.push_message(ANA, mine("b", b), false);
+                st
+            };
+            let mut st = sent();
+            st.set_time("a", 11);
+            st.set_time("b", 11);
+            assert_eq!(ids(&st, ANA), ["a", "b"], "confirmed, sent at {a} and {b}");
+
+            let mut st = sent();
+            st.push_message(ANA, mine("b", 11), false);
+            st.push_message(ANA, mine("a", 11), false);
+            assert_eq!(ids(&st, ANA), ["a", "b"], "resent, sent at {a} and {b}");
+        }
+    }
+
+    #[test]
+    fn a_resent_copy_corrects_the_time_of_our_messages() {
+        let mut st = Chats::default();
+        st.push_message(ANA, mine("question", 460), false);
+        st.push_message(ANA, msg("answer", 110), false);
+        st.push_message(ANA, mine("question", 0), false); // a copy without time
+        assert_eq!(ids(&st, ANA), ["answer", "question"]);
+        st.push_message(ANA, mine("question", 100), false);
+        assert_eq!(ids(&st, ANA), ["question", "answer"]);
     }
 
     #[test]

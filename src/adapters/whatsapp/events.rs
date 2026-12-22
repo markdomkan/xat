@@ -52,6 +52,15 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
                 st.status = Status::Connected;
             }
         }
+        Event::ServerAck(ack) => {
+            if let Some(ts) = ack.timestamp.map(|t| t.timestamp()) {
+                let mut st = state.lock().unwrap();
+                st.set_clock(ts);
+                if ack.class.as_deref() == Some("message") && ack.error.is_none() {
+                    st.confirm_time(&ack.id, ts);
+                }
+            }
+        }
         Event::HistorySync(h) => {
             let h = h.clone();
             let bg_state = state.clone();

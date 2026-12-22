@@ -362,7 +362,8 @@ impl WaCore {
         );
     }
 
-    /// Messages saved before replies and link previews were supported have neither. Ask the
+    /// Messages saved before replies and link previews were supported have neither, and our own
+    /// ones had the time of this computer's clock, which may be wrong. Ask the
     /// phone once per chat to resend the recent history; the copies fill them in (see `push_message`).
     fn sync_quotes(&self, jid: &str) {
         let mut st = self.state.lock().unwrap();
@@ -380,7 +381,13 @@ impl WaCore {
                     m.link.is_none() && (m.text.contains("http") || m.text.contains("www."))
                 });
         chat.links_synced = true;
-        if chat.quotes_synced && !needs_links {
+        // The newest message is not resent, so wait until it is one we received: those always
+        // have the right time.
+        let needs_times = !chat.times_synced && chat.messages.last().is_some_and(|m| !m.from_me);
+        if needs_times {
+            chat.times_synced = true;
+        }
+        if chat.quotes_synced && !needs_links && !needs_times {
             return;
         }
         chat.quotes_synced = true;
@@ -519,7 +526,7 @@ impl WaCore {
         let Some(chat) = st.data.chats.get(&jid) else {
             return vec![];
         };
-        let now = chrono::Utc::now().timestamp();
+        let now = st.now();
         let start = chat.messages.len().saturating_sub(MAX_MESSAGES);
         chat.messages[start..]
             .iter()

@@ -86,8 +86,8 @@ fn show_sending(
     media: Option<(Media, &Outgoing)>,
     reply_to: Option<String>,
 ) -> (String, Option<ReplyTo>) {
-    let now = chrono::Utc::now();
-    let id = format!("local-{}", now.timestamp_nanos_opt().unwrap_or(0));
+    let nanos = chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0);
+    let id = format!("local-{nanos}");
     let uploading = media.is_some();
     // Keep a local copy so the message can be shown or played immediately and later.
     let media = media.map(|(mut media, file)| {
@@ -103,6 +103,9 @@ fn show_sending(
         media
     });
     let mut st = cx.state.lock().unwrap();
+    // It goes last until WhatsApp says its time, even if the clock is behind.
+    let newest = st.data.newest_ts(chat);
+    let ts = newest.map_or(st.now(), |newest| newest.max(st.now()));
     let (reply, quote) = reply_to.and_then(|r| reply_context(&st, chat, &r)).unzip();
     st.data.push_message(
         chat,
@@ -112,7 +115,7 @@ fn show_sending(
             sender_jid: None,
             sender: None,
             text: text.to_string(),
-            ts: now.timestamp(),
+            ts,
             media,
             edited: false,
             deleted: false,
@@ -134,7 +137,10 @@ fn finish_send(cx: &Context, chat: &str, local_id: &str, result: Result<String, 
     let mut st = cx.state.lock().unwrap();
     if let Some(m) = st.data.find_msg_mut(chat, local_id) {
         match result {
-            Ok(id) => m.id = id,
+            Ok(id) => {
+                m.id = id.clone();
+                st.claim_time(&id);
+            }
             Err(e) => m.text = format!("{}\n⚠ Not sent: {e}", m.text).trim().to_string(),
         }
     }
@@ -306,6 +312,35 @@ mod tests {
         let m = last(&cx, ANA);
         assert!(!m.has_server_id());
         assert_eq!(m.text, "hello\n⚠ Not sent: offline");
+    }
+
+    #[tokio::test]
+    async fn the_time_of_a_sent_text_does_not_depend_on_the_clock() {
+        for clock_error in [360, -360] {
+            let (cx, whatsapp) = (context(), FakeWhatsApp::default());
+            // What this computer would call "now", if its clock were wrong.
+            let real = chrono::Utc::now().timestamp() - clock_error;
+            send_text(&cx, &whatsapp, ANA, "question", None, true).await;
+            {
+                let mut st = cx.state.lock().unwrap();
+                st.set_clock(real);
+                st.confirm_time("sent-1", real);
+            }
+            assert_eq!(last(&cx, ANA).ts, real);
+            // The next one is right even before it is confirmed.
+            send_text(&cx, &whatsapp, ANA, "more", None, true).await;
+            let m = last(&cx, ANA);
+            assert_eq!(m.text, "more");
+            assert!((m.ts - real).abs() <= 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_time_confirmed_before_the_id_is_known_is_used() {
+        let (cx, whatsapp) = (context(), FakeWhatsApp::default());
+        cx.state.lock().unwrap().confirm_time("sent-1", 100);
+        send_text(&cx, &whatsapp, ANA, "hello", None, true).await;
+        assert_eq!(last(&cx, ANA).ts, 100);
     }
 
     #[tokio::test]
