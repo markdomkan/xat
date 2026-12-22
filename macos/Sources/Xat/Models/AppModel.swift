@@ -97,6 +97,11 @@ final class AppModel {
         }
     }
 
+    /// Others see the user online only while Xat is in front.
+    func setForeground(_ foreground: Bool) {
+        core.setForeground(foreground: foreground)
+    }
+
     func requestAvatar(_ jid: String) {
         core.requestAvatar(jid: jid)
     }

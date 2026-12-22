@@ -71,6 +71,7 @@ public sealed partial class MainWindow : Window
         Model.ScrollRequested += row => MessageList.ScrollIntoView(row, ScrollIntoViewAlignment.Leading);
         Model.Composer.PropertyChanged += (_, e) => OnComposerChanged(e.PropertyName);
         Model.Composer.Attachments.CollectionChanged += (_, _) => RenderAttachments();
+        Activated += (_, args) => Model.SetForeground(args.WindowActivationState != WindowActivationState.Deactivated);
         Closed += (_, _) => Model.Save();
 
         listener.Refresh = Model.Refresh;

@@ -1,7 +1,7 @@
 //! What the user can ask for. Each command runs on its own and leaves its result in the state.
 
 use super::ports::{HistoryAnchor, LinkPreviews, MediaFiles, Player, WhatsApp};
-use super::{AppState, media, messages, previews};
+use super::{AppState, media, messages, presence, previews};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Semaphore;
@@ -69,6 +69,8 @@ pub enum Command {
         chat: String,
         ids: Vec<(String, Option<String>)>,
     },
+    /// Xat came to the front or left it (already in the state).
+    AnnouncePresence,
 }
 
 /// What every command works with.
@@ -82,6 +84,8 @@ pub struct Context {
     // Limits so scrolling a long chat list doesn't fire hundreds of requests at once.
     pub pictures: Arc<Semaphore>,
     pub downloads: Arc<Semaphore>,
+    /// Announcements go one by one, so an old one never arrives after a newer one.
+    pub announcing: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Context {
@@ -100,6 +104,7 @@ impl Context {
             repaint,
             pictures: Arc::new(Semaphore::new(4)),
             downloads: Arc::new(Semaphore::new(3)),
+            announcing: Arc::default(),
         }
     }
 
@@ -150,6 +155,7 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
         Command::Download { chat, id } => media::download(cx, whatsapp, &chat, &id).await,
         Command::FetchAvatar { jid } => media::fetch_picture(cx, whatsapp, &jid).await,
         Command::MarkRead { chat, ids } => messages::mark_read(whatsapp, &chat, ids).await,
+        Command::AnnouncePresence => presence::announce(cx, whatsapp).await,
         Command::FetchHistory {
             chat,
             anchor,

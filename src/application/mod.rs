@@ -8,6 +8,7 @@ mod media;
 mod messages;
 pub mod opening;
 pub mod ports;
+pub mod presence;
 pub mod previews;
 mod state;
 

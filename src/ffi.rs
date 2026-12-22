@@ -614,6 +614,15 @@ impl WaCore {
         }
     }
 
+    /// Xat came to the front, or left it: others see the user online only while it is there.
+    pub fn set_foreground(&self, foreground: bool) {
+        let mut st = self.state.lock().unwrap();
+        if st.foreground != foreground {
+            st.foreground = foreground;
+            let _ = self.tx.send(Command::AnnouncePresence);
+        }
+    }
+
     pub fn request_avatar(&self, jid: String) {
         let mut st = self.state.lock().unwrap();
         if !st.avatars.contains_key(&jid) {

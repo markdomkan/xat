@@ -101,6 +101,9 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, Action
 
     public void Save() => core.Save();
 
+    /// Others see the user online only while Xat is in front.
+    public void SetForeground(bool foreground) => core.SetForeground(foreground);
+
     // MARK: Chats
 
     partial void OnSearchChanged(string value) => SyncChats();

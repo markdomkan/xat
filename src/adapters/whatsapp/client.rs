@@ -223,6 +223,16 @@ impl WhatsApp for Account {
         })
     }
 
+    async fn set_online(&self, online: bool) -> Result<(), WhatsAppError> {
+        let presence = self.0.presence();
+        let set = if online {
+            presence.set_available().await
+        } else {
+            presence.set_unavailable().await
+        };
+        set.map_err(error)
+    }
+
     async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, WhatsAppError> {
         let found = self
             .0

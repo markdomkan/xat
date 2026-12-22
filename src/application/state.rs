@@ -48,6 +48,8 @@ pub struct AppState {
     pub after_download: HashMap<String, AfterDownload>,
     /// Downloaded files the app has to open.
     pub to_open: Vec<FileToOpen>,
+    /// The user has Xat in front. The app says it; until then nobody is looking.
+    pub foreground: bool,
     /// Transient error/info shown in the UI.
     pub toast: Option<String>,
     /// Seconds that WhatsApp's clock is ahead of this computer's, which may be wrong.
