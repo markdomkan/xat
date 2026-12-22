@@ -46,10 +46,10 @@ struct MediaView: View {
                     .help(media.localPath == nil ? "Download" : "Open")
                 }
             }
-            .frame(minWidth: 230)
         }
     }
 
+    /// The size when there is room for it; in a narrow conversation the media shrinks and keeps its shape.
     private var size: CGSize {
         if media.kind == .sticker { return CGSize(width: 150, height: 150) }
         let w = CGFloat(max(media.width, 1))
@@ -62,40 +62,45 @@ struct MediaView: View {
     @ViewBuilder private func visual(showPlay: Bool) -> some View {
         let path =
             (media.kind == .image || media.kind == .sticker) ? (media.localPath ?? media.thumbPath) : media.thumbPath
-        ZStack {
-            if let path, let image = ImageCache.shared.image(path) {
-                Image(nsImage: image).resizable().scaledToFill()
-            } else {
-                Rectangle().fill(.quaternary)
-            }
-            if media.downloading {
-                VStack(spacing: 8) {
-                    ProgressView().controlSize(.large)
-                        .padding(10).glassEffect(.regular, in: .circle)
-                    if media.askingPhone {
-                        Text("Asking your phone…").font(.caption)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .glassEffect(.regular, in: .capsule)
+        // Only the clear color sets the size: a photo that fills its frame would make it bigger.
+        Color.clear
+            .aspectRatio(size, contentMode: .fit)
+            .frame(idealWidth: size.width, maxWidth: size.width)
+            .overlay {
+                ZStack {
+                    if let path, let image = ImageCache.shared.image(path) {
+                        Image(nsImage: image).resizable().scaledToFill()
+                    } else {
+                        Rectangle().fill(.quaternary)
+                    }
+                    if media.downloading {
+                        VStack(spacing: 8) {
+                            ProgressView().controlSize(.large)
+                                .padding(10).glassEffect(.regular, in: .circle)
+                            if media.askingPhone {
+                                Text("Asking your phone…").font(.caption)
+                                    .padding(.horizontal, 8).padding(.vertical, 3)
+                                    .glassEffect(.regular, in: .capsule)
+                            }
+                        }
+                    } else if showPlay {
+                        Image(systemName: media.localPath == nil ? "arrow.down" : "play.fill")
+                            .font(.title2).foregroundStyle(.white)
+                            .frame(width: 52, height: 52)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    } else if media.failed {
+                        Label("Tap to retry", systemImage: "exclamationmark.triangle").padding(8).glassEffect()
                     }
                 }
-            } else if showPlay {
-                Image(systemName: media.localPath == nil ? "arrow.down" : "play.fill")
-                    .font(.title2).foregroundStyle(.white)
-                    .frame(width: 52, height: 52)
-                    .glassEffect(.regular.interactive(), in: .circle)
-            } else if media.failed {
-                Label("Tap to retry", systemImage: "exclamationmark.triangle").padding(8).glassEffect()
             }
-        }
-        .frame(width: size.width, height: size.height)
-        .clipShape(.rect(cornerRadius: media.kind == .sticker ? 0 : 18, style: .continuous))
-        .overlay(alignment: .bottomLeading) {
-            if showPlay {
-                Text(duration(media.seconds)).font(.caption.monospacedDigit()).foregroundStyle(.white)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .glassEffect(.regular, in: .capsule).padding(8)
+            .clipShape(.rect(cornerRadius: media.kind == .sticker ? 0 : 18, style: .continuous))
+            .overlay(alignment: .bottomLeading) {
+                if showPlay {
+                    Text(duration(media.seconds)).font(.caption.monospacedDigit()).foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .glassEffect(.regular, in: .capsule).padding(8)
+                }
             }
-        }
-        .contentShape(.rect)
+            .contentShape(.rect)
     }
 }
