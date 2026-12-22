@@ -1,8 +1,8 @@
 name: Windows
 
 on:
-  # Manual only: day-to-day Windows builds happen in the local UTM VM.
-  # This is a test build; release.yml publishes versions.
+  # A test build of the app and its installer; release.yml publishes versions.
+  # Run it by hand on a branch that changes the window or the build scripts: pull requests do not build the app.
   workflow_dispatch:
   workflow_call:
 

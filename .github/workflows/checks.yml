@@ -1,7 +1,10 @@
 name: Checks
 
+# Format, linters and tests, and nothing else, so the answer comes fast.
+# build.yml builds the complete apps when a tag is pushed.
 on:
   pull_request:
+  # Runs on main leave the caches that pull requests start from.
   push:
     branches: [main]
 
@@ -16,27 +19,6 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # macOS and Windows runners cost more, so they only run when their app or the core changes.
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      macos: ${{ steps.diff.outputs.macos }}
-      windows: ${{ steps.diff.outputs.windows }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - id: diff
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          files=$(git diff --name-only "$BASE...HEAD")
-          core='^(src/|Cargo\.|uniffi|\.github/workflows/checks\.yml)'
-          has() { grep -qE "$1" <<< "$files" && echo true || echo false; }
-          echo "macos=$(has "$core|^(macos/|\.swift-format)")" >> "$GITHUB_OUTPUT"
-          echo "windows=$(has "$core|^(windows/|\.editorconfig)")" >> "$GITHUB_OUTPUT"
-
   rust:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -49,16 +31,26 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 
-  csharp-format:
+  # The view models and their tests do not need Windows. The window itself does: only build.yml compiles it.
+  csharp:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
       - run: dotnet format whitespace windows --folder --verify-no-changes
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libasound2-dev
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --lib --no-default-features
+      - run: ./windows/bindings.ps1 -Library target/debug/libxat_core.so
+        shell: pwsh
+      - run: dotnet test windows/Xat.Tests
 
-  macos:
-    needs: changes
-    if: needs.changes.outputs.macos == 'true'
+  # `swift test` compiles the whole app, without optimizing it or making the bundle.
+  swift:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -69,26 +61,6 @@ jobs:
         with:
           # The script sets the compiler flags, so when it changes the old cache is useless.
           key: ${{ hashFiles('macos/build-core.sh') }}
-      - run: ./macos/build.sh --no-install
+      - run: ./macos/build-core.sh --debug
       - run: swift test
         working-directory: macos
-
-  windows:
-    needs: changes
-    if: needs.changes.outputs.windows == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          # The script sets the compiler flags, so when it changes the old cache is useless.
-          key: ${{ hashFiles('windows/build.ps1') }}
-          cache-on-failure: true
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - shell: pwsh
-        run: ./windows/build.ps1 -Arch x64 -Jobs 0
-      - run: dotnet test windows/Xat.Tests

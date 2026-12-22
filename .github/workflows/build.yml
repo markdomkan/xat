@@ -1,0 +1,16 @@
+name: Build
+
+# The complete apps, with the Windows installer and its update test. It publishes nothing: release.yml does.
+on:
+  push:
+    tags: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+
+  macos:
+    uses: ./.github/workflows/macos.yml
