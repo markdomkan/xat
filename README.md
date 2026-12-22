@@ -95,6 +95,18 @@ Delete the folder (or unlink the device from your phone) to log out.
 
 Not yet: inline video playback, delivery ticks, reactions, notifications.
 
+## Propose an idea
+
+Is something missing, or could something work better? [Open an issue](https://github.com/markdomkan/xat/issues/new) with your proposal:
+
+1. Check the [open issues](https://github.com/markdomkan/xat/issues) first. If your idea is already there, add a comment or a 👍 to it.
+2. Describe what you want to do and why it would help you. You don't need to know how to build it.
+3. Say if it is for macOS, Windows or both.
+
+Issues are public: don't include real chats, names or phone numbers, in text or in screenshots.
+
+Proposals are the way to collaborate for now. Because the code has no license (see below), please don't send pull requests.
+
 ## License
 
 None. The code is public to read, but you have no permission to reuse or distribute it.
