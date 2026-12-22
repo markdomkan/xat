@@ -24,6 +24,7 @@ sealed class FakeCore : IWaCore
     public ChatHeader ChatHeader(string jid) => new(jid, "", null, false);
     public MessageItem[] Messages(string jid) => MessageList;
     public void OpenChat(string jid) => Calls.Add($"open {jid}");
+    public void SetForeground(bool foreground) => Calls.Add($"foreground {foreground}");
     public void RequestAvatar(string jid) => Calls.Add($"avatar {jid}");
     public string? TakeToast() => null;
     public void Save() { }

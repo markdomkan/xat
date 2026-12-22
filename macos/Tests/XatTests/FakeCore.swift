@@ -24,6 +24,7 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
     }
     func messages(jid: String) -> [MessageItem] { messageList }
     func openChat(jid: String) { calls.append("open \(jid)") }
+    func setForeground(foreground: Bool) { calls.append("foreground \(foreground)") }
     func requestAvatar(jid: String) { calls.append("avatar \(jid)") }
     func takeToast() -> String? { nil }
     func save() {}

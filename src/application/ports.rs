@@ -180,6 +180,9 @@ pub trait WhatsApp: Send + Sync {
         expired: &ExpiredMedia<'_>,
     ) -> impl Future<Output = Result<Media, WhatsAppError>> + Send;
 
+    /// Whether others see the user as online. Lasts until the connection ends.
+    fn set_online(&self, online: bool) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
+
     fn profile_picture(
         &self,
         jid: &str,
