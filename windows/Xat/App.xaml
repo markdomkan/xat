@@ -9,12 +9,13 @@
       </ResourceDictionary.MergedDictionaries>
       <!-- The same green as macOS in place of the accent colour of Windows. WinUI does not work out the shades
            from SystemAccentColor: filled controls use Dark1 in light mode and Light2 in dark mode. -->
-      <Color x:Key="SystemAccentColor">#FF25B074</Color>
       <Color x:Key="SystemAccentColorLight1">#FF25B074</Color>
       <Color x:Key="SystemAccentColorLight2">#FF25B074</Color>
       <Color x:Key="SystemAccentColorLight3">#FF25B074</Color>
       <Color x:Key="SystemAccentColorDark1">#FF25B074</Color>
-      <!-- Accent text in light mode: the emerald of the outgoing bubbles, which is easier to read on white. -->
+      <!-- The emerald of the outgoing bubbles where there is text: behind the selected text, which is white,
+           and accent text in light mode. -->
+      <Color x:Key="SystemAccentColor">#FF0B6B4F</Color>
       <Color x:Key="SystemAccentColorDark2">#FF0B6B4F</Color>
       <Color x:Key="SystemAccentColorDark3">#FF0B6B4F</Color>
       <SolidColorBrush x:Key="WaAccentBrush" Color="#FF25B074" />
