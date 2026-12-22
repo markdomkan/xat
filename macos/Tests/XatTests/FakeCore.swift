@@ -1,0 +1,88 @@
+import Foundation
+
+@testable import Xat
+@testable import XatCore
+
+/// Stands in for the core: answers with what each test sets and writes down what it is asked.
+/// Only used from the main actor.
+final class FakeCore: WaCoreProtocol, @unchecked Sendable {
+    var currentStatus = CoreStatus.connected
+    var chatList: [ChatItem] = []
+    var messageList: [MessageItem] = []
+    var link: DraftLink?
+    var files: [FileItem] = []
+    var voiceError: String?
+    var recording = RecordingState(active: false, paused: false, seconds: 0, level: 0)
+    var calls: [String] = []
+
+    func status() -> CoreStatus { currentStatus }
+    func chats(query: String) -> [ChatItem] {
+        chatList.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+    }
+    func chatHeader(jid: String) -> ChatHeader {
+        ChatHeader(name: jid, subtitle: "", avatarPath: nil, isGroup: false)
+    }
+    func messages(jid: String) -> [MessageItem] { messageList }
+    func openChat(jid: String) { calls.append("open \(jid)") }
+    func requestAvatar(jid: String) { calls.append("avatar \(jid)") }
+    func takeToast() -> String? { nil }
+    func save() {}
+
+    func messageSeen(jid: String, id: String) { calls.append("seen \(id)") }
+    func openFile(jid: String, id: String) { calls.append("file \(id)") }
+    func takeFilesToOpen(jid: String) -> [FileItem] {
+        defer { files = [] }
+        return files
+    }
+    func playOrPause(jid: String, id: String) { calls.append("play \(id)") }
+    func playFrom(jid: String, id: String, fraction: Double) { calls.append("play \(id) from \(fraction)") }
+    func playback() -> PlaybackState { PlaybackState(playingId: nil, paused: false, position: 0, duration: 0) }
+
+    func sendText(jid: String, text: String, replyTo: String?, linkPreview: Bool) {
+        calls.append("text \(text) to \(jid), reply \(replyTo ?? "-"), preview \(linkPreview)")
+    }
+    func sendFiles(jid: String, paths: [String], caption: String, replyTo: String?) {
+        calls.append("files \(paths.joined(separator: " ")) caption \(caption), reply \(replyTo ?? "-")")
+    }
+    func composerLink(text: String, fetch: Bool) -> DraftLink? { text.isEmpty ? nil : link }
+    func editMessage(jid: String, id: String, text: String) { calls.append("edit \(id) \(text)") }
+    func deleteForEveryone(jid: String, id: String) { calls.append("delete \(id) for everyone") }
+    func deleteForMe(jid: String, id: String) { calls.append("delete \(id) for me") }
+
+    func voiceRecord() -> String? {
+        if voiceError == nil { recording.active = true }
+        return voiceError
+    }
+    func voicePause() -> String? {
+        recording.paused = true
+        return nil
+    }
+    func voiceDiscard() {
+        calls.append("discard voice")
+        recording.active = false
+    }
+    func voicePreviewToggle() {}
+    func voicePreviewFrom(fraction: Double) {}
+    func voiceSend(jid: String, replyTo: String?) -> String? {
+        calls.append("voice, reply \(replyTo ?? "-")")
+        recording.active = false
+        return voiceError
+    }
+    func voiceState() -> RecordingState { recording }
+}
+
+let ana = "34600000001@s.whatsapp.net"
+
+func message(
+    _ id: String, _ text: String = "hi", ts: Int64 = 0, fromMe: Bool = false, sender: String? = nil,
+    deleted: Bool = false, sending: Bool = false
+) -> MessageItem {
+    MessageItem(
+        id: id, fromMe: fromMe, senderName: sender, senderJid: nil, senderColor: 0, senderAvatarPath: nil,
+        text: text, summary: text, ts: ts, edited: false, deleted: deleted, sending: sending, media: nil,
+        canEdit: false, canDeleteForEveryone: false, quote: nil, link: nil)
+}
+
+func chat(_ jid: String, unread: UInt32 = 0) -> ChatItem {
+    ChatItem(jid: jid, name: jid, preview: "", lastTs: 0, unread: unread, avatarPath: nil, isGroup: false)
+}

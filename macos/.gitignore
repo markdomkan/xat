@@ -1,4 +1,4 @@
 .build/
 build/
-Sources/Xat/Generated/
+Sources/XatCore/
 Sources/xat_coreFFI/

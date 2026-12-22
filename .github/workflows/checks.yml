@@ -63,10 +63,12 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - run: swift format lint --strict --recursive macos/Sources macos/Package.swift
+      - run: swift format lint --strict --recursive macos/Sources macos/Tests macos/Package.swift
       - run: rustup update stable --no-self-update && rustup default stable
       - uses: Swatinem/rust-cache@v2
-      - run: ./macos/build.sh
+      - run: ./macos/build.sh --no-install
+      - run: swift test
+        working-directory: macos
 
   windows:
     needs: changes
