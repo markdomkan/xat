@@ -233,7 +233,7 @@ public sealed partial class MainWindow : Window
         for (int i = 0; i < fresh.Length; i++)
         {
             var first = i == 0 || !Ui.SameDay(fresh[i - 1].Ts, fresh[i].Ts);
-            if (existing.TryGetValue(fresh[i].Id, out var old) && old.Item.Equals(fresh[i]) && old.FirstOfDay == first)
+            if (existing.TryGetValue(fresh[i].Id, out var old) && old.Shows(fresh[i]) && old.FirstOfDay == first)
                 vms[i] = old;
             else
                 vms[i] = new MessageVM(fresh[i], first, isGroup);
