@@ -1,13 +1,15 @@
 //! WhatsApp connection: runs on its own Tokio runtime thread, translates
 //! protocol events into `AppState` updates and executes UI commands.
 
+use crate::adapters::audio;
+use crate::adapters::storage::{avatar_dir, data_dir, media_dir, safe_name};
+use crate::adapters::whatsapp::media::{self, Outgoing};
+use crate::adapters::whatsapp::reupload::{self, Expired};
+use crate::application::ports::LinkPreviews;
+use crate::application::{AppState, Avatar, Status, previews};
 use crate::domain::{
     LinkPreview, Media, MediaKind, Msg, Quote, is_group, is_masked_number, strip_device,
 };
-use crate::media::{self, Outgoing};
-use crate::preview::{Fetched, Preview};
-use crate::reupload::{self, Expired};
-use crate::store::{AppState, Avatar, Status, avatar_dir, media_dir, safe_name};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -82,7 +84,11 @@ pub enum Command {
     },
 }
 
-pub fn spawn(state: Shared, repaint: Notify) -> mpsc::UnboundedSender<Command> {
+pub fn spawn(
+    state: Shared,
+    links: Arc<dyn LinkPreviews>,
+    repaint: Notify,
+) -> mpsc::UnboundedSender<Command> {
     let (tx, rx) = mpsc::unbounded_channel();
     std::thread::Builder::new()
         .name("whatsapp".into())
@@ -92,7 +98,7 @@ pub fn spawn(state: Shared, repaint: Notify) -> mpsc::UnboundedSender<Command> {
                 .enable_all()
                 .build()
                 .expect("tokio runtime");
-            rt.block_on(run(state, repaint, rx));
+            rt.block_on(run(state, links, repaint, rx));
         })
         .expect("spawn backend thread");
     tx
@@ -106,7 +112,12 @@ fn toast(state: &Shared, text: impl Into<String>) {
     state.lock().unwrap().toast = Some(text.into());
 }
 
-async fn run(state: Shared, repaint: Notify, mut rx: mpsc::UnboundedReceiver<Command>) {
+async fn run(
+    state: Shared,
+    links: Arc<dyn LinkPreviews>,
+    repaint: Notify,
+    mut rx: mpsc::UnboundedReceiver<Command>,
+) {
     // Periodically flush chats to disk.
     let save_state = state.clone();
     tokio::spawn(async move {
@@ -122,7 +133,16 @@ async fn run(state: Shared, repaint: Notify, mut rx: mpsc::UnboundedReceiver<Com
 
     // A session ends when the device is unlinked from the phone: its credentials are
     // dead, so wipe them and start over with a fresh QR code.
-    while session(&state, &repaint, &mut rx, &avatar_limit, &download_limit).await {
+    while session(
+        &state,
+        &links,
+        &repaint,
+        &mut rx,
+        &avatar_limit,
+        &download_limit,
+    )
+    .await
+    {
         wipe_session();
         set_status(&state, Status::Starting);
         repaint();
@@ -131,7 +151,7 @@ async fn run(state: Shared, repaint: Notify, mut rx: mpsc::UnboundedReceiver<Com
 
 /// The protocol store (device keys, sessions). Chats live separately in chats.json.
 fn session_files() -> Vec<PathBuf> {
-    let dir = crate::store::data_dir();
+    let dir = data_dir();
     [
         "whatsapp.db",
         "whatsapp.db-wal",
@@ -153,12 +173,13 @@ fn wipe_session() {
 /// logged out (and should restart), false if the UI went away or startup failed.
 async fn session(
     state: &Shared,
+    links: &Arc<dyn LinkPreviews>,
     repaint: &Notify,
     rx: &mut mpsc::UnboundedReceiver<Command>,
     avatar_limit: &Arc<Semaphore>,
     download_limit: &Arc<Semaphore>,
 ) -> bool {
-    let db = crate::store::data_dir().join("whatsapp.db");
+    let db = data_dir().join("whatsapp.db");
     let backend = match SqliteStore::new(db.to_string_lossy().as_ref()).await {
         Ok(b) => b,
         Err(e) => {
@@ -213,6 +234,7 @@ async fn session(
         let client = client.clone();
         let state = state.clone();
         let repaint = repaint.clone();
+        let links = links.clone();
         let avatar_limit = avatar_limit.clone();
         let download_limit = download_limit.clone();
         tokio::spawn(async move {
@@ -222,8 +244,11 @@ async fn session(
                     text,
                     reply_to,
                     preview,
-                } => send_text(&client, &state, &repaint, chat, text, reply_to, preview).await,
-                Command::FetchPreview { link } => fetch_preview(&state, link).await,
+                } => {
+                    let links = preview.then_some(&links);
+                    send_text(&client, &state, &repaint, chat, text, reply_to, links).await
+                }
+                Command::FetchPreview { link } => previews::fetch(&state, links, link).await,
                 Command::SendFile {
                     chat,
                     path,
@@ -242,10 +267,8 @@ async fn session(
                     rate,
                     reply_to,
                 } => {
-                    match tokio::task::spawn_blocking(move || {
-                        crate::audio::encode_voice(&samples, rate)
-                    })
-                    .await
+                    match tokio::task::spawn_blocking(move || audio::encode_voice(&samples, rate))
+                        .await
                     {
                         Ok(Ok((data, seconds, waveform))) => {
                             let o = Outgoing {
@@ -394,7 +417,7 @@ async fn send_text(
     chat: String,
     text: String,
     reply_to: Option<String>,
-    preview: bool,
+    links: Option<&Arc<dyn LinkPreviews>>,
 ) {
     let jid: Jid = match chat.parse() {
         Ok(j) => j,
@@ -421,13 +444,9 @@ async fn send_text(
         },
         false,
     );
-    let link = if preview {
-        crate::preview::first_link(&text).map(str::to_string)
-    } else {
-        None
-    };
-    let fetched = match link {
-        Some(l) => wait_preview(state, &l).await,
+    // Without `links` the text goes out with no preview card.
+    let fetched = match links.zip(crate::domain::first_link(&text)) {
+        Some((links, link)) => previews::wait(state, links, link).await,
         None => None,
     };
     let Some(f) = fetched else {
@@ -503,52 +522,6 @@ async fn send_text(
         &id,
         res.map(|r| r.message_id).map_err(|e| e.to_string()),
     );
-}
-
-/// Mark `link` as loading and build its preview, unless it is already known.
-/// Returns true when the caller should run `fetch_preview`.
-pub fn claim_preview(st: &mut AppState, link: &str) -> bool {
-    if st.previews.contains_key(link) {
-        return false;
-    }
-    // A small cache: drop finished entries now and then.
-    if st.previews.len() >= 64 {
-        st.previews.retain(|_, p| matches!(p, Preview::Loading));
-    }
-    st.previews.insert(link.to_string(), Preview::Loading);
-    true
-}
-
-async fn fetch_preview(state: &Shared, link: String) {
-    let l = link.clone();
-    let preview = match tokio::task::spawn_blocking(move || crate::preview::fetch(&l)).await {
-        Ok(Ok(f)) => Preview::Ready(Arc::new(f)),
-        Ok(Err(e)) => {
-            log::info!("no preview for {link}: {e}");
-            Preview::None
-        }
-        Err(_) => Preview::None,
-    };
-    state.lock().unwrap().previews.insert(link, preview);
-}
-
-/// The preview of `link`, building it if the composer had not (sent before the typing
-/// pause). Gives up after a few seconds so a slow site doesn't hold the message back.
-async fn wait_preview(state: &Shared, link: &str) -> Option<Arc<Fetched>> {
-    if claim_preview(&mut state.lock().unwrap(), link) {
-        let (state, link) = (state.clone(), link.to_string());
-        tokio::spawn(async move { fetch_preview(&state, link).await });
-    }
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    loop {
-        let current = state.lock().unwrap().previews.get(link).cloned();
-        match current {
-            Some(Preview::Ready(f)) => return Some(f),
-            Some(Preview::Loading) if std::time::Instant::now() < deadline => {}
-            _ => return None,
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
 }
 
 async fn send_media(
@@ -1454,12 +1427,5 @@ mod tests {
         let st = state.lock().unwrap();
         assert_eq!(messages(&st, ANA)[0].id, "real");
         assert!(messages(&st, ANA)[1].text.contains("⚠ Not sent: offline"));
-    }
-
-    #[test]
-    fn a_link_preview_is_built_only_once() {
-        let mut st = AppState::default();
-        assert!(claim_preview(&mut st, "https://example.com"));
-        assert!(!claim_preview(&mut st, "https://example.com"));
     }
 }

@@ -1,8 +1,8 @@
 //! Media helpers: extracting media metadata from incoming messages, persisting
 //! what is needed to download it later, and building outgoing media messages.
 
+use crate::adapters::storage::{media_dir, safe_name};
 use crate::domain::{Media, MediaKind};
-use crate::store::{media_dir, safe_name};
 use base64::Engine;
 use std::path::{Path, PathBuf};
 use whatsapp_rust::prelude::*;
@@ -516,17 +516,6 @@ pub fn build_message(o: &Outgoing, up: &UploadResponse, caption: &str) -> wa::Me
             }),
             ..Default::default()
         },
-    }
-}
-
-pub fn human_size(bytes: u64) -> String {
-    let b = bytes as f64;
-    if b >= 1024.0 * 1024.0 {
-        format!("{:.1} MB", b / 1024.0 / 1024.0)
-    } else if b >= 1024.0 {
-        format!("{:.0} KB", b / 1024.0)
-    } else {
-        format!("{bytes} B")
     }
 }
 

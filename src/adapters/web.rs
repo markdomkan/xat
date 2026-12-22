@@ -2,10 +2,11 @@
 //! it fetches the page, reads its Open Graph tags and attaches title, description and
 //! thumbnails to the message, so receivers never contact the site. Xat does the same.
 
-use crate::store::{media_dir, safe_name};
+use super::storage::{media_dir, safe_name};
+use crate::application::ports::{Fetched, LinkPreviews, PreviewError};
+use crate::domain::absolute;
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::Arc;
 use std::time::Duration;
 
 /// Sites serve their Open Graph tags (and skip cookie walls) for WhatsApp's own fetcher.
@@ -13,71 +14,6 @@ const USER_AGENT: &str = "WhatsApp/2.24.6.77 A";
 /// Enough for the `<head>` of almost any page.
 const MAX_HTML: u64 = 768 * 1024;
 const MAX_IMAGE: u64 = 8 * 1024 * 1024;
-
-/// A preview ready to attach to a message.
-#[derive(Debug, Clone)]
-pub struct Fetched {
-    /// The link as it appears in the text.
-    pub matched: String,
-    pub title: String,
-    pub description: String,
-    /// Small JPEG sent inside the message (`jpeg_thumbnail`).
-    pub thumb: Option<Vec<u8>>,
-    /// Larger JPEG uploaded separately (`thumbnail_direct_path`), with its size.
-    pub hq: Option<(Vec<u8>, u32, u32)>,
-    /// The best thumbnail on disk, for the composer and the local copy of the message.
-    pub thumb_path: Option<String>,
-    /// The image is landscape (shown as a banner).
-    pub wide: bool,
-}
-
-#[derive(Debug, Clone)]
-pub enum Preview {
-    Loading,
-    Ready(Arc<Fetched>),
-    /// The page could not be read or has nothing to show; the link is sent as plain text.
-    None,
-}
-
-/// The first web link in `text`, exactly as written.
-pub fn first_link(text: &str) -> Option<&str> {
-    for word in text.split_whitespace() {
-        let w = word.trim_start_matches(['(', '<', '[', '"', '\'', '¡', '¿', '«']);
-        let lower = w.to_ascii_lowercase();
-        if !(lower.starts_with("http://")
-            || lower.starts_with("https://")
-            || lower.starts_with("www."))
-        {
-            continue;
-        }
-        let mut w =
-            w.trim_end_matches(['.', ',', ';', ':', '!', '?', ']', '>', '"', '\'', '…', '»']);
-        // Keep the `)` of links like Wikipedia's `Foo_(bar)`, drop one that closes the sentence.
-        while w.ends_with(')') && w.matches('(').count() < w.matches(')').count() {
-            w = w[..w.len() - 1].trim_end_matches(['.', ',', ';', ':', '!', '?']);
-        }
-        let host = w
-            .split("://")
-            .last()
-            .unwrap_or_default()
-            .split(['/', '?', '#'])
-            .next()
-            .unwrap_or_default();
-        if host.len() > 3 && host.contains('.') && !host.ends_with('.') && !host.starts_with('.') {
-            return Some(w);
-        }
-    }
-    None
-}
-
-/// `www.example.com` → `https://www.example.com`.
-pub fn absolute(link: &str) -> String {
-    if link.contains("://") {
-        link.to_string()
-    } else {
-        format!("https://{link}")
-    }
-}
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
@@ -88,8 +24,17 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-/// Fetch the page behind `matched` and build its preview. Blocking.
-pub fn fetch(matched: &str) -> anyhow::Result<Fetched> {
+/// Reads the pages from this computer.
+pub struct WebPreviews;
+
+impl LinkPreviews for WebPreviews {
+    fn fetch(&self, link: &str) -> Result<Fetched, PreviewError> {
+        fetch(link).map_err(|e| PreviewError(e.to_string()))
+    }
+}
+
+/// Fetch the page behind `matched` and build its preview.
+fn fetch(matched: &str) -> anyhow::Result<Fetched> {
     let agent = agent();
     let url = absolute(matched).replace(' ', "%20");
     let resp = agent
@@ -408,25 +353,6 @@ fn decode_entities(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn finds_links() {
-        assert_eq!(
-            first_link("mira https://example.com/a?b=1."),
-            Some("https://example.com/a?b=1")
-        );
-        assert_eq!(first_link("(www.rust-lang.org)"), Some("www.rust-lang.org"));
-        assert_eq!(
-            first_link("https://en.wikipedia.org/wiki/Rust_(language)"),
-            Some("https://en.wikipedia.org/wiki/Rust_(language)")
-        );
-        assert_eq!(
-            first_link("ver https://es.wikipedia.org/wiki/X_(y))."),
-            Some("https://es.wikipedia.org/wiki/X_(y)")
-        );
-        assert_eq!(first_link("https://exa"), None);
-        assert_eq!(first_link("hola, ¿qué tal?"), None);
-    }
 
     #[test]
     fn parses_open_graph() {

@@ -1,14 +1,16 @@
 //! Swift-facing API (UniFFI). The UI pulls snapshots (`chats`, `messages`, …)
 //! and the core calls `CoreListener::on_change` whenever something changed.
 
+use crate::adapters::storage::JsonChats;
+use crate::adapters::web::WebPreviews;
+use crate::adapters::{audio, whatsapp::media};
+use crate::application::previews::{self, Preview};
+use crate::application::{AppState, Avatar, Status};
 use crate::backend::{self, Command, Shared};
 use crate::domain::{
     LinkPreview, Media, MediaKind, Msg, Quote, is_group, is_media_placeholder, media_label,
     pretty_jid,
 };
-use crate::preview::Preview;
-use crate::store::{AppState, Avatar, Status};
-use crate::{audio, media};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc as std_mpsc;
@@ -457,8 +459,10 @@ impl WaCore {
             .try_init();
         let listener: Arc<dyn CoreListener> = Arc::from(listener);
         let notify: backend::Notify = Arc::new(move || listener.on_change());
-        let state: Shared = Arc::new(Mutex::new(AppState::load()));
-        let tx = backend::spawn(state.clone(), notify.clone());
+        let state: Shared = Arc::new(Mutex::new(AppState::load(Arc::new(
+            JsonChats::in_data_dir(),
+        ))));
+        let tx = backend::spawn(state.clone(), Arc::new(WebPreviews), notify.clone());
         let playback = Arc::new(Mutex::new(PlaybackState::default()));
         let audio_tx = spawn_audio(playback.clone(), notify);
         Arc::new(Self {
@@ -655,9 +659,9 @@ impl WaCore {
     /// is new (call that after a pause in typing, not on every key); without, only reports
     /// what is known. `None` when there is no link or the page has nothing to show.
     pub fn composer_link(&self, text: String, fetch: bool) -> Option<DraftLink> {
-        let link = crate::preview::first_link(&text)?.to_string();
+        let link = crate::domain::first_link(&text)?.to_string();
         let mut st = self.state.lock().unwrap();
-        if fetch && crate::backend::claim_preview(&mut st, &link) {
+        if fetch && previews::claim(&mut st, &link) {
             let _ = self.tx.send(Command::FetchPreview { link: link.clone() });
         }
         match st.previews.get(&link)? {
