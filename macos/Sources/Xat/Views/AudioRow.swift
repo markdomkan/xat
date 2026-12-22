@@ -32,7 +32,8 @@ struct AudioRow: View {
             Waveform(levels: Array(media.waveform), seed: message.id, progress: progress, tint: tint) { fraction in
                 model.seek(message, to: fraction)
             }
-            .frame(width: 170, height: 26)
+            .frame(minWidth: 40, idealWidth: 170, maxWidth: 170)
+            .frame(height: 26)
             Text(
                 media.askingPhone
                     ? "Asking your phone…"
@@ -54,14 +55,15 @@ struct Waveform: View {
     let onSeek: (Double) -> Void
     @State private var dragging: Double?
 
-    private let barCount = 36
+    private let maxBars = 36
+    private let gap: CGFloat = 2
+    private let minBarWidth: CGFloat = 1.5
 
     var body: some View {
-        let bars = resampled
         let shown = dragging ?? progress
         GeometryReader { geo in
-            let gap: CGFloat = 2
-            let w = max(1.5, (geo.size.width - CGFloat(bars.count - 1) * gap) / CGFloat(bars.count))
+            let bars = resampled(to: barCount(in: geo.size.width))
+            let w = max(minBarWidth, (geo.size.width - CGFloat(bars.count - 1) * gap) / CGFloat(bars.count))
             HStack(alignment: .center, spacing: gap) {
                 ForEach(bars.indices, id: \.self) { i in
                     Capsule()
@@ -83,8 +85,13 @@ struct Waveform: View {
         }
     }
 
+    /// Fewer bars when there is no room for all of them.
+    private func barCount(in width: CGFloat) -> Int {
+        min(maxBars, max(1, Int((width + gap) / (minBarWidth + gap))))
+    }
+
     /// Real levels squeezed to `barCount` bars (peak per bucket); a stable placeholder until they're known.
-    private var resampled: [CGFloat] {
+    private func resampled(to barCount: Int) -> [CGFloat] {
         guard !levels.isEmpty else {
             var h: UInt64 = 1_469_598_103_934_665_603
             for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1_099_511_628_211 }
