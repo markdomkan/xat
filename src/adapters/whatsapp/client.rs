@@ -224,6 +224,10 @@ impl WhatsApp for Account {
     }
 
     async fn set_online(&self, online: bool) -> Result<(), WhatsAppError> {
+        // While the QR code is shown there is a connection, but no account to announce.
+        if !self.0.is_logged_in() {
+            return Err(WhatsAppError("not logged in".into()));
+        }
         let presence = self.0.presence();
         let set = if online {
             presence.set_available().await
