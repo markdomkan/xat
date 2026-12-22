@@ -17,22 +17,13 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Without debug symbols everything compiles and links faster, and the caches are smaller.
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
-  rust:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
-      - run: cargo fmt --check
-      - run: sudo apt-get update -q && sudo apt-get install -y -q libasound2-dev
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
-
-  # The view models and their tests do not need Windows. The window itself does: only build.yml compiles it.
-  csharp:
+  # One job for both, because the C# tests need the core that the Rust ones compile. The view models and
+  # their tests do not need Windows. The window itself does: only build.yml compiles it.
+  rust-csharp:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -40,11 +31,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+      - run: cargo fmt --check
       - run: dotnet format whitespace windows --folder --verify-no-changes
-      - run: rustup update stable --no-self-update && rustup default stable
       - run: sudo apt-get update -q && sudo apt-get install -y -q libasound2-dev
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --locked --lib --no-default-features
+        with:
+          # The script installs a tool that the cache keeps.
+          key: ${{ hashFiles('windows/bindings.ps1') }}
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --lib
       - run: ./windows/bindings.ps1 -Library target/debug/libxat_core.so
         shell: pwsh
       - run: dotnet test windows/Xat.Tests
