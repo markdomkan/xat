@@ -10,10 +10,11 @@ use crate::application::commands::{Command, Context, Notify, Shared};
 use crate::application::opening::{self, AfterDownload};
 use crate::application::ports::HistoryAnchor;
 use crate::application::previews::{self, Preview};
+use crate::application::reactions;
 use crate::application::{AppState, Avatar, Status};
 use crate::domain::{
-    LinkPreview, Media, MediaKind, Msg, Quote, is_group, is_media_placeholder, media_label,
-    person_color, pretty_jid,
+    LinkPreview, Media, MediaKind, Msg, QUICK_REACTIONS, Quote, emoji_sections, group_reactions,
+    is_group, is_media_placeholder, media_label, person_color, pretty_jid,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -111,6 +112,32 @@ pub struct MessageItem {
     pub quote: Option<QuoteItem>,
     /// Preview card of a link in the text.
     pub link: Option<LinkItem>,
+    pub can_react: bool,
+    /// Grouped by emoji, the most used first.
+    pub reactions: Vec<ReactionItem>,
+}
+
+/// The people who reacted to a message with the same emoji.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct ReactionItem {
+    pub emoji: String,
+    /// We are one of them.
+    pub mine: bool,
+    /// "You" for us.
+    pub names: Vec<String>,
+}
+
+/// A section of the list of emojis.
+#[derive(uniffi::Record, Clone)]
+pub struct EmojiGroup {
+    pub name: String,
+    pub emojis: Vec<EmojiItem>,
+}
+
+#[derive(uniffi::Record, Clone)]
+pub struct EmojiItem {
+    pub emoji: String,
+    pub name: String,
 }
 
 /// A downloaded file the app has to open.
@@ -301,6 +328,21 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
     }
 }
 
+fn reaction_items(st: &AppState, m: &Msg) -> Vec<ReactionItem> {
+    let name = |person: &Option<&str>| match person {
+        Some(jid) => st.data.display_name(&st.data.canonical(jid)),
+        None => "You".to_string(),
+    };
+    group_reactions(&m.reactions)
+        .iter()
+        .map(|g| ReactionItem {
+            emoji: g.emoji.to_string(),
+            mine: g.people.contains(&None),
+            names: g.people.iter().map(name).collect(),
+        })
+        .collect()
+}
+
 impl WaCore {
     fn with_file(&self, chat: String, id: String, what: AfterDownload) {
         let mut st = self.state.lock().unwrap();
@@ -362,7 +404,7 @@ impl WaCore {
         );
     }
 
-    /// Messages saved before replies and link previews were supported have neither, and our own
+    /// Messages saved before replies, link previews and reactions were supported have none, and our own
     /// ones had the time of this computer's clock, which may be wrong. Ask the
     /// phone once per chat to resend the recent history; the copies fill them in (see `push_message`).
     fn sync_quotes(&self, jid: &str) {
@@ -387,7 +429,9 @@ impl WaCore {
         if needs_times {
             chat.times_synced = true;
         }
-        if chat.quotes_synced && !needs_links && !needs_times {
+        let needs_reactions = !chat.reactions_synced;
+        chat.reactions_synced = true;
+        if chat.quotes_synced && !needs_links && !needs_times && !needs_reactions {
             return;
         }
         chat.quotes_synced = true;
@@ -587,6 +631,8 @@ impl WaCore {
                     } else {
                         m.link.as_ref().map(link_item)
                     },
+                    can_react: m.can_react(),
+                    reactions: reaction_items(&st, m),
                 }
             })
             .collect()
@@ -727,6 +773,38 @@ impl WaCore {
                 text,
             });
         }
+    }
+
+    /// React to a message, or remove our reaction if it already is that emoji.
+    pub fn toggle_reaction(&self, jid: String, id: String, emoji: String) {
+        let changed = reactions::toggle(&mut self.state.lock().unwrap(), &jid, &id, &emoji);
+        if changed {
+            let _ = self.tx.send(Command::React { chat: jid, id });
+            (self.notify)();
+        }
+    }
+
+    /// The emojis to offer first.
+    pub fn quick_reactions(&self) -> Vec<String> {
+        QUICK_REACTIONS.map(String::from).to_vec()
+    }
+
+    /// Every emoji, or the ones whose English name contains `query`.
+    pub fn emojis(&self, query: String) -> Vec<EmojiGroup> {
+        emoji_sections(&query)
+            .into_iter()
+            .map(|section| EmojiGroup {
+                name: section.name.to_string(),
+                emojis: section
+                    .emojis
+                    .into_iter()
+                    .map(|e| EmojiItem {
+                        emoji: e.as_str().to_string(),
+                        name: e.name().to_string(),
+                    })
+                    .collect(),
+            })
+            .collect()
     }
 
     pub fn delete_for_everyone(&self, jid: String, id: String) {
@@ -977,6 +1055,32 @@ mod tests {
         );
         let unknown = quote_item(&st, GROUP, &quote("34600000002@s.whatsapp.net", "hi"));
         assert_eq!(unknown.sender_name, "+34600000002");
+    }
+
+    #[test]
+    fn reactions_name_their_people() {
+        let mut st = AppState::default();
+        st.data.set_name(ANA, "Ana", true);
+        let m: Msg = serde_json::from_value(serde_json::json!({
+            "id": "a", "from_me": false, "sender": null, "text": "hi", "ts": 1, "reactions": [
+                {"emoji": "👍", "ts": 1},
+                {"emoji": "👍", "ts": 2, "sender_jid": ANA},
+                {"emoji": "🙏", "ts": 3, "sender_jid": "34600000002@s.whatsapp.net"},
+            ]
+        }))
+        .unwrap();
+        let item = |emoji: &str, mine, names: &[&str]| ReactionItem {
+            emoji: emoji.into(),
+            mine,
+            names: names.iter().map(|n| n.to_string()).collect(),
+        };
+        assert_eq!(
+            reaction_items(&st, &m),
+            [
+                item("👍", true, &["You", "Ana"]),
+                item("🙏", false, &["+34600000002"])
+            ]
+        );
     }
 
     #[test]

@@ -10,6 +10,7 @@ pub mod opening;
 pub mod ports;
 pub mod presence;
 pub mod previews;
+pub mod reactions;
 mod state;
 
 pub use state::{AppState, Avatar, Status};

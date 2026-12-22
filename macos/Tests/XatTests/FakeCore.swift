@@ -47,6 +47,12 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
     }
     func composerLink(text: String, fetch: Bool) -> DraftLink? { text.isEmpty ? nil : link }
     func editMessage(jid: String, id: String, text: String) { calls.append("edit \(id) \(text)") }
+    func toggleReaction(jid: String, id: String, emoji: String) { calls.append("react \(id) \(emoji)") }
+    func quickReactions() -> [String] { ["👍", "🙏"] }
+    func emojis(query: String) -> [EmojiGroup] {
+        calls.append("emojis \(query)")
+        return []
+    }
     func deleteForEveryone(jid: String, id: String) { calls.append("delete \(id) for everyone") }
     func deleteForMe(jid: String, id: String) { calls.append("delete \(id) for me") }
 
@@ -76,12 +82,13 @@ let ana = "34600000001@s.whatsapp.net"
 
 func message(
     _ id: String, _ text: String = "hi", ts: Int64 = 0, fromMe: Bool = false, sender: String? = nil,
-    deleted: Bool = false, sending: Bool = false
+    deleted: Bool = false, sending: Bool = false, reactions: [ReactionItem] = []
 ) -> MessageItem {
     MessageItem(
         id: id, fromMe: fromMe, senderName: sender, senderJid: nil, senderColor: 0, senderAvatarPath: nil,
         text: text, summary: text, ts: ts, edited: false, deleted: deleted, sending: sending, media: nil,
-        canEdit: false, canDeleteForEveryone: false, quote: nil, link: nil)
+        canEdit: false, canDeleteForEveryone: false, quote: nil, link: nil, canReact: !deleted && !sending,
+        reactions: reactions)
 }
 
 func chat(_ jid: String, unread: UInt32 = 0) -> ChatItem {

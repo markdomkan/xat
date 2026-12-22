@@ -1,5 +1,6 @@
 //! A message and the rules that only depend on it.
 
+use super::reaction::Reaction;
 use serde::{Deserialize, Serialize};
 
 /// How long after sending a message its text can be edited, in seconds.
@@ -36,6 +37,9 @@ pub struct Msg {
     /// Preview card of the first link in the text, as the sender's app built it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<LinkPreview>,
+    /// Includes the removed ones (see `Reaction::emoji`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reactions: Vec<Reaction>,
 }
 
 /// Link preview carried inside a text message (`ExtendedTextMessage`): WhatsApp
@@ -120,6 +124,21 @@ impl Msg {
     /// WhatsApp has accepted it (or sent it to us), so it has its final id.
     pub fn has_server_id(&self) -> bool {
         !self.id.starts_with(LOCAL_ID)
+    }
+
+    pub fn can_react(&self) -> bool {
+        self.has_server_id() && !self.deleted && !self.waiting
+    }
+
+    /// Our own reaction, also if it was removed.
+    pub fn my_reaction(&self) -> Option<&Reaction> {
+        self.reactions.iter().find(|r| r.sender_jid.is_none())
+    }
+
+    /// Put our own reaction, or none, whatever there was before.
+    pub fn set_my_reaction(&mut self, reaction: Option<Reaction>) {
+        self.reactions.retain(|r| r.sender_jid.is_some());
+        self.reactions.extend(reaction);
     }
 
     pub fn can_edit(&self, now: i64) -> bool {

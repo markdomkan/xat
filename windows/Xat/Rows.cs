@@ -30,11 +30,16 @@ public sealed class MessageVM : MessageRow
 
     // Bubble
     public HorizontalAlignment Alignment => Item.FromMe ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-    public Thickness BubbleMargin => Item.FromMe ? new Thickness(80, 2, 0, 2) : new Thickness(0, 2, 80, 2);
+    public Thickness BubbleMargin => Item.FromMe ? new Thickness(40, 2, 0, 2) : new Thickness(0, 2, 40, 2);
     public Thickness BubblePadding => IsSticker ? new Thickness(0) : new Thickness(10, 6, 10, 6);
     public Brush Bubble => IsSticker ? Ui.Transparent : Item.FromMe ? Ui.Outgoing : Ui.Res("CardBackgroundFillColorDefaultBrush");
     public Brush BubbleStroke => IsSticker || Item.FromMe ? Ui.Transparent : Ui.Res("CardStrokeColorDefaultBrush");
     public Brush SenderBrush => Ui.Rgb(Item.SenderColor);
+
+    // Reactions
+    /// The button to react goes on the side of the bubble that has room.
+    public int ReactColumn => Item.FromMe ? 0 : 2;
+    public Brush ReactionsStroke => HasMyReaction ? Ui.Accent : Ui.Res("CardStrokeColorDefaultBrush");
 
     // Quoted message. White on the green outgoing bubble, otherwise the author's colour (accent for "You").
     public Brush QuoteAccent => OnGreen ? Ui.OnOutgoing : Quote is { FromMe: false } q ? Ui.Rgb(q.SenderColor) : Ui.Accent;

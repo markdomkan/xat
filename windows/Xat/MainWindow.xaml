@@ -166,113 +166,140 @@
                           Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                     <TextBlock Text="{x:Bind DayLabel}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                   </Border>
-                  <Border HorizontalAlignment="{x:Bind Alignment}" MaxWidth="520" Margin="{x:Bind BubbleMargin}" Padding="{x:Bind BubblePadding}"
-                          CornerRadius="12" Background="{x:Bind Bubble}" BorderBrush="{x:Bind BubbleStroke}" BorderThickness="1">
-                    <StackPanel Spacing="4">
-                      <TextBlock Visibility="{x:Bind ShowsSender}" Text="{x:Bind Sender}" FontWeight="SemiBold" FontSize="12" Foreground="{x:Bind SenderBrush}" />
+                  <Grid HorizontalAlignment="{x:Bind Alignment}" Margin="{x:Bind BubbleMargin}" Background="Transparent"
+                        PointerEntered="OnMessagePointerEntered" PointerExited="OnMessagePointerExited">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Border Grid.Column="1" MaxWidth="520" Padding="{x:Bind BubblePadding}"
+                            CornerRadius="12" Background="{x:Bind Bubble}" BorderBrush="{x:Bind BubbleStroke}" BorderThickness="1">
+                      <StackPanel Spacing="4">
+                        <TextBlock Visibility="{x:Bind ShowsSender}" Text="{x:Bind Sender}" FontWeight="SemiBold" FontSize="12" Foreground="{x:Bind SenderBrush}" />
 
-                      <!-- Quoted message: click to jump to the original -->
-                      <Grid Visibility="{x:Bind HasQuote}" CornerRadius="8" Background="{x:Bind QuoteBackground}" ColumnSpacing="8"
-                            Tapped="OnQuoteTapped" ToolTipService.ToolTip="Show original message">
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="3" />
-                          <ColumnDefinition Width="*" />
-                          <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Rectangle Fill="{x:Bind QuoteAccent}" />
-                        <StackPanel Grid.Column="1" Padding="0,5,8,5" Spacing="1">
-                          <TextBlock Text="{x:Bind QuoteSender}" FontWeight="SemiBold" FontSize="12" Foreground="{x:Bind QuoteAccent}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Text="{x:Bind QuoteText}" FontSize="12" Foreground="{x:Bind QuoteTextBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                        <Image Grid.Column="2" Visibility="{x:Bind HasQuoteThumb}" Source="{x:Bind QuoteThumb}" Width="40" Height="40" Margin="0,4,4,4" Stretch="UniformToFill" />
-                      </Grid>
-
-                      <!-- Image / sticker / video -->
-                      <Grid Visibility="{x:Bind IsVisual}" Width="{x:Bind VisualWidth}" Height="{x:Bind VisualHeight}" CornerRadius="8"
-                            Background="{ThemeResource SubtleFillColorSecondaryBrush}" Tapped="OnVisualTapped">
-                        <Image Source="{x:Bind Visual}" Stretch="UniformToFill" />
-                        <Border Visibility="{x:Bind ShowsPlay}" Width="52" Height="52" CornerRadius="26" Background="#99000000"
-                                HorizontalAlignment="Center" VerticalAlignment="Center">
-                          <FontIcon Glyph="{x:Bind VisualGlyph}" Foreground="White" FontSize="20" />
-                        </Border>
-                        <ProgressRing IsActive="{x:Bind Downloading}" Width="36" Height="36" />
-                        <Border Visibility="{x:Bind AskingPhone}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
-                                HorizontalAlignment="Center" VerticalAlignment="Top">
-                          <TextBlock Text="Asking your phone…" Foreground="White" FontSize="12" />
-                        </Border>
-                        <Border Visibility="{x:Bind ShowsDuration}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
-                                HorizontalAlignment="Left" VerticalAlignment="Bottom">
-                          <TextBlock Text="{x:Bind DurationText}" Foreground="White" FontSize="12" />
-                        </Border>
-                      </Grid>
-
-                      <!-- Audio / voice note -->
-                      <Grid Visibility="{x:Bind IsAudio}" ColumnSpacing="10" Width="260">
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="Auto" />
-                          <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Button Click="OnPlayClicked" Width="40" Height="40" CornerRadius="20" Padding="0" Style="{StaticResource AccentButtonStyle}">
-                          <Grid>
-                            <FontIcon Glyph="{x:Bind local:Ui.PlayGlyph(IsPlaying), Mode=OneWay}" Visibility="{x:Bind ShowsPlayButton}" FontSize="14" />
-                            <ProgressRing IsActive="{x:Bind Downloading}" Width="18" Height="18" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
-                          </Grid>
-                        </Button>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                          <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="1" />
-                          <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="{x:Bind AudioGlyph}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind AudioTime, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <!-- Quoted message: click to jump to the original -->
+                        <Grid Visibility="{x:Bind HasQuote}" CornerRadius="8" Background="{x:Bind QuoteBackground}" ColumnSpacing="8"
+                              Tapped="OnQuoteTapped" ToolTipService.ToolTip="Show original message">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <Rectangle Fill="{x:Bind QuoteAccent}" />
+                          <StackPanel Grid.Column="1" Padding="0,5,8,5" Spacing="1">
+                            <TextBlock Text="{x:Bind QuoteSender}" FontWeight="SemiBold" FontSize="12" Foreground="{x:Bind QuoteAccent}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind QuoteText}" FontSize="12" Foreground="{x:Bind QuoteTextBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                           </StackPanel>
-                        </StackPanel>
-                      </Grid>
+                          <Image Grid.Column="2" Visibility="{x:Bind HasQuoteThumb}" Source="{x:Bind QuoteThumb}" Width="40" Height="40" Margin="0,4,4,4" Stretch="UniformToFill" />
+                        </Grid>
 
-                      <!-- Document -->
-                      <Grid Visibility="{x:Bind IsDocument}" ColumnSpacing="10" MinWidth="240">
-                        <Grid.ColumnDefinitions>
-                          <ColumnDefinition Width="Auto" />
-                          <ColumnDefinition Width="*" />
-                          <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="&#xE8A5;" FontSize="28" Foreground="{StaticResource WaAccentBrush}" />
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                          <TextBlock Text="{x:Bind FileName}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Text="{x:Bind FileSize}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                        <Button Grid.Column="2" Content="{x:Bind DocumentAction}" Click="OnDocClicked" VerticalAlignment="Center" />
-                      </Grid>
+                        <!-- Image / sticker / video -->
+                        <Grid Visibility="{x:Bind IsVisual}" Width="{x:Bind VisualWidth}" Height="{x:Bind VisualHeight}" CornerRadius="8"
+                              Background="{ThemeResource SubtleFillColorSecondaryBrush}" Tapped="OnVisualTapped">
+                          <Image Source="{x:Bind Visual}" Stretch="UniformToFill" />
+                          <Border Visibility="{x:Bind ShowsPlay}" Width="52" Height="52" CornerRadius="26" Background="#99000000"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <FontIcon Glyph="{x:Bind VisualGlyph}" Foreground="White" FontSize="20" />
+                          </Border>
+                          <ProgressRing IsActive="{x:Bind Downloading}" Width="36" Height="36" />
+                          <Border Visibility="{x:Bind AskingPhone}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
+                                  HorizontalAlignment="Center" VerticalAlignment="Top">
+                            <TextBlock Text="Asking your phone…" Foreground="White" FontSize="12" />
+                          </Border>
+                          <Border Visibility="{x:Bind ShowsDuration}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
+                                  HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                            <TextBlock Text="{x:Bind DurationText}" Foreground="White" FontSize="12" />
+                          </Border>
+                        </Grid>
 
-                      <!-- Link preview: click to open in the browser -->
-                      <StackPanel Visibility="{x:Bind HasLink}" CornerRadius="8" Background="{x:Bind QuoteBackground}" MinWidth="240"
-                                  Tapped="OnLinkTapped" ToolTipService.ToolTip="{x:Bind LinkUrl}">
-                        <Image Visibility="{x:Bind HasLinkBanner}" Source="{x:Bind LinkBanner}" Height="150" Stretch="UniformToFill" />
-                        <Grid ColumnSpacing="10" Padding="8">
+                        <!-- Audio / voice note -->
+                        <Grid Visibility="{x:Bind IsAudio}" ColumnSpacing="10" Width="260">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                           </Grid.ColumnDefinitions>
-                          <Border Visibility="{x:Bind HasLinkThumb}" Width="56" Height="56" CornerRadius="6" VerticalAlignment="Top">
-                            <Image Source="{x:Bind LinkThumb}" Stretch="UniformToFill" />
-                          </Border>
-                          <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Visibility="{x:Bind HasLinkTitle}" Text="{x:Bind LinkTitle}" FontWeight="SemiBold" Foreground="{x:Bind LinkTitleBrush}"
-                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Visibility="{x:Bind HasLinkDescription}" Text="{x:Bind LinkDescription}" FontSize="12" Foreground="{x:Bind QuoteTextBrush}"
-                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{x:Bind LinkDomain}" FontSize="11" Foreground="{x:Bind QuoteTextBrush}" TextTrimming="CharacterEllipsis" />
+                          <Button Click="OnPlayClicked" Width="40" Height="40" CornerRadius="20" Padding="0" Style="{StaticResource AccentButtonStyle}">
+                            <Grid>
+                              <FontIcon Glyph="{x:Bind local:Ui.PlayGlyph(IsPlaying), Mode=OneWay}" Visibility="{x:Bind ShowsPlayButton}" FontSize="14" />
+                              <ProgressRing IsActive="{x:Bind Downloading}" Width="18" Height="18" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                            </Grid>
+                          </Button>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                            <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="1" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <FontIcon Glyph="{x:Bind AudioGlyph}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                              <TextBlock Text="{x:Bind AudioTime, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
                           </StackPanel>
                         </Grid>
-                      </StackPanel>
 
-                      <!-- Text -->
-                      <TextBlock Visibility="{x:Bind HasText}" Text="{x:Bind Text}" TextWrapping="Wrap"
-                                 FontStyle="{x:Bind TextStyle}" Foreground="{x:Bind TextBrush}" />
+                        <!-- Document -->
+                        <Grid Visibility="{x:Bind IsDocument}" ColumnSpacing="10" MinWidth="240">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <FontIcon Glyph="&#xE8A5;" FontSize="28" Foreground="{StaticResource WaAccentBrush}" />
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind FileName}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind FileSize}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                          </StackPanel>
+                          <Button Grid.Column="2" Content="{x:Bind DocumentAction}" Click="OnDocClicked" VerticalAlignment="Center" />
+                        </Grid>
 
-                      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                        <TextBlock Text="{x:Bind Meta}" FontSize="11" Foreground="{x:Bind MetaBrush}" />
+                        <!-- Link preview: click to open in the browser -->
+                        <StackPanel Visibility="{x:Bind HasLink}" CornerRadius="8" Background="{x:Bind QuoteBackground}" MinWidth="240"
+                                    Tapped="OnLinkTapped" ToolTipService.ToolTip="{x:Bind LinkUrl}">
+                          <Image Visibility="{x:Bind HasLinkBanner}" Source="{x:Bind LinkBanner}" Height="150" Stretch="UniformToFill" />
+                          <Grid ColumnSpacing="10" Padding="8">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="Auto" />
+                              <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Visibility="{x:Bind HasLinkThumb}" Width="56" Height="56" CornerRadius="6" VerticalAlignment="Top">
+                              <Image Source="{x:Bind LinkThumb}" Stretch="UniformToFill" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Spacing="2">
+                              <TextBlock Visibility="{x:Bind HasLinkTitle}" Text="{x:Bind LinkTitle}" FontWeight="SemiBold" Foreground="{x:Bind LinkTitleBrush}"
+                                         TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Visibility="{x:Bind HasLinkDescription}" Text="{x:Bind LinkDescription}" FontSize="12" Foreground="{x:Bind QuoteTextBrush}"
+                                         TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{x:Bind LinkDomain}" FontSize="11" Foreground="{x:Bind QuoteTextBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                          </Grid>
+                        </StackPanel>
+
+                        <!-- Text -->
+                        <TextBlock Visibility="{x:Bind HasText}" Text="{x:Bind Text}" TextWrapping="Wrap"
+                                   FontStyle="{x:Bind TextStyle}" Foreground="{x:Bind TextBrush}" />
+
+                        <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                          <TextBlock Text="{x:Bind Meta}" FontSize="11" Foreground="{x:Bind MetaBrush}" />
+                        </StackPanel>
                       </StackPanel>
-                    </StackPanel>
-                  </Border>
+                    </Border>
+
+                    <!-- Beside the bubble, visible while the pointer is over the message -->
+                    <Button Grid.Column="{x:Bind ReactColumn}" Opacity="0" IsTabStop="False" Visibility="{x:Bind CanReact}" Click="OnReactClicked"
+                            Width="32" Height="32" Margin="4,0" Padding="0" CornerRadius="16" Background="Transparent" BorderThickness="0"
+                            VerticalAlignment="Center" ToolTipService.ToolTip="React" AutomationProperties.Name="React">
+                      <FontIcon Glyph="&#xE76E;" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Button>
+
+                    <!-- Over the lower edge of the bubble: click to see who reacted -->
+                    <Button Grid.Row="1" Grid.Column="1" Visibility="{x:Bind HasReactions}" Click="OnReactionsClicked"
+                            HorizontalAlignment="{x:Bind Alignment}" Margin="10,-6,10,0" Padding="8,1,8,2" MinWidth="0" MinHeight="0" CornerRadius="12"
+                            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{x:Bind ReactionsStroke}" BorderThickness="1"
+                            ToolTipService.ToolTip="See who reacted">
+                      <TextBlock Text="{x:Bind ReactionsText}" FontSize="13" />
+                    </Button>
+                  </Grid>
                 </StackPanel>
               </DataTemplate>
             </ListView.ItemTemplate>

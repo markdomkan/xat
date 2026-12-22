@@ -175,6 +175,7 @@ mod tests {
             ("hello", Some("Ana"))
         );
         assert!(m.media.is_none() && m.quote.is_none() && m.link.is_none() && !m.deleted);
+        assert!(m.reactions.is_empty());
     }
 
     #[test]

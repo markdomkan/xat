@@ -2,8 +2,8 @@
 
 use super::{media, reupload};
 use crate::application::ports::{
-    DownloadError, ExpiredMedia, Fetched, HistoryAnchor, Outgoing, ReplyTo, SentMedia, WhatsApp,
-    WhatsAppError,
+    DownloadError, ExpiredMedia, Fetched, HistoryAnchor, Outgoing, ReactionTarget, ReplyTo,
+    SentMedia, WhatsApp, WhatsAppError,
 };
 use crate::domain::Media;
 use std::sync::Arc;
@@ -135,6 +135,20 @@ impl WhatsApp for Account {
         let body = wa::Message::text(text);
         self.0
             .edit_message(parse(chat)?, id.to_string(), body)
+            .await
+            .map_err(error)?;
+        Ok(())
+    }
+
+    async fn react(&self, target: &ReactionTarget, emoji: &str) -> Result<(), WhatsAppError> {
+        let key = wa::MessageKey {
+            remote_jid: Some(target.chat.clone()),
+            from_me: Some(target.from_me),
+            id: Some(target.id.clone()),
+            participant: target.participant.clone(),
+        };
+        self.0
+            .send_reaction(parse(&target.chat)?, key, emoji)
             .await
             .map_err(error)?;
         Ok(())
