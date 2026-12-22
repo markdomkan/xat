@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Bring the main window to the front, even if it was closed. Returns false if there is none yet.
-    @discardableResult
+    @MainActor @discardableResult
     static func showMainWindow() -> Bool {
         guard let window = NSApp.windows.first(where: { $0.canBecomeMain || $0.isMiniaturized }) else { return false }
         NSApp.activate()
