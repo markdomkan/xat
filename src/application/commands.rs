@@ -1,0 +1,174 @@
+//! What the user can ask for. Each command runs on its own and leaves its result in the state.
+
+use super::ports::{HistoryAnchor, LinkPreviews, MediaFiles, WhatsApp};
+use super::{AppState, media, messages, previews};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tokio::sync::Semaphore;
+
+pub type Shared = Arc<Mutex<AppState>>;
+/// Called whenever the state changed and the UI should redraw.
+pub type Notify = Arc<dyn Fn() + Send + Sync>;
+
+pub enum Command {
+    /// `reply_to` is the id of the message being answered, if any; `preview` attaches the
+    /// preview card of the first link in the text.
+    Send {
+        chat: String,
+        text: String,
+        reply_to: Option<String>,
+        preview: bool,
+    },
+    /// Build the preview of a link typed in the composer (already marked as loading).
+    FetchPreview {
+        link: String,
+    },
+    SendFile {
+        chat: String,
+        path: PathBuf,
+        caption: String,
+        reply_to: Option<String>,
+    },
+    SendVoice {
+        chat: String,
+        samples: Vec<f32>,
+        rate: u32,
+        reply_to: Option<String>,
+    },
+    Download {
+        chat: String,
+        id: String,
+    },
+    FetchAvatar {
+        jid: String,
+    },
+    Edit {
+        chat: String,
+        id: String,
+        text: String,
+    },
+    DeleteForEveryone {
+        chat: String,
+        id: String,
+    },
+    DeleteForMe {
+        chat: String,
+        id: String,
+        from_me: bool,
+        sender: Option<String>,
+        ts: i64,
+    },
+    /// Ask the phone to resend `count` messages older than the anchor message.
+    FetchHistory {
+        chat: String,
+        anchor: HistoryAnchor,
+        count: i32,
+    },
+    /// (message id, sender jid for group messages)
+    MarkRead {
+        chat: String,
+        ids: Vec<(String, Option<String>)>,
+    },
+}
+
+/// What every command works with.
+#[derive(Clone)]
+pub struct Context {
+    pub state: Shared,
+    pub links: Arc<dyn LinkPreviews>,
+    pub files: Arc<dyn MediaFiles>,
+    pub repaint: Notify,
+    // Limits so scrolling a long chat list doesn't fire hundreds of requests at once.
+    pub pictures: Arc<Semaphore>,
+    pub downloads: Arc<Semaphore>,
+}
+
+impl Context {
+    pub fn new(
+        state: Shared,
+        links: Arc<dyn LinkPreviews>,
+        files: Arc<dyn MediaFiles>,
+        repaint: Notify,
+    ) -> Self {
+        Self {
+            state,
+            links,
+            files,
+            repaint,
+            pictures: Arc::new(Semaphore::new(4)),
+            downloads: Arc::new(Semaphore::new(3)),
+        }
+    }
+
+    pub fn toast(&self, text: impl Into<String>) {
+        self.state.lock().unwrap().toast = Some(text.into());
+    }
+}
+
+pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
+    match command {
+        Command::Send {
+            chat,
+            text,
+            reply_to,
+            preview,
+        } => messages::send_text(cx, whatsapp, &chat, &text, reply_to, preview).await,
+        Command::FetchPreview { link } => previews::fetch(&cx.state, cx.links.clone(), link).await,
+        Command::SendFile {
+            chat,
+            path,
+            caption,
+            reply_to,
+        } => {
+            let files = cx.files.clone();
+            match tokio::task::spawn_blocking(move || files.prepare(&path)).await {
+                Ok(Ok(file)) => {
+                    messages::send_file(cx, whatsapp, &chat, file, caption, reply_to).await
+                }
+                Ok(Err(e)) => cx.toast(format!("Could not read file: {e}")),
+                Err(e) => cx.toast(format!("Could not read file: {e}")),
+            }
+        }
+        Command::SendVoice {
+            chat,
+            samples,
+            rate,
+            reply_to,
+        } => {
+            let files = cx.files.clone();
+            match tokio::task::spawn_blocking(move || files.encode_voice(&samples, rate)).await {
+                Ok(Ok(file)) => {
+                    messages::send_file(cx, whatsapp, &chat, file, String::new(), reply_to).await
+                }
+                Ok(Err(e)) => cx.toast(format!("Could not encode audio: {e}")),
+                Err(e) => cx.toast(format!("Could not encode audio: {e}")),
+            }
+        }
+        Command::Download { chat, id } => media::download(cx, whatsapp, &chat, &id).await,
+        Command::FetchAvatar { jid } => media::fetch_picture(cx, whatsapp, &jid).await,
+        Command::MarkRead { chat, ids } => messages::mark_read(whatsapp, &chat, ids).await,
+        Command::FetchHistory {
+            chat,
+            anchor,
+            count,
+        } => {
+            if let Err(e) = whatsapp.request_history(&chat, &anchor, count).await {
+                log::warn!("history request failed: {e}");
+            }
+        }
+        Command::Edit { chat, id, text } => messages::edit(cx, whatsapp, &chat, &id, &text).await,
+        Command::DeleteForEveryone { chat, id } => {
+            messages::delete_for_everyone(cx, whatsapp, &chat, &id).await
+        }
+        Command::DeleteForMe {
+            chat,
+            id,
+            from_me,
+            sender,
+            ts,
+        } => {
+            messages::delete_for_me(cx, whatsapp, &chat, &id, from_me, sender.as_deref(), ts).await
+        }
+    }
+    (cx.repaint)();
+}

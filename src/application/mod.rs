@@ -1,6 +1,11 @@
 //! What Xat does, without knowing how: the state the apps show and the ports (`ports`) that
 //! the adapters implement.
 
+pub mod commands;
+#[cfg(test)]
+mod fakes;
+mod media;
+mod messages;
 pub mod ports;
 pub mod previews;
 mod state;

@@ -2,9 +2,9 @@
 //! what is needed to download it later, and building outgoing media messages.
 
 use crate::adapters::storage::{media_dir, safe_name};
+use crate::application::ports::Outgoing;
 use crate::domain::{Media, MediaKind};
 use base64::Engine;
-use std::path::{Path, PathBuf};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::upload::UploadResponse;
 use whatsapp_rust::waproto::codec;
@@ -180,7 +180,7 @@ pub fn stored_message(media: &Media) -> Option<wa::Message> {
 
 /// Download and decrypt the media of a stored message, writing it to the media
 /// directory. Returns the local path.
-pub async fn download(client: &Client, msg_id: &str, media: &Media) -> anyhow::Result<String> {
+pub async fn download(client: &Client, media: &Media) -> anyhow::Result<Vec<u8>> {
     let raw = B64.decode(&media.proto)?;
     let msg = codec::message_decode(&raw)?;
     let bytes = if let Some(m) = msg.image_message.as_option() {
@@ -196,9 +196,7 @@ pub async fn download(client: &Client, msg_id: &str, media: &Media) -> anyhow::R
     } else {
         anyhow::bail!("no downloadable media");
     };
-    let path = local_path(msg_id, media);
-    std::fs::write(&path, bytes)?;
-    Ok(path.to_string_lossy().into_owned())
+    Ok(bytes)
 }
 
 /// The CDN refused the stored reference (401/403/404/410). The library has already retried
@@ -207,6 +205,19 @@ pub async fn download(client: &Client, msg_id: &str, media: &Media) -> anyhow::R
 pub fn is_expired(err: &anyhow::Error) -> bool {
     use whatsapp_rust::ErrorChainExt;
     matches!(err.http_status(), Some(401 | 403 | 404 | 410))
+}
+
+/// What `Media::proto` keeps of an outgoing message.
+pub fn stored_proto(message: &wa::Message) -> String {
+    let mut message = message.clone();
+    if let Some(m) = message.image_message.as_option_mut() {
+        m.jpeg_thumbnail = None;
+    } else if let Some(m) = message.video_message.as_option_mut() {
+        m.jpeg_thumbnail = None;
+    } else if let Some(m) = message.document_message.as_option_mut() {
+        m.jpeg_thumbnail = None;
+    }
+    encode(message)
 }
 
 /// The media key of a stored message, needed to ask the phone to upload the media again.
@@ -248,187 +259,6 @@ pub fn with_direct_path(media: &Media, direct_path: &str) -> Option<String> {
         (m.direct_path, m.url) = (path, None);
     }
     Some(encode(msg))
-}
-
-pub fn local_path(msg_id: &str, media: &Media) -> PathBuf {
-    let ext = media
-        .file_name
-        .as_deref()
-        .and_then(|n| Path::new(n).extension())
-        .map(|e| e.to_string_lossy().into_owned())
-        .unwrap_or_else(|| ext_for_mime(&media.mime).to_string());
-    let stem = match &media.file_name {
-        // Keep the original document name so "open with" apps show something sensible.
-        Some(name) => format!(
-            "{}-{}",
-            safe_name(msg_id),
-            safe_name(
-                Path::new(name)
-                    .file_stem()
-                    .map(|s| s.to_string_lossy())
-                    .unwrap_or_default()
-                    .as_ref()
-            )
-        ),
-        None => safe_name(msg_id),
-    };
-    media_dir().join(format!("{stem}.{ext}"))
-}
-
-pub fn ext_for_mime(mime: &str) -> &'static str {
-    let m = mime.split(';').next().unwrap_or(mime).trim();
-    match m {
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/webp" => "webp",
-        "image/gif" => "gif",
-        "video/mp4" => "mp4",
-        "video/quicktime" => "mov",
-        "video/3gpp" => "3gp",
-        "audio/ogg" | "audio/opus" => "ogg",
-        "audio/mpeg" => "mp3",
-        "audio/mp4" | "audio/aac" | "audio/x-m4a" => "m4a",
-        "audio/wav" | "audio/x-wav" => "wav",
-        "application/pdf" => "pdf",
-        "application/zip" => "zip",
-        "text/plain" => "txt",
-        _ => "bin",
-    }
-}
-
-/// Decide how to send a file based on its extension.
-pub fn classify(path: &Path) -> (MediaKind, String) {
-    let ext = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    let (kind, mime) = match ext.as_str() {
-        "jpg" | "jpeg" => (MediaKind::Image, "image/jpeg"),
-        "png" => (MediaKind::Image, "image/png"),
-        "webp" => (MediaKind::Image, "image/webp"),
-        "mp4" | "m4v" => (MediaKind::Video, "video/mp4"),
-        "mov" => (MediaKind::Video, "video/quicktime"),
-        "mp3" => (MediaKind::Audio, "audio/mpeg"),
-        "m4a" | "aac" => (MediaKind::Audio, "audio/mp4"),
-        "ogg" | "opus" => (MediaKind::Audio, "audio/ogg; codecs=opus"),
-        "pdf" => (MediaKind::Document, "application/pdf"),
-        "gif" => (MediaKind::Document, "image/gif"),
-        "zip" => (MediaKind::Document, "application/zip"),
-        "txt" => (MediaKind::Document, "text/plain"),
-        "doc" => (MediaKind::Document, "application/msword"),
-        "docx" => (
-            MediaKind::Document,
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        ),
-        "xls" => (MediaKind::Document, "application/vnd.ms-excel"),
-        "xlsx" => (
-            MediaKind::Document,
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        ),
-        "ppt" => (MediaKind::Document, "application/vnd.ms-powerpoint"),
-        "pptx" => (
-            MediaKind::Document,
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        ),
-        _ => (MediaKind::Document, "application/octet-stream"),
-    };
-    (kind, mime.to_string())
-}
-
-/// Prepared outgoing file: bytes to upload plus what we know about it.
-pub struct Outgoing {
-    /// The user's file, shown if the local copy can't be written.
-    pub source: Option<PathBuf>,
-    pub kind: MediaKind,
-    pub mime: String,
-    pub data: Vec<u8>,
-    pub file_name: String,
-    pub width: u32,
-    pub height: u32,
-    pub seconds: u32,
-    pub thumbnail: Option<Vec<u8>>,
-    pub waveform: Option<Vec<u8>>,
-}
-
-/// Read a file and prepare it for sending (images are normalised to JPEG and
-/// get a thumbnail; big images are scaled down like WhatsApp does).
-pub fn prepare_file(path: &Path) -> anyhow::Result<Outgoing> {
-    let (mut kind, mut mime) = classify(path);
-    let mut data = std::fs::read(path)?;
-    let file_name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "file".into());
-    let (mut width, mut height, mut thumbnail) = (0, 0, None);
-
-    if kind == MediaKind::Image {
-        match image::load_from_memory(&data) {
-            Ok(img) => {
-                let too_big = img.width().max(img.height()) > 2560;
-                let img = if too_big {
-                    img.resize(2560, 2560, image::imageops::FilterType::Lanczos3)
-                } else {
-                    img
-                };
-                width = img.width();
-                height = img.height();
-                if mime != "image/jpeg" || too_big {
-                    data = to_jpeg(&img, 85)?;
-                    mime = "image/jpeg".into();
-                }
-                thumbnail = Some(to_jpeg(&img.thumbnail(100, 100), 60)?);
-            }
-            Err(_) => kind = MediaKind::Document,
-        }
-    }
-    if kind == MediaKind::Video {
-        thumbnail = video_thumbnail(path);
-    }
-    Ok(Outgoing {
-        source: Some(path.to_path_buf()),
-        kind,
-        mime,
-        data,
-        file_name,
-        width,
-        height,
-        seconds: 0,
-        thumbnail,
-        waveform: None,
-    })
-}
-
-fn to_jpeg(img: &image::DynamicImage, quality: u8) -> anyhow::Result<Vec<u8>> {
-    let mut out = Vec::new();
-    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
-    img.to_rgb8().write_with_encoder(enc)?;
-    Ok(out)
-}
-
-/// Best effort: grab a frame with ffmpeg if it happens to be installed.
-fn video_thumbnail(path: &Path) -> Option<Vec<u8>> {
-    let mut cmd = std::process::Command::new("ffmpeg");
-    cmd.args(["-loglevel", "error", "-ss", "0.5", "-i"])
-        .arg(path)
-        .args([
-            "-frames:v",
-            "1",
-            "-vf",
-            "scale=100:-2",
-            "-f",
-            "image2",
-            "-c:v",
-            "mjpeg",
-            "-",
-        ]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let out = cmd.output().ok()?;
-    (out.status.success() && !out.stdout.is_empty()).then_some(out.stdout)
 }
 
 pub fn media_type(kind: MediaKind) -> whatsapp_rust::download::MediaType {
@@ -549,34 +379,5 @@ mod tests {
             (Some("/new"), None)
         );
         assert_eq!(media_key(&Media { proto, ..media }), Some(vec![7; 32]));
-    }
-
-    #[test]
-    fn a_big_photo_is_sent_reduced_with_its_real_size() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("big.jpg");
-        image::RgbImage::new(3000, 1500).save(&path).unwrap();
-        let o = prepare_file(&path).unwrap();
-        let sent = image::load_from_memory(&o.data).unwrap();
-        assert_eq!((sent.width(), sent.height()), (2560, 1280));
-        assert_eq!((o.width, o.height), (2560, 1280));
-    }
-
-    #[test]
-    fn a_small_photo_is_sent_untouched() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("small.jpg");
-        image::RgbImage::new(300, 200).save(&path).unwrap();
-        let o = prepare_file(&path).unwrap();
-        assert_eq!(o.data, std::fs::read(&path).unwrap());
-        assert_eq!((o.width, o.height), (300, 200));
-    }
-
-    #[test]
-    fn a_file_with_an_image_name_goes_as_a_document() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("fake.png");
-        std::fs::write(&path, b"not an image").unwrap();
-        assert_eq!(prepare_file(&path).unwrap().kind, MediaKind::Document);
     }
 }

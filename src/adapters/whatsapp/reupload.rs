@@ -6,6 +6,7 @@
 //! own device (`number:12@…`), so the server hands it back to us and the phone never sees it.
 //! It has to go to the account, without the device part. The receipt is built here instead.
 
+use crate::application::ports::ExpiredMedia;
 use crate::domain::is_group;
 use std::time::Duration;
 use tokio::time::{Instant, timeout_at};
@@ -19,17 +20,6 @@ use whatsapp_rust::{MediaRetryResult, NodeFilter};
 const NEXT_FORM: Duration = Duration::from_secs(10);
 /// Wait after the last request: the phone may have to wake up and upload the file.
 const LAST_FORM: Duration = Duration::from_secs(20);
-
-/// The message whose media expired.
-pub struct Expired<'a> {
-    pub id: &'a str,
-    /// Chat as stored, and its LID form when it is a DM stored under the phone number.
-    pub chat: &'a str,
-    pub chat_lid: Option<&'a str>,
-    pub from_me: bool,
-    pub sender: Option<&'a str>,
-    pub media_key: &'a [u8],
-}
 
 /// Where to send the receipt (`to`) and how to name the chat in it.
 #[derive(Debug, PartialEq)]
@@ -58,7 +48,11 @@ fn targets(
 }
 
 /// Ask the phone to upload the media again. Returns the new direct path, or a message for the user.
-pub async fn request(client: &Client, m: &Expired<'_>) -> Result<String, String> {
+pub async fn request(
+    client: &Client,
+    m: &ExpiredMedia<'_>,
+    media_key: &[u8],
+) -> Result<String, String> {
     let failed = |e: &dyn std::fmt::Display| format!("Download failed: {e}");
     let chat: Jid = m.chat.parse().map_err(|e| failed(&e))?;
     let chat_lid = m.chat_lid.and_then(|j| j.parse::<Jid>().ok());
@@ -83,7 +77,7 @@ pub async fn request(client: &Client, m: &Expired<'_>) -> Result<String, String>
     let mut refusals = 0;
     for (i, target) in targets.iter().enumerate() {
         let (ciphertext, iv) =
-            encrypt_media_retry_receipt(m.media_key, m.id).map_err(|e| failed(&e))?;
+            encrypt_media_retry_receipt(media_key, m.id).map_err(|e| failed(&e))?;
         let receipt = build_media_retry_receipt(
             &target.to,
             m.id,
@@ -108,7 +102,7 @@ pub async fn request(client: &Client, m: &Expired<'_>) -> Result<String, String>
             };
             let node = node.map_err(|e| failed(&e))?;
             answer = listen();
-            match parse_media_retry_notification(node.get(), m.media_key).map_err(|e| failed(&e))? {
+            match parse_media_retry_notification(node.get(), media_key).map_err(|e| failed(&e))? {
                 MediaRetryResult::Success { direct_path } => return Ok(direct_path),
                 other => {
                     log::info!(

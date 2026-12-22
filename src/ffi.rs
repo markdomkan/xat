@@ -1,12 +1,14 @@
 //! Swift-facing API (UniFFI). The UI pulls snapshots (`chats`, `messages`, …)
 //! and the core calls `CoreListener::on_change` whenever something changed.
 
+use crate::adapters::files::DiskFiles;
 use crate::adapters::storage::JsonChats;
 use crate::adapters::web::WebPreviews;
-use crate::adapters::{audio, whatsapp::media};
+use crate::adapters::{audio, whatsapp};
+use crate::application::commands::{Command, Context, Notify, Shared};
+use crate::application::ports::HistoryAnchor;
 use crate::application::previews::{self, Preview};
 use crate::application::{AppState, Avatar, Status};
-use crate::backend::{self, Command, Shared};
 use crate::domain::{
     LinkPreview, Media, MediaKind, Msg, Quote, is_group, is_media_placeholder, media_label,
     pretty_jid,
@@ -227,6 +229,14 @@ fn kind(k: MediaKind) -> MediaType {
     }
 }
 
+fn anchor_at(m: &Msg) -> HistoryAnchor {
+    HistoryAnchor {
+        id: m.id.clone(),
+        from_me: m.from_me,
+        ts: m.ts,
+    }
+}
+
 fn avatar(st: &AppState, jid: &str) -> Option<String> {
     match st.avatars.get(jid) {
         Some(Avatar::Path(p)) => Some(p.clone()),
@@ -289,10 +299,7 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
 }
 
 /// Owns the audio output on its own thread and publishes playback progress.
-fn spawn_audio(
-    playback: Arc<Mutex<PlaybackState>>,
-    notify: backend::Notify,
-) -> std_mpsc::Sender<AudioCmd> {
+fn spawn_audio(playback: Arc<Mutex<PlaybackState>>, notify: Notify) -> std_mpsc::Sender<AudioCmd> {
     let (tx, rx) = std_mpsc::channel::<AudioCmd>();
     std::thread::Builder::new()
         .name("audio".into())
@@ -367,9 +374,7 @@ impl WaCore {
             let a = &msgs[anchor];
             let _ = self.tx.send(Command::FetchHistory {
                 chat: jid.to_string(),
-                anchor_id: a.id.clone(),
-                anchor_from_me: a.from_me,
-                anchor_ts: a.ts,
+                anchor: anchor_at(a),
                 count: PAGE as i32,
             });
             requests += 1;
@@ -421,9 +426,7 @@ impl WaCore {
         for a in msgs {
             let _ = self.tx.send(Command::FetchHistory {
                 chat: jid.to_string(),
-                anchor_id: a.id,
-                anchor_from_me: a.from_me,
-                anchor_ts: a.ts,
+                anchor: anchor_at(&a),
                 count: PAGE as i32,
             });
         }
@@ -434,7 +437,7 @@ impl WaCore {
         if let Some(w) = cache.get(id) {
             return w.clone();
         }
-        let found = media::proto_waveform(md)
+        let found = whatsapp::media::proto_waveform(md)
             .or_else(|| md.local.as_deref().and_then(audio::file_waveform));
         match found {
             Some(w) => {
@@ -458,11 +461,16 @@ impl WaCore {
         let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"))
             .try_init();
         let listener: Arc<dyn CoreListener> = Arc::from(listener);
-        let notify: backend::Notify = Arc::new(move || listener.on_change());
+        let notify: Notify = Arc::new(move || listener.on_change());
         let state: Shared = Arc::new(Mutex::new(AppState::load(Arc::new(
             JsonChats::in_data_dir(),
         ))));
-        let tx = backend::spawn(state.clone(), Arc::new(WebPreviews), notify.clone());
+        let tx = whatsapp::spawn(Context::new(
+            state.clone(),
+            Arc::new(WebPreviews),
+            Arc::new(DiskFiles),
+            notify.clone(),
+        ));
         let playback = Arc::new(Mutex::new(PlaybackState::default()));
         let audio_tx = spawn_audio(playback.clone(), notify);
         Arc::new(Self {
