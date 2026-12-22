@@ -31,10 +31,10 @@ struct MessageRow: View {
                 (fromMe ? "You deleted a message" : "\(message.senderName ?? "Someone") deleted a message")
                     + " · \(clock(message.ts))"
             )
-                .font(.caption).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
-                .contextMenu { menu }
+            .font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .contextMenu { menu }
         } else {
             HStack(alignment: .bottom, spacing: 6) {
                 if fromMe { Spacer(minLength: 90) }
@@ -65,7 +65,7 @@ struct MessageRow: View {
                                     .fillsBubbleWidth()
                             }
                             MediaView(message: message, media: media)
-                                .overlay(alignment: .bottomTrailing) {
+                                .overlay(alignment: photoMetaAlignment) {
                                     if !hasBubble { MessageMeta(message: message).overPhoto() }
                                 }
                         }
@@ -164,6 +164,11 @@ struct MessageRow: View {
         .overlay(alignment: fromMe ? .leading : .trailing) { reactButton }
         .frame(maxWidth: 480, alignment: fromMe ? .trailing : .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// At the top while a video is sent: in a narrow one, "Sending…" would cover the duration.
+    private var photoMetaAlignment: Alignment {
+        message.sending && (media?.kind == .video || media?.kind == .gif) ? .topTrailing : .bottomTrailing
     }
 
     /// The time goes at the end of the last line. A right-to-left line ends on the other side, so there it goes below.
