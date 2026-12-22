@@ -66,6 +66,9 @@ jobs:
       - run: swift format lint --strict --recursive macos/Sources macos/Tests macos/Package.swift
       - run: rustup update stable --no-self-update && rustup default stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          # The script sets the compiler flags, so when it changes the old cache is useless.
+          key: ${{ hashFiles('macos/build-core.sh') }}
       - run: ./macos/build.sh --no-install
       - run: swift test
         working-directory: macos
@@ -80,6 +83,8 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # The script sets the compiler flags, so when it changes the old cache is useless.
+          key: ${{ hashFiles('windows/build.ps1') }}
           cache-on-failure: true
       - uses: actions/setup-dotnet@v4
         with:

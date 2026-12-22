@@ -23,6 +23,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
+          # The script sets the compiler flags, so when it changes the old cache is useless.
+          key: ${{ hashFiles('windows/build.ps1') }}
           cache-on-failure: true
 
       - uses: actions/setup-dotnet@v4

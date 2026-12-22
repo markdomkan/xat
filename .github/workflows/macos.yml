@@ -1,0 +1,46 @@
+name: macOS
+
+on:
+  # A test build of the app, without the signature that updates need; release.yml publishes versions.
+  workflow_dispatch:
+  # So a change to this file is tested before the next release needs it.
+  pull_request:
+    paths: [.github/workflows/macos.yml, macos/package-update.sh]
+  workflow_call:
+    inputs:
+      sign:
+        description: Sign the update and make the appcast
+        type: boolean
+        default: false
+    secrets:
+      SPARKLE_PRIVATE_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # The script sets the compiler flags, so when it changes the old cache is useless.
+          key: ${{ hashFiles('macos/build-core.sh') }}
+      - run: ./macos/build.sh --no-install
+      - name: Zip
+        if: ${{ !inputs.sign }}
+        run: ./macos/package-update.sh --no-appcast
+      - name: Zip and sign the update
+        if: ${{ inputs.sign }}
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: ./macos/package-update.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Xat-macOS
+          path: dist/macos/*
+          if-no-files-found: error

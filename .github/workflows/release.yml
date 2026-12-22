@@ -37,23 +37,11 @@ jobs:
 
   macos:
     needs: check
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      VERSION: ${{ needs.check.outputs.version }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
-      - run: ./macos/build.sh --no-install
-      - name: Zip and sign the update
-        env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-        run: ./macos/package-update.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Xat-macOS
-          path: dist/macos/*
-          if-no-files-found: error
+    uses: ./.github/workflows/macos.yml
+    with:
+      sign: true
+    secrets:
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
 
   publish:
     needs: [check, windows, macos]
