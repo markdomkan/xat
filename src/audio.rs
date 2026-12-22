@@ -1,7 +1,10 @@
 //! Voice notes: microphone recording, Ogg/Opus encoding (what WhatsApp uses for
 //! voice notes) and playback. Pure Rust, so it builds the same on macOS and Windows.
 
-use opus_pure::{Application, MAX_PACKET_BYTES, MAX_PACKET_SAMPLES, OggOpusReader, OggOpusWriter, OpusEncoder, OpusHead, Trim};
+use opus_pure::{
+    Application, MAX_PACKET_BYTES, MAX_PACKET_SAMPLES, OggOpusReader, OggOpusWriter, OpusEncoder,
+    OpusHead, Trim,
+};
 use rodio::Source;
 use std::num::NonZero;
 use std::sync::Arc;
@@ -24,54 +27,64 @@ impl Recorder {
         let level = Arc::new(AtomicU32::new(0));
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
         let (s, l) = (stop.clone(), level.clone());
-        let handle = std::thread::Builder::new().name("mic".into()).spawn(move || {
-            let mic = rodio::microphone::MicrophoneBuilder::new()
-                .default_device()
-                .and_then(|b| b.default_config())
-                .map_err(|e| anyhow::anyhow!("{e}"))
-                .and_then(|b| {
-                    b.prefer_channel_counts([NonZero::new(1).unwrap(), NonZero::new(2).unwrap()])
+        let handle = std::thread::Builder::new()
+            .name("mic".into())
+            .spawn(move || {
+                let mic = rodio::microphone::MicrophoneBuilder::new()
+                    .default_device()
+                    .and_then(|b| b.default_config())
+                    .map_err(|e| anyhow::anyhow!("{e}"))
+                    .and_then(|b| {
+                        b.prefer_channel_counts([
+                            NonZero::new(1).unwrap(),
+                            NonZero::new(2).unwrap(),
+                        ])
                         .open_stream()
                         .map_err(|e| anyhow::anyhow!("{e}"))
-                });
-            let mic = match mic {
-                Ok(m) => {
-                    let _ = ready_tx.send(Ok(()));
-                    m
-                }
-                Err(e) => {
-                    let _ = ready_tx.send(Err(e.to_string()));
-                    return Err(e);
-                }
-            };
-            let channels = mic.channels().get() as usize;
-            let rate = mic.sample_rate().get();
-            let mut mono = Vec::with_capacity(rate as usize * 60);
-            let (mut acc, mut n, mut peak, mut count) = (0.0f32, 0usize, 0.0f32, 0usize);
-            for sample in mic {
-                acc += sample;
-                n += 1;
-                if n == channels {
-                    let v = acc / channels as f32;
-                    mono.push(v);
-                    peak = peak.max(v.abs());
-                    count += 1;
-                    if count >= (rate as usize / 20) {
-                        l.store((peak.min(1.0) * 1000.0) as u32, Ordering::Relaxed);
-                        peak = 0.0;
-                        count = 0;
-                        if s.load(Ordering::Relaxed) {
-                            break;
-                        }
+                    });
+                let mic = match mic {
+                    Ok(m) => {
+                        let _ = ready_tx.send(Ok(()));
+                        m
                     }
-                    acc = 0.0;
-                    n = 0;
+                    Err(e) => {
+                        let _ = ready_tx.send(Err(e.to_string()));
+                        return Err(e);
+                    }
+                };
+                let channels = mic.channels().get() as usize;
+                let rate = mic.sample_rate().get();
+                let mut mono = Vec::with_capacity(rate as usize * 60);
+                let (mut acc, mut n, mut peak, mut count) = (0.0f32, 0usize, 0.0f32, 0usize);
+                for sample in mic {
+                    acc += sample;
+                    n += 1;
+                    if n == channels {
+                        let v = acc / channels as f32;
+                        mono.push(v);
+                        peak = peak.max(v.abs());
+                        count += 1;
+                        if count >= (rate as usize / 20) {
+                            l.store((peak.min(1.0) * 1000.0) as u32, Ordering::Relaxed);
+                            peak = 0.0;
+                            count = 0;
+                            if s.load(Ordering::Relaxed) {
+                                break;
+                            }
+                        }
+                        acc = 0.0;
+                        n = 0;
+                    }
                 }
-            }
-            Ok((mono, rate))
-        })?;
+                Ok((mono, rate))
+            })?;
         match ready_rx.recv() {
-            Ok(Ok(())) => Ok(Self { stop, level, started: Instant::now(), handle: Some(handle) }),
+            Ok(Ok(())) => Ok(Self {
+                stop,
+                level,
+                started: Instant::now(),
+                handle: Some(handle),
+            }),
             Ok(Err(e)) => Err(anyhow::anyhow!("Microphone unavailable: {e}")),
             Err(_) => Err(anyhow::anyhow!("Microphone thread failed")),
         }
@@ -84,7 +97,11 @@ impl Recorder {
     /// Stop recording and return mono samples plus their sample rate.
     pub fn finish(mut self) -> anyhow::Result<(Vec<f32>, u32)> {
         self.stop.store(true, Ordering::Relaxed);
-        self.handle.take().unwrap().join().map_err(|_| anyhow::anyhow!("mic thread panicked"))?
+        self.handle
+            .take()
+            .unwrap()
+            .join()
+            .map_err(|_| anyhow::anyhow!("mic thread panicked"))?
     }
 }
 
@@ -146,7 +163,11 @@ fn waveform(pcm: &[f32]) -> Vec<u8> {
     let levels: Vec<f32> = (0..buckets)
         .map(|i| {
             let s = &pcm[(i * chunk).min(pcm.len())..((i + 1) * chunk).min(pcm.len())];
-            if s.is_empty() { 0.0 } else { (s.iter().map(|v| v * v).sum::<f32>() / s.len() as f32).sqrt() }
+            if s.is_empty() {
+                0.0
+            } else {
+                (s.iter().map(|v| v * v).sum::<f32>() / s.len() as f32).sqrt()
+            }
         })
         .collect();
     let max = levels.iter().cloned().fold(0.0001f32, f32::max);
@@ -191,7 +212,12 @@ pub struct Player {
 
 impl Default for Player {
     fn default() -> Self {
-        Self { sink: None, player: None, playing: None, duration: 0.0 }
+        Self {
+            sink: None,
+            player: None,
+            playing: None,
+            duration: 0.0,
+        }
     }
 }
 
@@ -199,7 +225,8 @@ impl Player {
     pub fn play(&mut self, msg_id: &str, path: &str) -> anyhow::Result<()> {
         self.stop();
         if self.sink.is_none() {
-            let mut sink = rodio::DeviceSinkBuilder::open_default_sink().map_err(|e| anyhow::anyhow!("{e}"))?;
+            let mut sink = rodio::DeviceSinkBuilder::open_default_sink()
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
             sink.log_on_drop(false);
             self.sink = Some(sink);
         }
@@ -214,7 +241,8 @@ impl Player {
                 samples,
             ));
         } else {
-            let dec = rodio::Decoder::new(std::io::Cursor::new(bytes)).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let dec = rodio::Decoder::new(std::io::Cursor::new(bytes))
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
             self.duration = dec.total_duration().map(|d| d.as_secs_f32()).unwrap_or(0.0);
             player.append(dec);
         }
@@ -228,13 +256,18 @@ impl Player {
     pub fn play_samples(&mut self, id: &str, samples: &[f32], rate: u32) -> anyhow::Result<()> {
         self.stop();
         if self.sink.is_none() {
-            let mut sink = rodio::DeviceSinkBuilder::open_default_sink().map_err(|e| anyhow::anyhow!("{e}"))?;
+            let mut sink = rodio::DeviceSinkBuilder::open_default_sink()
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
             sink.log_on_drop(false);
             self.sink = Some(sink);
         }
         let player = rodio::Player::connect_new(self.sink.as_ref().unwrap().mixer());
         self.duration = samples.len() as f32 / rate as f32;
-        player.append(rodio::buffer::SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(rate.max(1)).unwrap(), samples.to_vec()));
+        player.append(rodio::buffer::SamplesBuffer::new(
+            NonZero::new(1).unwrap(),
+            NonZero::new(rate.max(1)).unwrap(),
+            samples.to_vec(),
+        ));
         player.play();
         self.player = Some(player);
         self.playing = Some(id.to_string());
@@ -265,7 +298,11 @@ impl Player {
             self.stop();
             return 0.0;
         }
-        if self.duration <= 0.0 { 0.0 } else { (p.get_pos().as_secs_f32() / self.duration).clamp(0.0, 1.0) }
+        if self.duration <= 0.0 {
+            0.0
+        } else {
+            (p.get_pos().as_secs_f32() / self.duration).clamp(0.0, 1.0)
+        }
     }
 
     /// Jump to a fraction (0..=1) of the current message.
@@ -279,7 +316,10 @@ impl Player {
     }
 
     pub fn position(&self) -> f32 {
-        self.player.as_ref().map(|p| p.get_pos().as_secs_f32()).unwrap_or(0.0)
+        self.player
+            .as_ref()
+            .map(|p| p.get_pos().as_secs_f32())
+            .unwrap_or(0.0)
     }
 }
 
@@ -291,7 +331,9 @@ mod tests {
     fn voice_note_roundtrip() {
         // 2 s of a 440 Hz tone at 44.1 kHz (a typical mic rate) to exercise resampling.
         let rate = 44_100;
-        let samples: Vec<f32> = (0..rate * 2).map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 0.5).collect();
+        let samples: Vec<f32> = (0..rate * 2)
+            .map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 0.5)
+            .collect();
         let (ogg, seconds, waveform) = encode_voice(&samples, rate).unwrap();
         assert!(ogg.starts_with(b"OggS"));
         assert_eq!(seconds, 2);

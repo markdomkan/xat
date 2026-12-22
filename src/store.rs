@@ -194,7 +194,15 @@ pub fn avatar_dir() -> PathBuf {
 
 /// Make an id or jid safe to use as a file name.
 pub fn safe_name(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' }).collect()
+    s.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 pub fn data_dir() -> PathBuf {
@@ -247,16 +255,16 @@ impl AppState {
     /// does not show up as two separate chats.
     pub fn canonical(&self, jid: &str) -> String {
         let bare = strip_device(jid);
-        self.data
-            .lid_to_pn
-            .get(&bare)
-            .cloned()
-            .unwrap_or(bare)
+        self.data.lid_to_pn.get(&bare).cloned().unwrap_or(bare)
     }
 
     /// The LID form of a jid stored under its phone number, when known.
     pub fn lid_of(&self, jid: &str) -> Option<String> {
-        self.data.lid_to_pn.iter().find(|(_, pn)| pn.as_str() == jid).map(|(lid, _)| lid.clone())
+        self.data
+            .lid_to_pn
+            .iter()
+            .find(|(_, pn)| pn.as_str() == jid)
+            .map(|(lid, _)| lid.clone())
     }
 
     pub fn add_lid_mapping(&mut self, lid: &str, pn: &str) {
@@ -376,7 +384,13 @@ impl AppState {
     }
 
     pub fn find_msg_mut(&mut self, chat: &str, id: &str) -> Option<&mut Msg> {
-        self.data.chats.get_mut(chat)?.messages.iter_mut().rev().find(|m| m.id == id)
+        self.data
+            .chats
+            .get_mut(chat)?
+            .messages
+            .iter_mut()
+            .rev()
+            .find(|m| m.id == id)
     }
 
     /// Groups: the group subject. 1:1 chats: the contact name first, because the
@@ -389,7 +403,11 @@ impl AppState {
             .and_then(|c| c.name.as_ref())
             .filter(|n| !n.is_empty() && !is_masked_number(n));
         let contact_name = self.data.names.get(jid).filter(|n| !is_masked_number(n));
-        let best = if is_group(jid) { chat_name.or(contact_name) } else { contact_name.or(chat_name) };
+        let best = if is_group(jid) {
+            chat_name.or(contact_name)
+        } else {
+            contact_name.or(chat_name)
+        };
         best.cloned().unwrap_or_else(|| pretty_jid(jid))
     }
 
@@ -414,7 +432,9 @@ fn insert_sorted(messages: &mut Vec<Msg>, msg: Msg) {
 /// "34600111222:12@s.whatsapp.net" -> "34600111222@s.whatsapp.net"
 /// Text that early versions stored instead of the media itself.
 pub fn is_media_placeholder(text: &str) -> bool {
-    ["🎤", "🎵", "📷", "🎥", "📄", "🎞"].iter().any(|p| text.starts_with(p))
+    ["🎤", "🎵", "📷", "🎥", "📄", "🎞"]
+        .iter()
+        .any(|p| text.starts_with(p))
 }
 
 pub fn strip_device(jid: &str) -> String {

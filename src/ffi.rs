@@ -1,11 +1,13 @@
 //! Swift-facing API (UniFFI). The UI pulls snapshots (`chats`, `messages`, …)
 //! and the core calls `CoreListener::on_change` whenever something changed.
 
-use crate::{audio, media};
-use std::collections::HashMap;
 use crate::backend::{self, Command, Shared};
 use crate::preview::Preview;
-use crate::store::{AppState, Avatar, MediaKind, Status, is_group, is_media_placeholder, pretty_jid};
+use crate::store::{
+    AppState, Avatar, MediaKind, Status, is_group, is_media_placeholder, pretty_jid,
+};
+use crate::{audio, media};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc as std_mpsc;
 use std::sync::{Arc, Mutex};
@@ -126,12 +128,23 @@ pub struct DraftLink {
 }
 
 fn link_item(l: &crate::store::LinkPreview) -> LinkItem {
-    let url = if l.url.contains("://") { l.url.clone() } else { format!("https://{}", l.url) };
+    let url = if l.url.contains("://") {
+        l.url.clone()
+    } else {
+        format!("https://{}", l.url)
+    };
     let host = url.split("://").nth(1).unwrap_or_default();
     let host = host.split(['/', '?', '#']).next().unwrap_or_default();
     let host = host.rsplit('@').next().unwrap_or_default();
     let domain = host.strip_prefix("www.").unwrap_or(host).to_lowercase();
-    LinkItem { url, domain, title: l.title.clone(), description: l.description.clone(), thumb_path: l.thumb.clone(), thumb_wide: l.wide }
+    LinkItem {
+        url,
+        domain,
+        title: l.title.clone(),
+        description: l.description.clone(),
+        thumb_path: l.thumb.clone(),
+        thumb_wide: l.wide,
+    }
 }
 
 #[derive(uniffi::Record, Clone, PartialEq)]
@@ -176,8 +189,15 @@ enum AudioCmd {
 }
 
 enum Voice {
-    Recording { rec: audio::Recorder, prior: Vec<f32>, rate: u32 },
-    Paused { samples: Vec<f32>, rate: u32 },
+    Recording {
+        rec: audio::Recorder,
+        prior: Vec<f32>,
+        rate: u32,
+    },
+    Paused {
+        samples: Vec<f32>,
+        rate: u32,
+    },
 }
 
 #[derive(uniffi::Object)]
@@ -226,7 +246,11 @@ fn media_label(kind: MediaKind, seconds: u32, file_name: Option<&str>) -> String
 
 /// Who wrote a quoted message and what to show for it.
 fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteItem {
-    let original = st.data.chats.get(chat_jid).and_then(|c| c.messages.iter().rev().find(|m| m.id == q.id));
+    let original = st
+        .data
+        .chats
+        .get(chat_jid)
+        .and_then(|c| c.messages.iter().rev().find(|m| m.id == q.id));
     let sender = q.sender_jid.as_deref().map(|s| st.canonical(s));
     let is_me = |j: &str| st.data.me.iter().any(|m| m == j || st.canonical(m) == j);
     let from_me = match (original, &sender) {
@@ -237,7 +261,9 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteIt
     let (sender_name, sender_key) = if from_me {
         ("You".to_string(), "me".to_string())
     } else if is_group(chat_jid) {
-        let key = sender.clone().or_else(|| original.and_then(|o| o.sender_jid.as_deref().map(|s| st.canonical(s))));
+        let key = sender
+            .clone()
+            .or_else(|| original.and_then(|o| o.sender_jid.as_deref().map(|s| st.canonical(s))));
         let name = key
             .as_ref()
             .and_then(|k| st.data.names.get(k).cloned())
@@ -248,8 +274,14 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteIt
     } else {
         (st.display_name(chat_jid), chat_jid.to_string())
     };
-    let label = q.kind.map(|k| media_label(k, q.seconds, q.file_name.as_deref()));
-    let text = if q.text.is_empty() { label.unwrap_or_default() } else { q.text.clone() };
+    let label = q
+        .kind
+        .map(|k| media_label(k, q.seconds, q.file_name.as_deref()));
+    let text = if q.text.is_empty() {
+        label.unwrap_or_default()
+    } else {
+        q.text.clone()
+    };
     QuoteItem {
         id: q.id.clone(),
         from_me,
@@ -268,15 +300,26 @@ fn preview(m: &crate::store::Msg) -> String {
     let body = match &m.media {
         Some(media) => {
             let label = media_label(media.kind, media.seconds, media.file_name.as_deref());
-            if m.text.is_empty() { label } else { m.text.clone() }
+            if m.text.is_empty() {
+                label
+            } else {
+                m.text.clone()
+            }
         }
         None => m.text.lines().next().unwrap_or("").to_string(),
     };
-    if m.from_me { format!("You: {body}") } else { body }
+    if m.from_me {
+        format!("You: {body}")
+    } else {
+        body
+    }
 }
 
 /// Owns the audio output on its own thread and publishes playback progress.
-fn spawn_audio(playback: Arc<Mutex<PlaybackState>>, notify: backend::Notify) -> std_mpsc::Sender<AudioCmd> {
+fn spawn_audio(
+    playback: Arc<Mutex<PlaybackState>>,
+    notify: backend::Notify,
+) -> std_mpsc::Sender<AudioCmd> {
     let (tx, rx) = std_mpsc::channel::<AudioCmd>();
     std::thread::Builder::new()
         .name("audio".into())
@@ -328,15 +371,21 @@ impl WaCore {
             return;
         }
         let st = self.state.lock().unwrap();
-        let Some(chat) = st.data.chats.get(jid) else { return };
+        let Some(chat) = st.data.chats.get(jid) else {
+            return;
+        };
         let msgs = &chat.messages;
         let broken: Vec<usize> = msgs
             .iter()
             .enumerate()
-            .filter(|(_, m)| m.media.is_none() && !m.id.starts_with("local-") && is_media_placeholder(&m.text))
+            .filter(|(_, m)| {
+                m.media.is_none() && !m.id.starts_with("local-") && is_media_placeholder(&m.text)
+            })
             .map(|(i, _)| i)
             .collect();
-        let (Some(&oldest), Some(&newest)) = (broken.first(), broken.last()) else { return };
+        let (Some(&oldest), Some(&newest)) = (broken.first(), broken.last()) else {
+            return;
+        };
         // Anchor on the message just after the newest placeholder and walk back in pages.
         const PAGE: usize = 50;
         let mut anchor = (newest + 1).min(msgs.len() - 1);
@@ -356,7 +405,10 @@ impl WaCore {
             }
             anchor -= PAGE;
         }
-        log::info!("requested {requests} history page(s) to restore {} old media message(s)", broken.len());
+        log::info!(
+            "requested {requests} history page(s) to restore {} old media message(s)",
+            broken.len()
+        );
     }
 
     /// Messages saved before replies and link previews were supported have neither. Ask the
@@ -366,11 +418,16 @@ impl WaCore {
         if !matches!(st.status, Status::Connected) {
             return;
         }
-        let Some(chat) = st.data.chats.get_mut(jid) else { return };
+        let Some(chat) = st.data.chats.get_mut(jid) else {
+            return;
+        };
         // Link previews came later: chats saved before then only need the resend if a
         // recent message has a link.
-        let needs_links = !chat.links_synced
-            && chat.messages.iter().rev().take(100).any(|m| m.link.is_none() && (m.text.contains("http") || m.text.contains("www.")));
+        let needs_links =
+            !chat.links_synced
+                && chat.messages.iter().rev().take(100).any(|m| {
+                    m.link.is_none() && (m.text.contains("http") || m.text.contains("www."))
+                });
         chat.links_synced = true;
         if chat.quotes_synced && !needs_links {
             return;
@@ -378,7 +435,15 @@ impl WaCore {
         chat.quotes_synced = true;
         // Anchor on the newest message (it is not resent itself) and walk back two pages.
         const PAGE: usize = 50;
-        let msgs: Vec<_> = chat.messages.iter().rev().filter(|m| !m.id.starts_with("local-")).step_by(PAGE).take(2).cloned().collect();
+        let msgs: Vec<_> = chat
+            .messages
+            .iter()
+            .rev()
+            .filter(|m| !m.id.starts_with("local-"))
+            .step_by(PAGE)
+            .take(2)
+            .cloned()
+            .collect();
         st.dirty = true;
         for a in msgs {
             let _ = self.tx.send(Command::FetchHistory {
@@ -396,7 +461,8 @@ impl WaCore {
         if let Some(w) = cache.get(id) {
             return w.clone();
         }
-        let found = media::proto_waveform(md).or_else(|| md.local.as_deref().and_then(audio::file_waveform));
+        let found = media::proto_waveform(md)
+            .or_else(|| md.local.as_deref().and_then(audio::file_waveform));
         match found {
             Some(w) => {
                 cache.insert(id.to_string(), w.clone());
@@ -416,14 +482,23 @@ impl WaCore {
 impl WaCore {
     #[uniffi::constructor]
     pub fn new(listener: Box<dyn CoreListener>) -> Arc<Self> {
-        let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).try_init();
+        let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"))
+            .try_init();
         let listener: Arc<dyn CoreListener> = Arc::from(listener);
         let notify: backend::Notify = Arc::new(move || listener.on_change());
         let state: Shared = Arc::new(Mutex::new(AppState::load()));
         let tx = backend::spawn(state.clone(), notify.clone());
         let playback = Arc::new(Mutex::new(PlaybackState::default()));
         let audio_tx = spawn_audio(playback.clone(), notify);
-        Arc::new(Self { state, tx, audio_tx: Mutex::new(audio_tx), playback, voice: Mutex::new(None), waveforms: Mutex::new(HashMap::new()), repaired: Mutex::default() })
+        Arc::new(Self {
+            state,
+            tx,
+            audio_tx: Mutex::new(audio_tx),
+            playback,
+            voice: Mutex::new(None),
+            waveforms: Mutex::new(HashMap::new()),
+            repaired: Mutex::default(),
+        })
     }
 
     pub fn status(&self) -> CoreStatus {
@@ -465,13 +540,28 @@ impl WaCore {
         let st = self.state.lock().unwrap();
         let name = st.display_name(&jid);
         let group = is_group(&jid);
-        let subtitle = if group { "Group".to_string() } else { pretty_jid(&jid) };
-        ChatHeader { subtitle: if subtitle == name { String::new() } else { subtitle }, avatar_path: avatar(&st, &jid), is_group: group, name }
+        let subtitle = if group {
+            "Group".to_string()
+        } else {
+            pretty_jid(&jid)
+        };
+        ChatHeader {
+            subtitle: if subtitle == name {
+                String::new()
+            } else {
+                subtitle
+            },
+            avatar_path: avatar(&st, &jid),
+            is_group: group,
+            name,
+        }
     }
 
     pub fn messages(&self, jid: String) -> Vec<MessageItem> {
         let st = self.state.lock().unwrap();
-        let Some(chat) = st.data.chats.get(&jid) else { return vec![] };
+        let Some(chat) = st.data.chats.get(&jid) else {
+            return vec![];
+        };
         let now = chrono::Utc::now().timestamp();
         let start = chat.messages.len().saturating_sub(MAX_MESSAGES);
         chat.messages[start..]
@@ -518,10 +608,22 @@ impl WaCore {
                         asking_phone: st.asking_phone.contains(&m.id),
                         failed: st.failed.contains(&m.id),
                     }),
-                    can_edit: m.from_me && sent && !m.deleted && m.media.is_none() && age < EDIT_WINDOW,
+                    can_edit: m.from_me
+                        && sent
+                        && !m.deleted
+                        && m.media.is_none()
+                        && age < EDIT_WINDOW,
                     can_delete_for_everyone: m.from_me && sent && !m.deleted && age < REVOKE_WINDOW,
-                    quote: if m.deleted { None } else { m.quote.as_ref().map(|q| quote_item(&st, &jid, q)) },
-                    link: if m.deleted { None } else { m.link.as_ref().map(link_item) },
+                    quote: if m.deleted {
+                        None
+                    } else {
+                        m.quote.as_ref().map(|q| quote_item(&st, &jid, q))
+                    },
+                    link: if m.deleted {
+                        None
+                    } else {
+                        m.link.as_ref().map(link_item)
+                    },
                 }
             })
             .collect()
@@ -564,10 +666,21 @@ impl WaCore {
 
     /// Send text, optionally as a reply to the message `reply_to`. With `link_preview`, the
     /// first link gets its preview card (the one `composer_link` showed; built now if needed).
-    pub fn send_text(&self, jid: String, text: String, reply_to: Option<String>, link_preview: bool) {
+    pub fn send_text(
+        &self,
+        jid: String,
+        text: String,
+        reply_to: Option<String>,
+        link_preview: bool,
+    ) {
         let text = text.trim().to_string();
         if !text.is_empty() {
-            let _ = self.tx.send(Command::Send { chat: jid, text, reply_to, preview: link_preview });
+            let _ = self.tx.send(Command::Send {
+                chat: jid,
+                text,
+                reply_to,
+                preview: link_preview,
+            });
         }
     }
 
@@ -581,7 +694,11 @@ impl WaCore {
             let _ = self.tx.send(Command::FetchPreview { link: link.clone() });
         }
         match st.previews.get(&link)? {
-            Preview::Loading => Some(DraftLink { link, loading: true, preview: None }),
+            Preview::Loading => Some(DraftLink {
+                link,
+                loading: true,
+                preview: None,
+            }),
             Preview::Ready(f) => {
                 let item = link_item(&crate::store::LinkPreview {
                     url: f.matched.clone(),
@@ -590,14 +707,24 @@ impl WaCore {
                     thumb: f.thumb_path.clone(),
                     wide: f.wide,
                 });
-                Some(DraftLink { link, loading: false, preview: Some(item) })
+                Some(DraftLink {
+                    link,
+                    loading: false,
+                    preview: Some(item),
+                })
             }
             Preview::None => None,
         }
     }
 
     /// Send files; the caption and the reply quote go on the first one.
-    pub fn send_files(&self, jid: String, paths: Vec<String>, caption: String, reply_to: Option<String>) {
+    pub fn send_files(
+        &self,
+        jid: String,
+        paths: Vec<String>,
+        caption: String,
+        reply_to: Option<String>,
+    ) {
         let mut caption = caption.trim().to_string();
         let mut reply_to = reply_to;
         for p in paths {
@@ -613,7 +740,11 @@ impl WaCore {
     pub fn edit_message(&self, jid: String, id: String, text: String) {
         let text = text.trim().to_string();
         if !text.is_empty() {
-            let _ = self.tx.send(Command::Edit { chat: jid, id, text });
+            let _ = self.tx.send(Command::Edit {
+                chat: jid,
+                id,
+                text,
+            });
         }
     }
 
@@ -624,10 +755,17 @@ impl WaCore {
     pub fn delete_for_me(&self, jid: String, id: String) {
         let info = {
             let mut st = self.state.lock().unwrap();
-            st.find_msg_mut(&jid, &id).map(|m| (m.from_me, m.sender_jid.clone(), m.ts))
+            st.find_msg_mut(&jid, &id)
+                .map(|m| (m.from_me, m.sender_jid.clone(), m.ts))
         };
         if let Some((from_me, sender, ts)) = info {
-            let _ = self.tx.send(Command::DeleteForMe { chat: jid, id, from_me, sender, ts });
+            let _ = self.tx.send(Command::DeleteForMe {
+                chat: jid,
+                id,
+                from_me,
+                sender,
+                ts,
+            });
         }
     }
 
@@ -649,7 +787,11 @@ impl WaCore {
 
     /// Seek the message that is playing to a fraction (0..=1) of its length.
     pub fn seek(&self, fraction: f64) {
-        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Seek(fraction as f32));
+        let _ = self
+            .audio_tx
+            .lock()
+            .unwrap()
+            .send(AudioCmd::Seek(fraction as f32));
     }
 
     pub fn stop_playback(&self) {
@@ -681,7 +823,10 @@ impl WaCore {
             }
             Err(e) => {
                 if rate > 0 {
-                    *v = Some(Voice::Paused { samples: prior, rate });
+                    *v = Some(Voice::Paused {
+                        samples: prior,
+                        rate,
+                    });
                 }
                 Some(e.to_string())
             }
@@ -713,7 +858,11 @@ impl WaCore {
             return;
         }
         if let Some(Voice::Paused { samples, rate }) = &*self.voice.lock().unwrap() {
-            let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Samples(PREVIEW_ID.into(), samples.clone(), *rate));
+            let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Samples(
+                PREVIEW_ID.into(),
+                samples.clone(),
+                *rate,
+            ));
         }
     }
 
@@ -724,10 +873,17 @@ impl WaCore {
 
     pub fn voice_send(&self, jid: String, reply_to: Option<String>) -> Option<String> {
         self.stop_playback();
-        let Some(v) = self.voice.lock().unwrap().take() else { return None };
+        let Some(v) = self.voice.lock().unwrap().take() else {
+            return None;
+        };
         match merge(v) {
             Ok((samples, rate)) if samples.len() > rate as usize / 2 => {
-                let _ = self.tx.send(Command::SendVoice { chat: jid, samples, rate, reply_to });
+                let _ = self.tx.send(Command::SendVoice {
+                    chat: jid,
+                    samples,
+                    rate,
+                    reply_to,
+                });
                 None
             }
             Ok(_) => Some("Recording too short".into()),
@@ -741,12 +897,20 @@ impl WaCore {
             Some(Voice::Recording { rec, prior, rate }) => RecordingState {
                 active: true,
                 paused: false,
-                seconds: if *rate > 0 { prior.len() as f64 / *rate as f64 } else { 0.0 } + rec.elapsed_secs() as f64,
-                level: (rec.level.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0).sqrt(),
+                seconds: if *rate > 0 {
+                    prior.len() as f64 / *rate as f64
+                } else {
+                    0.0
+                } + rec.elapsed_secs() as f64,
+                level: (rec.level.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0)
+                    .sqrt(),
             },
-            Some(Voice::Paused { samples, rate }) => {
-                RecordingState { active: true, paused: true, seconds: samples.len() as f64 / *rate as f64, level: 0.0 }
-            }
+            Some(Voice::Paused { samples, rate }) => RecordingState {
+                active: true,
+                paused: true,
+                seconds: samples.len() as f64 / *rate as f64,
+                level: 0.0,
+            },
         }
     }
 
@@ -757,7 +921,11 @@ impl WaCore {
 
 fn merge(v: Voice) -> anyhow::Result<(Vec<f32>, u32)> {
     match v {
-        Voice::Recording { rec, mut prior, rate } => {
+        Voice::Recording {
+            rec,
+            mut prior,
+            rate,
+        } => {
             let (take, take_rate) = rec.finish()?;
             if rate == 0 || rate == take_rate {
                 prior.extend(take);
