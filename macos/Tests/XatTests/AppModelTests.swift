@@ -79,6 +79,19 @@ struct AppModelTests {
         #expect(model.composer.replyingTo?.id == "a")
     }
 
+    @Test func aReactionGoesToItsMessage() {
+        let reaction = ReactionItem(emoji: "👍", mine: true, names: ["You"])
+        core.messageList = [message("a", reactions: [reaction])]
+        let model = model()
+        model.react(to: core.messageList[0], with: "👍")
+        #expect(core.calls.isEmpty)
+        model.selected = ana
+        core.calls = []
+        model.react(to: model.messages[0], with: "🙏")
+        #expect(core.calls == ["react a 🙏"])
+        #expect(model.messages[0].isMyReaction("👍") && !model.messages[0].isMyReaction("🙏"))
+    }
+
     @Test func theReplyIsKeptIfTheVoiceNoteIsNotSent() {
         core.messageList = [message("a")]
         let model = model()

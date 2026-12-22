@@ -15,13 +15,19 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
     public bool CanReply => !Item.Deleted && !Item.Sending;
 
     /// Whether this row already shows `fresh`. Records compare by value except for arrays, which
-    /// compare by reference: plain `Equals` is never true for audio because of its waveform.
+    /// compare by reference: plain `Equals` is never true because of the reactions and the waveform.
     public bool Shows(MessageItem fresh)
     {
+        if (!SameReactions(Item.Reactions, fresh.Reactions)) return false;
+        fresh = fresh with { Reactions = Item.Reactions };
         if (Item.Media is not MediaItem mine || fresh.Media is not MediaItem theirs) return Item.Equals(fresh);
         return mine.Waveform.AsSpan().SequenceEqual(theirs.Waveform)
             && Item.Equals(fresh with { Media = theirs with { Waveform = mine.Waveform } });
     }
+
+    static bool SameReactions(ReactionItem[] a, ReactionItem[] b) =>
+        a.Length == b.Length && a.Zip(b).All(p =>
+            p.First.Emoji == p.Second.Emoji && p.First.Mine == p.Second.Mine && p.First.Names.SequenceEqual(p.Second.Names));
 
     protected MediaItem? Media => Item.Deleted ? null : Item.Media;
     public bool IsSticker => Media?.Kind == MediaType.Sticker;
@@ -56,6 +62,18 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
     public string Text => !Item.Deleted ? Item.Text : Item.FromMe ? "You deleted this message" : "This message was deleted";
     public bool HasText => Text.Length > 0;
     public string Meta => (Item.Edited ? "edited · " : "") + Format.Clock(Item.Ts) + (Item.Sending ? " · sending" : "");
+
+    // Reactions
+    /// More would not fit under a short message; the list of people has them all.
+    const int MaxReactions = 5;
+    public bool CanReact => Item.CanReact;
+    public ReactionItem[] Reactions => Item.Reactions;
+    public bool HasReactions => Reactions.Length > 0;
+    public bool HasMyReaction => Reactions.Any(r => r.Mine);
+    /// Each emoji, with the number of people if there is more than one.
+    public string ReactionsText => string.Join("  ", Reactions.Take(MaxReactions)
+        .Select(r => r.Names.Length > 1 ? $"{r.Emoji} {r.Names.Length}" : r.Emoji)) + (Reactions.Length > MaxReactions ? "  …" : "");
+    public bool IsMyReaction(string emoji) => Reactions.Any(r => r.Mine && r.Emoji == emoji);
 
     // Image / video
     public double VisualWidth => VisualSize().Width;

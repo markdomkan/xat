@@ -9,6 +9,7 @@ mod messages;
 pub mod opening;
 pub mod ports;
 pub mod previews;
+pub mod reactions;
 mod state;
 
 pub use state::{AppState, Avatar, Status};

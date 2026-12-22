@@ -42,6 +42,10 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, Action
     [ObservableProperty]
     public partial string Search { get; set; } = "";
 
+    /// The search box and the chats, at the left of the conversation.
+    [ObservableProperty]
+    public partial bool IsSidebarVisible { get; private set; } = true;
+
     /// Jid of the open chat.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(HasNoSelection))]
@@ -100,6 +104,8 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, Action
     }
 
     public void Save() => core.Save();
+
+    public void ToggleSidebar() => IsSidebarVisible = !IsSidebarVisible;
 
     // MARK: Chats
 
@@ -207,6 +213,18 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, Action
     public void ReplyToLast()
     {
         if (Messages.LastOrDefault(m => m.CanReply) is MessageRow last) Composer.StartReply(last.Item);
+    }
+
+    /// The emojis to offer first.
+    public string[] QuickReactions { get; } = core.QuickReactions();
+
+    /// The emojis whose name contains the text, or all of them.
+    public EmojiGroup[] Emojis(string text) => core.Emojis(text);
+
+    /// React with an emoji, or remove the reaction if it already is that one.
+    public void React(MessageRow message, string emoji)
+    {
+        if (Selected != null) core.ToggleReaction(Selected, message.Id, emoji);
     }
 
     public void DeleteForEveryone(MessageItem message)

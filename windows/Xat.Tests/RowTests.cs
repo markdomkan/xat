@@ -81,6 +81,20 @@ public class RowTests
     }
 
     [TestMethod]
+    public void ReactionsShowTheirNumberIfThereAreSeveral()
+    {
+        ReactionItem[] reactions = [new("👍", true, ["You", "Ana"]), new("🙏", false, ["Pol"])];
+        var row = new MessageRow(Message("a", reactions: reactions), false, true);
+        Assert.AreEqual("👍 2  🙏", row.ReactionsText);
+        Assert.IsTrue(row.HasMyReaction && row.IsMyReaction("👍"));
+        Assert.IsFalse(row.IsMyReaction("🙏"));
+
+        string[] many = ["1", "2", "3", "4", "5", "6"];
+        row = new MessageRow(Message("a", reactions: [.. many.Select(e => new ReactionItem(e, false, ["Pol"]))]), false, true);
+        Assert.AreEqual("1  2  3  4  5  …", row.ReactionsText);
+    }
+
+    [TestMethod]
     [DataRow(0ul, "")]
     [DataRow(900ul, "900 B")]
     [DataRow(2048ul, "2 KB")]

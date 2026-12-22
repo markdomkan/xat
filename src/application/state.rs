@@ -3,7 +3,7 @@
 use super::opening::{AfterDownload, FileToOpen};
 use super::ports::{ChatRepository, LoadError};
 use super::previews::Preview;
-use crate::domain::Chats;
+use crate::domain::{Chats, Reaction};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -54,6 +54,8 @@ pub struct AppState {
     clock_offset: i64,
     /// Times of sent messages that WhatsApp confirmed before we knew their final id.
     early_times: Vec<(String, i64)>,
+    /// Message id -> our reaction that WhatsApp has, while a new one is on its way.
+    pub changing_reactions: HashMap<String, Option<Reaction>>,
     /// Link previews built for the composer, by link as written (runtime only).
     pub previews: HashMap<String, Preview>,
 }

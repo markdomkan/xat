@@ -50,6 +50,22 @@ public class MainViewModelTests
     }
 
     [TestMethod]
+    public void HidingTheSidebarKeepsTheChatTheDraftAndTheSearch()
+    {
+        core.ChatList = [Chat("Ana"), Chat("Berta")];
+        model.Refresh();
+        model.Search = "ana";
+        model.Select("Ana");
+        model.Composer.Draft = "half written";
+        model.ToggleSidebar();
+        model.Refresh();
+        Assert.IsFalse(model.IsSidebarVisible);
+        model.ToggleSidebar();
+        Assert.IsTrue(model.IsSidebarVisible);
+        Assert.AreEqual(("Ana", "half written", "ana", 1), (model.Selected, model.Composer.Draft, model.Search, model.Chats.Count));
+    }
+
+    [TestMethod]
     public void SearchingFiltersTheChats()
     {
         core.ChatList = [Chat("Ana"), Chat("Berta")];
@@ -83,6 +99,32 @@ public class MainViewModelTests
         Assert.AreNotSame(rows[0], model.Messages[0]);
         Assert.AreSame(rows[1], model.Messages[1]);
         CollectionAssert.AreEqual(new[] { "a", "b", "c" }, model.Messages.Select(m => m.Id).ToArray());
+    }
+
+    [TestMethod]
+    public void OnlyNewReactionsGiveTheMessageANewRow()
+    {
+        // The core builds the list again each time.
+        static MessageItem With(params string[] names) => Message("a", reactions: [new ReactionItem("👍", false, names)]);
+        core.MessageList = [With("Ana")];
+        model.Select(Ana);
+        var row = model.Messages[0];
+        core.MessageList = [With("Ana")];
+        model.Refresh();
+        Assert.AreSame(row, model.Messages[0]);
+        core.MessageList = [With("Ana", "Pol")];
+        model.Refresh();
+        Assert.AreEqual("👍 2", model.Messages[0].ReactionsText);
+    }
+
+    [TestMethod]
+    public void AReactionGoesToItsMessage()
+    {
+        core.MessageList = [Message("a")];
+        model.Select(Ana);
+        core.Calls.Clear();
+        model.React(model.Messages[0], "👍");
+        CollectionAssert.AreEqual(new[] { "react a 👍" }, core.Calls);
     }
 
     [TestMethod]
