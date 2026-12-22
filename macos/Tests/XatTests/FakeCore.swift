@@ -81,11 +81,11 @@ let ana = "34600000001@s.whatsapp.net"
 
 func message(
     _ id: String, _ text: String = "hi", ts: Int64 = 0, fromMe: Bool = false, sender: String? = nil,
-    deleted: Bool = false, sending: Bool = false, reactions: [ReactionItem] = []
+    deleted: Bool = false, edited: Bool = false, sending: Bool = false, reactions: [ReactionItem] = []
 ) -> MessageItem {
     MessageItem(
         id: id, fromMe: fromMe, senderName: sender, senderJid: nil, senderColor: 0, senderAvatarPath: nil,
-        text: text, summary: text, ts: ts, edited: false, deleted: deleted, sending: sending, media: nil,
+        text: text, summary: text, ts: ts, edited: edited, deleted: deleted, sending: sending, media: nil,
         canEdit: false, canDeleteForEveryone: false, quote: nil, link: nil, canReact: !deleted && !sending,
         reactions: reactions)
 }
