@@ -49,6 +49,7 @@ public sealed partial class MainWindow : Window
     readonly ForegroundMonitor foreground;
     readonly Notifier notifier = new();
     string? shownQr;
+    ScrollViewer? messageScroller;
 
     public MainViewModel Model { get; }
 
@@ -167,7 +168,34 @@ public sealed partial class MainWindow : Window
 
     void OnMessageContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
+        FollowTheEnd();
         if (!args.InRecycleQueue && args.Item is MessageRow message) Model.Seen(message);
+        // Another message will use this container, and the pointer may not have left it.
+        else if ((args.ItemContainer.ContentTemplateRoot as Panel)?.Children.OfType<Grid>().FirstOrDefault() is Grid row) ShowReactButton(row, false);
+    }
+
+    /// `KeepLastItemInView` follows the new messages, but it also scrolls down when a message gets a new row (a reaction,
+    /// an edit) and only a part of the last one is on screen. So it is only for when the end is on screen.
+    void FollowTheEnd()
+    {
+        if (messageScroller != null || ScrollerOf(MessageList) is not ScrollViewer scroller) return;
+        messageScroller = scroller;
+        scroller.ViewChanged += (_, _) =>
+        {
+            if (MessageList.ItemsPanelRoot is not ItemsStackPanel panel) return;
+            var isAtEnd = scroller.ScrollableHeight - scroller.VerticalOffset < 2;
+            panel.ItemsUpdatingScrollMode = isAtEnd ? ItemsUpdatingScrollMode.KeepLastItemInView : ItemsUpdatingScrollMode.KeepItemsInView;
+        };
+    }
+
+    static ScrollViewer? ScrollerOf(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if ((child as ScrollViewer ?? ScrollerOf(child)) is ScrollViewer found) return found;
+        }
+        return null;
     }
 
     static MessageVM? VmOf(object source) => (source as FrameworkElement)?.DataContext as MessageVM;
@@ -206,6 +234,35 @@ public sealed partial class MainWindow : Window
         Model.ShowQuoted(quote.Id);
     }
 
+    static void ShowReactButton(object row, bool visible)
+    {
+        var button = ((Grid)row).Children.OfType<Button>().First();
+        button.Opacity = visible ? 1 : 0;
+    }
+
+    void OnMessagePointerEntered(object sender, PointerRoutedEventArgs e) => ShowReactButton(sender, true);
+
+    void OnMessagePointerExited(object sender, PointerRoutedEventArgs e) => ShowReactButton(sender, false);
+
+    void PickReaction(FrameworkElement target, MessageRow message) =>
+        ReactionFlyouts.Pick(target, Model, message, emoji => React(message, emoji));
+
+    void React(MessageRow message, string emoji)
+    {
+        Draft.Focus(FocusState.Programmatic);
+        Model.React(message, emoji);
+    }
+
+    void OnReactClicked(object sender, RoutedEventArgs e)
+    {
+        if (VmOf(sender) is MessageVM m) PickReaction((Button)sender, m);
+    }
+
+    void OnReactionsClicked(object sender, RoutedEventArgs e)
+    {
+        if (VmOf(sender) is MessageVM m) ReactionFlyouts.ShowPeople((Button)sender, m, emoji => React(m, emoji));
+    }
+
     void OnMessageRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (VmOf(e.OriginalSource) is not MessageVM vm || e.OriginalSource is not FrameworkElement target) return;
@@ -216,6 +273,13 @@ public sealed partial class MainWindow : Window
             var reply = new MenuFlyoutItem { Text = "Reply", Icon = new FontIcon { Glyph = "\uE97A" } };
             reply.Click += (_, _) => Model.Composer.StartReply(m);
             menu.Items.Add(reply);
+        }
+        if (vm.CanReact)
+        {
+            var react = new MenuFlyoutItem { Text = "React…", Icon = new FontIcon { Glyph = "\uE76E" } };
+            // After the menu closes, or it would take the emojis with it.
+            react.Click += (_, _) => DispatcherQueue.TryEnqueue(() => PickReaction(target, vm));
+            menu.Items.Add(react);
         }
         if (!m.Deleted && m.Text.Length > 0)
         {

@@ -3,7 +3,8 @@
 use super::media;
 use crate::application::{AppState, notifications};
 use crate::domain::{
-    LinkPreview, Media, Msg, Quote, is_broadcast, is_group, is_masked_number, strip_device,
+    LinkPreview, Media, Msg, Quote, Reaction, is_broadcast, is_group, is_masked_number,
+    strip_device,
 };
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::events::{DecryptFailMode, UndecryptableMessage};
@@ -14,7 +15,7 @@ const WAITING: &str = "⏳ Waiting for this message. This may take a while.";
 const OPEN_ON_PHONE: &str = "📱 Open WhatsApp on your phone to see this message.";
 
 /// Body text and media for a message, or `None` for messages that should not
-/// be shown as a bubble (reactions, protocol/control messages, etc.).
+/// be shown as a bubble (protocol/control messages, etc.).
 fn content(message: &wa::Message, id: &str) -> Option<(String, Option<Media>)> {
     if let Some((media, caption)) = media::extract(message, id) {
         return Some((caption, Some(media)));
@@ -143,10 +144,53 @@ fn apply_protocol(st: &mut AppState, chat: &str, message: &wa::Message) -> bool 
     true
 }
 
+/// Handles reactions. Returns true if the message was one.
+fn apply_reaction(st: &mut AppState, message: &wa::Message, info: &MessageInfo) -> bool {
+    let Some(r) = message.get_base_message().reaction_message.as_option() else {
+        return false;
+    };
+    let Some(target) = r.key.as_option().and_then(|k| k.id.as_deref()) else {
+        return true;
+    };
+    learn_contact(st, info);
+    let src = &info.source;
+    let reaction = Reaction {
+        sender_jid: (!src.is_from_me).then(|| src.sender.to_string()),
+        emoji: r.text.clone().unwrap_or_default(),
+        ts: r
+            .sender_timestamp_ms
+            .unwrap_or_else(|| info.timestamp.timestamp_millis()),
+    };
+    if st.data.react(&src.chat.to_string(), target, reaction) && src.is_from_me {
+        // Chosen on another device: there is nothing left to undo here.
+        st.changing_reactions.remove(target);
+    }
+    true
+}
+
+/// The reactions that come inside a message of the history. Their key is the one of the
+/// reaction, so it says who reacted.
+fn history_reactions(message: &wa::WebMessageInfo, chat: &str) -> Vec<Reaction> {
+    let read = |r: &wa::Reaction| {
+        let key = r.key.as_option()?;
+        let sender = match key.from_me {
+            Some(true) => None,
+            _ if is_group(chat) => Some(key.participant.clone()?),
+            _ => Some(chat.to_string()),
+        };
+        Some(Reaction {
+            sender_jid: sender.map(|s| strip_device(&s)),
+            emoji: r.text.clone().unwrap_or_default(),
+            ts: r.sender_timestamp_ms.unwrap_or(0),
+        })
+    };
+    message.reactions.iter().filter_map(read).collect()
+}
+
 pub fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo) {
     let chat = info.source.chat.to_string();
     let id = info.id.to_string();
-    if apply_protocol(st, &chat, message) {
+    if apply_protocol(st, &chat, message) || apply_reaction(st, message, info) {
         st.data.drop_waiting(&chat, &id);
         return;
     }
@@ -232,6 +276,7 @@ fn message_of(info: &MessageInfo, text: String) -> Msg {
         waiting: false,
         quote: None,
         link: None,
+        reactions: Vec::new(),
     }
 }
 
@@ -303,6 +348,7 @@ pub fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
                 waiting: false,
                 quote: quote_of(inner, &key.id.clone().unwrap_or_default()),
                 link: link_of(inner, &key.id.clone().unwrap_or_default()),
+                reactions: history_reactions(wmi, &chat_jid),
             };
             st.data.push_message(&chat_jid, msg, false);
         }
@@ -440,6 +486,76 @@ mod tests {
             &info("c", ANA, ANA),
         );
         assert!(messages(&st, ANA)[0].deleted);
+    }
+
+    fn reaction(target: &str, emoji: &str, ms: i64) -> wa::Message {
+        wa::Message {
+            reaction_message: wa::message::ReactionMessage {
+                key: wa::MessageKey {
+                    id: Some(target.into()),
+                    ..Default::default()
+                }
+                .into(),
+                text: Some(emoji.into()),
+                sender_timestamp_ms: Some(ms),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_received_reaction_goes_to_its_message() {
+        let mut st = AppState::default();
+        ingest_live(&mut st, &wa::Message::text("hi"), &info("a", GROUP, ANA));
+        let from = "34600000002:3@s.whatsapp.net";
+        ingest_live(&mut st, &reaction("a", "👍", 5), &info("b", GROUP, from));
+        let mut mine = info("c", GROUP, "34600000009@s.whatsapp.net");
+        mine.source.is_from_me = true;
+        ingest_live(&mut st, &reaction("a", "😂", 6), &mine);
+
+        assert_eq!(messages(&st, GROUP).len(), 1);
+        assert_eq!(st.data.chats[GROUP].unread, 1);
+        let got: Vec<_> = messages(&st, GROUP)[0]
+            .reactions
+            .iter()
+            .map(|r| (r.sender_jid.as_deref(), r.emoji.as_str()))
+            .collect();
+        let pol = Some("34600000002@s.whatsapp.net");
+        assert_eq!(got, [(pol, "👍"), (None, "😂")]);
+
+        ingest_live(&mut st, &reaction("a", "", 7), &info("d", GROUP, from));
+        let removed = &messages(&st, GROUP)[0].reactions[1];
+        assert_eq!((removed.sender_jid.as_deref(), &*removed.emoji), (pol, ""));
+    }
+
+    #[test]
+    fn history_messages_bring_their_reactions() {
+        let from = |from_me: bool, participant: Option<&str>| wa::Reaction {
+            key: wa::MessageKey {
+                from_me: Some(from_me),
+                participant: participant.map(Into::into),
+                ..Default::default()
+            }
+            .into(),
+            text: Some("👍".into()),
+            ..Default::default()
+        };
+        let senders = |reactions, chat| {
+            let message = wa::WebMessageInfo {
+                reactions,
+                ..Default::default()
+            };
+            let all = history_reactions(&message, chat);
+            all.into_iter().map(|r| r.sender_jid).collect::<Vec<_>>()
+        };
+        let direct = senders(vec![from(true, None), from(false, None)], ANA);
+        assert_eq!(direct, [None, Some(ANA.to_string())]);
+        // In a group, a reaction without its author is of no use.
+        let device = Some("34600000001:4@s.whatsapp.net");
+        let group = senders(vec![from(false, device), from(false, None)], GROUP);
+        assert_eq!(group, [Some(ANA.to_string())]);
     }
 
     #[test]

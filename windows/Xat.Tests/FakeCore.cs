@@ -54,6 +54,9 @@ sealed class FakeCore : IWaCore
         Calls.Add($"files {string.Join(' ', paths)} caption {caption}, reply {replyTo ?? "-"}");
     public DraftLink? ComposerLink(string text, bool fetch) => text.Length == 0 ? null : Link;
     public void EditMessage(string jid, string id, string text) => Calls.Add($"edit {id} {text}");
+    public void ToggleReaction(string jid, string id, string emoji) => Calls.Add($"react {id} {emoji}");
+    public string[] QuickReactions() => ["👍", "🙏"];
+    public EmojiGroup[] Emojis(string query) => [];
     public void DeleteForEveryone(string jid, string id) => Calls.Add($"delete {id} for everyone");
     public void DeleteForMe(string jid, string id) => Calls.Add($"delete {id} for me");
 
@@ -103,8 +106,8 @@ static class Sample
     /// 2026-01-10 12:00 UTC.
     public const long Noon = 1_768_046_400;
 
-    public static MessageItem Message(string id, string text = "hi", long ts = Noon, bool deleted = false, bool sending = false, MediaItem? media = null) =>
-        new(id, false, null, null, 0, null, text, text, ts, false, deleted, sending, media, false, false, null, null);
+    public static MessageItem Message(string id, string text = "hi", long ts = Noon, bool deleted = false, bool sending = false, MediaItem? media = null, ReactionItem[]? reactions = null) =>
+        new(id, false, null, null, 0, null, text, text, ts, false, deleted, sending, media, false, false, null, null, !deleted && !sending, reactions ?? []);
 
     public static MediaItem Media(MediaType kind, uint width = 0, uint height = 0, byte[]? waveform = null) =>
         new(kind, null, 0, width, height, 5, null, waveform ?? [], null, false, false, false);

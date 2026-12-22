@@ -94,6 +94,11 @@ impl WhatsApp for FakeWhatsApp {
         self.call(format!("edit {id} {text}"))
     }
 
+    async fn react(&self, target: &ReactionTarget, emoji: &str) -> Result<(), WhatsAppError> {
+        let who = target.participant.as_deref().unwrap_or("-");
+        self.call(format!("react {} of {who} {emoji:?}", target.id))
+    }
+
     async fn delete_for_everyone(&self, _chat: &str, id: &str) -> Result<(), WhatsAppError> {
         self.call(format!("delete for everyone {id}"))
     }

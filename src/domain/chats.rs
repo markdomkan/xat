@@ -3,6 +3,7 @@
 use super::jid::{is_broadcast, is_group, is_masked_number, pretty_jid, strip_device};
 use super::message::{Msg, is_media_placeholder};
 use super::mute::Mute;
+use super::reaction::Reaction;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -27,6 +28,9 @@ pub struct Chat {
     /// Same, for the times of our own messages: older versions used the computer's clock.
     #[serde(default)]
     pub times_synced: bool,
+    /// Same, for reactions.
+    #[serde(default)]
+    pub reactions_synced: bool,
 }
 
 impl Chat {
@@ -73,8 +77,7 @@ impl Chats {
     /// Map a LID jid to its phone-number form when known, so the same person
     /// does not show up as two separate chats.
     pub fn canonical(&self, jid: &str) -> String {
-        let bare = strip_device(jid);
-        self.lid_to_pn.get(&bare).cloned().unwrap_or(bare)
+        canonical(&self.lid_to_pn, jid)
     }
 
     /// The LID form of a jid stored under its phone number, when known.
@@ -125,16 +128,14 @@ impl Chats {
 
     pub fn chat_mut(&mut self, jid: &str) -> &mut Chat {
         self.dirty = true;
-        self.chats.entry(jid.to_string()).or_insert_with(|| Chat {
-            jid: jid.to_string(),
-            ..Default::default()
-        })
+        chat_entry(&mut self.chats, jid)
     }
 
     /// Adds a message (deduplicated by id). Returns true if it was new.
     pub fn push_message(&mut self, chat_jid: &str, msg: Msg, count_unread: bool) -> bool {
         let chat_jid = self.canonical(chat_jid);
-        let chat = self.chat_mut(&chat_jid);
+        self.dirty = true;
+        let chat = chat_entry(&mut self.chats, &chat_jid);
         if let Some(existing) = chat.messages.iter_mut().rev().find(|m| m.id == msg.id) {
             if existing.waiting && !msg.waiting {
                 // The readable copy of a message that could not be decrypted. If the chat was
@@ -142,7 +143,11 @@ impl Chats {
                 if count_unread && !msg.from_me && chat.unread == 0 {
                     chat.unread = 1;
                 }
+                let reactions = std::mem::take(&mut existing.reactions);
                 *existing = msg;
+                for r in reactions {
+                    add_reaction(existing, r, &self.lid_to_pn);
+                }
                 return false;
             }
             // Keep a downloaded file if we already had one.
@@ -155,6 +160,9 @@ impl Chats {
             if existing.link.is_none() && msg.link.is_some() {
                 existing.link = msg.link.clone();
                 changed = true;
+            }
+            for r in msg.reactions {
+                changed |= add_reaction(existing, r, &self.lid_to_pn);
             }
             if existing.media.is_none() && msg.media.is_some() {
                 // Messages saved by early versions only kept a text placeholder ("🎤 Voice message…");
@@ -234,6 +242,19 @@ impl Chats {
         }
     }
 
+    /// Someone reacted to a message, or removed their reaction (empty emoji). Returns whether
+    /// that changed anything.
+    pub fn react(&mut self, chat: &str, id: &str, reaction: Reaction) -> bool {
+        let chat = self.canonical(chat);
+        let messages = self.chats.get_mut(&chat).map(|c| &mut c.messages);
+        let Some(m) = messages.and_then(|all| all.iter_mut().rev().find(|m| m.id == id)) else {
+            return false;
+        };
+        let changed = add_reaction(m, reaction, &self.lid_to_pn);
+        self.dirty |= changed;
+        changed
+    }
+
     /// Mark a message as deleted for everyone.
     pub fn apply_revoke(&mut self, chat: &str, id: &str) {
         let chat = self.canonical(chat);
@@ -241,6 +262,7 @@ impl Chats {
             m.deleted = true;
             m.text.clear();
             m.media = None;
+            m.reactions.clear();
             self.dirty = true;
         }
     }
@@ -304,6 +326,36 @@ impl Chats {
         v.sort_by_key(|c| std::cmp::Reverse(c.last_ts));
         v
     }
+}
+
+fn chat_entry<'a>(chats: &'a mut HashMap<String, Chat>, jid: &str) -> &'a mut Chat {
+    chats.entry(jid.to_string()).or_insert_with(|| Chat {
+        jid: jid.to_string(),
+        ..Default::default()
+    })
+}
+
+fn canonical(lid_to_pn: &HashMap<String, String>, jid: &str) -> String {
+    let bare = strip_device(jid);
+    lid_to_pn.get(&bare).cloned().unwrap_or(bare)
+}
+
+/// Replace the previous reaction of the same person, unless this one is older.
+fn add_reaction(m: &mut Msg, mut new: Reaction, lid_to_pn: &HashMap<String, String>) -> bool {
+    new.sender_jid = new.sender_jid.map(|s| canonical(lid_to_pn, &s));
+    let same_person = |old: &Reaction| {
+        old.sender_jid.as_deref().map(|s| canonical(lid_to_pn, s)) == new.sender_jid
+    };
+    if m.deleted
+        || m.reactions
+            .iter()
+            .any(|old| same_person(old) && (old.ts > new.ts || *old == new))
+    {
+        return false;
+    }
+    m.reactions.retain(|old| !same_person(old));
+    m.reactions.push(new);
+    true
 }
 
 fn insert_sorted(messages: &mut Vec<Msg>, msg: Msg) {
@@ -485,6 +537,77 @@ mod tests {
 
         st.remove_message(ANA, "a");
         assert!(ids(&st, ANA).is_empty());
+    }
+
+    // ── Reactions ─────────────────────────────────────────────────────────
+
+    fn reaction(who: Option<&str>, emoji: &str, ts: i64) -> Reaction {
+        Reaction {
+            sender_jid: who.map(Into::into),
+            emoji: emoji.into(),
+            ts,
+        }
+    }
+
+    fn emojis(st: &Chats) -> Vec<&str> {
+        let reactions = &st.chats[ANA].messages[0].reactions;
+        reactions.iter().map(|r| r.emoji.as_str()).collect()
+    }
+
+    #[test]
+    fn each_person_has_one_reaction_and_the_newest_wins() {
+        let mut st = Chats::default();
+        st.push_message(ANA, msg("a", 1), false);
+        assert!(st.react(ANA, "a", reaction(Some(ANA), "👍", 10)));
+        assert!(st.react(ANA, "a", reaction(None, "👍", 10)));
+        assert!(st.react(ANA, "a", reaction(Some(ANA), "😂", 20)));
+        assert!(!st.react(ANA, "a", reaction(Some(ANA), "👍", 15)));
+        assert_eq!(emojis(&st), ["👍", "😂"]);
+        assert!(!st.react(ANA, "unknown", reaction(None, "👍", 1)));
+    }
+
+    #[test]
+    fn the_two_forms_of_a_contact_react_once() {
+        let mut st = Chats::default();
+        st.push_message(ANA, msg("a", 1), false);
+        st.react(ANA, "a", reaction(Some(ANA_LID), "👍", 10));
+        st.add_lid_mapping(ANA_LID, ANA);
+        st.react(
+            ANA_LID,
+            "a",
+            reaction(Some("34600000001:2@s.whatsapp.net"), "😂", 20),
+        );
+        assert_eq!(emojis(&st), ["😂"]);
+    }
+
+    #[test]
+    fn an_old_copy_adds_reactions_but_does_not_bring_back_removed_ones() {
+        let mut st = Chats::default();
+        st.push_message(ANA, msg("a", 1), false);
+        st.react(ANA, "a", reaction(Some(ANA), "👍", 10));
+        st.react(ANA, "a", reaction(Some(ANA), "", 20));
+        let copy = Msg {
+            reactions: vec![reaction(Some(ANA), "👍", 10), reaction(None, "🙏", 5)],
+            ..msg("a", 1)
+        };
+        st.push_message(ANA, copy, false);
+        assert_eq!(emojis(&st), ["", "🙏"]);
+    }
+
+    #[test]
+    fn a_readable_copy_keeps_the_reactions_and_a_deletion_removes_them() {
+        let mut st = Chats::default();
+        let waiting = Msg {
+            waiting: true,
+            ..msg("a", 1)
+        };
+        st.push_message(ANA, waiting, false);
+        st.react(ANA, "a", reaction(Some(ANA), "👍", 10));
+        st.push_message(ANA, msg("a", 1), false);
+        assert_eq!(emojis(&st), ["👍"]);
+        st.apply_revoke(ANA, "a");
+        assert!(!st.react(ANA, "a", reaction(None, "👍", 20)));
+        assert!(emojis(&st).is_empty());
     }
 
     // ── People and names ──────────────────────────────────────────────────

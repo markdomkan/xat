@@ -129,6 +129,13 @@ pub trait WhatsApp: Send + Sync {
         text: &str,
     ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
 
+    /// React to a message with an emoji; an empty one removes the reaction.
+    fn react(
+        &self,
+        target: &ReactionTarget,
+        emoji: &str,
+    ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
+
     fn delete_for_everyone(
         &self,
         chat: &str,
@@ -202,6 +209,16 @@ pub struct ReplyTo {
     pub participant: Option<String>,
     pub text: String,
     pub media: Option<Media>,
+}
+
+/// The message a reaction is for.
+#[derive(Debug, Clone)]
+pub struct ReactionTarget {
+    pub chat: String,
+    pub id: String,
+    pub from_me: bool,
+    /// Who wrote it, if it is someone else's in a group.
+    pub participant: Option<String>,
 }
 
 #[derive(Debug, Clone)]

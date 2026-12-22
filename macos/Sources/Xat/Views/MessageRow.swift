@@ -8,6 +8,9 @@ struct MessageRow: View {
     let isGroup: Bool
     let grouping: Grouping
     @Binding var deleting: MessageItem?
+    @State private var hovering = false
+    /// The emojis to react with are open.
+    @State private var picking = false
 
     private var fromMe: Bool { message.fromMe }
     private var media: MediaItem? { message.deleted ? nil : message.media }
@@ -60,9 +63,17 @@ struct MessageRow: View {
                             }
                             MediaView(message: message, media: media)
                         }
+                        .overlay(alignment: fromMe ? .leading : .trailing) {
+                            if !hasBubble { reactButton }
+                        }
                     }
                     if hasBubble {
                         bubble
+                    }
+                    if !message.reactions.isEmpty {
+                        ReactionsBadge(message: message)
+                            .padding(.horizontal, 10)
+                            .padding(.top, -8)
                     }
                     if message.edited || message.sending {
                         Text(message.sending ? "Sending…" : "Edited")
@@ -91,6 +102,7 @@ struct MessageRow: View {
             }
             .contentShape(Rectangle())
             .onHover { inside in
+                hovering = inside
                 if inside {
                     model.swipe.hovered = message.id
                 } else if model.swipe.hovered == message.id {
@@ -139,13 +151,25 @@ struct MessageRow: View {
         .background {
             BubbleBackground(fromMe: fromMe, tail: grouping.last)
         }
+        // Before the frame, which is wider than the bubble when the text is short.
+        .overlay(alignment: fromMe ? .leading : .trailing) { reactButton }
         .frame(maxWidth: 480, alignment: fromMe ? .trailing : .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Just outside the edge of the bubble that faces the middle.
+    @ViewBuilder private var reactButton: some View {
+        if message.canReact, hovering || picking {
+            ReactButton(message: message, picking: $picking).offset(x: fromMe ? -32 : 32)
+        }
     }
 
     @ViewBuilder private var menu: some View {
         if message.canReply {
             Button("Reply", systemImage: "arrowshape.turn.up.left") { model.composer.startReply(message) }
+        }
+        if message.canReact {
+            Button("React…", systemImage: "face.smiling") { picking = true }
         }
         if !message.deleted && !message.text.isEmpty {
             Button("Copy", systemImage: "doc.on.doc") {

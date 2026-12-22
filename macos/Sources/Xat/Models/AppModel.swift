@@ -22,6 +22,8 @@ final class AppModel {
     /// Message to scroll to (tapping a quote) and the one briefly highlighted after the jump.
     var jumpTarget: String?
     private(set) var highlighted: String?
+    /// The emojis to offer first.
+    let quickReactions: [String]
     /// Photo or video shown in Quick Look.
     var preview: URL?
 
@@ -34,6 +36,7 @@ final class AppModel {
         self.core = core
         self.notifier = notifier
         self.openDocument = openDocument
+        quickReactions = core.quickReactions()
         composer = ComposerModel(core: core)
         voice = VoiceModel(core: core)
         refresh()
@@ -148,6 +151,18 @@ final class AppModel {
         }
     }
 
+    // MARK: Reactions
+
+    /// React with an emoji, or remove the reaction if it already is that one.
+    func react(to message: MessageItem, with emoji: String) {
+        if let jid = selected { core.toggleReaction(jid: jid, id: message.id, emoji: emoji) }
+    }
+
+    /// The emojis whose name contains the text, or all of them.
+    func emojis(matching text: String) -> [EmojiGroup] {
+        core.emojis(query: text)
+    }
+
     // MARK: Media
 
     func seen(_ message: MessageItem) {
@@ -195,4 +210,6 @@ final class AppModel {
 
 extension MessageItem {
     var canReply: Bool { !deleted && !sending }
+
+    func isMyReaction(_ emoji: String) -> Bool { reactions.contains { $0.mine && $0.emoji == emoji } }
 }
