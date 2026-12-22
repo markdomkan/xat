@@ -54,9 +54,11 @@ struct ConversationView: View {
             if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
             scrollMonitor = nil
         }
+        .overlay(alignment: .top) { ToolbarFade() }
         .safeAreaInset(edge: .bottom) { Composer() }
         .navigationTitle(model.header?.name ?? "")
         .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 if let h = model.header, let jid = model.selected {

@@ -43,6 +43,8 @@ static class ReactionFlyouts
                 Width = 340,
                 Height = 260,
                 ItemContainerStyle = EmojiCell(),
+                // Hundreds of cells coming in at once flicker, and can stay blank.
+                ItemContainerTransitions = [],
                 SelectionMode = ListViewSelectionMode.None,
                 IsItemClickEnabled = true,
             };
@@ -59,7 +61,7 @@ static class ReactionFlyouts
                 all.ItemsSource = found;
                 nothing.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             }
-            Show();
+            all.Loaded += (_, _) => Show();
             search.TextChanged += (_, _) => Show();
             all.ItemClick += (_, e) => Choose((string)e.ClickedItem);
             content.Children.Add(search);

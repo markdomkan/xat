@@ -46,6 +46,7 @@ public sealed partial class MainWindow : Window
 {
     readonly Updates updates = new();
     string? shownQr;
+    ScrollViewer? messageScroller;
 
     public MainViewModel Model { get; }
 
@@ -94,6 +95,8 @@ public sealed partial class MainWindow : Window
     {
         if (property == nameof(Model.Status) && Model.Status is CoreStatus.Qr qr && shownQr != qr.Code) ShowQr(qr.Code);
         if (property == nameof(Model.Selected)) Draft.Focus(FocusState.Programmatic);
+        // The focus may have been in the search box or the list, which are now hidden.
+        if (property == nameof(Model.IsSidebarVisible) && !Model.IsSidebarVisible) Draft.Focus(FocusState.Programmatic);
     }
 
     void OnComposerChanged(string? property)
@@ -145,9 +148,34 @@ public sealed partial class MainWindow : Window
 
     void OnMessageContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
+        FollowTheEnd();
         if (!args.InRecycleQueue && args.Item is MessageRow message) Model.Seen(message);
         // Another message will use this container, and the pointer may not have left it.
         else if ((args.ItemContainer.ContentTemplateRoot as Panel)?.Children.OfType<Grid>().FirstOrDefault() is Grid row) ShowReactButton(row, false);
+    }
+
+    /// `KeepLastItemInView` follows the new messages, but it also scrolls down when a message gets a new row (a reaction,
+    /// an edit) and only a part of the last one is on screen. So it is only for when the end is on screen.
+    void FollowTheEnd()
+    {
+        if (messageScroller != null || ScrollerOf(MessageList) is not ScrollViewer scroller) return;
+        messageScroller = scroller;
+        scroller.ViewChanged += (_, _) =>
+        {
+            if (MessageList.ItemsPanelRoot is not ItemsStackPanel panel) return;
+            var isAtEnd = scroller.ScrollableHeight - scroller.VerticalOffset < 2;
+            panel.ItemsUpdatingScrollMode = isAtEnd ? ItemsUpdatingScrollMode.KeepLastItemInView : ItemsUpdatingScrollMode.KeepItemsInView;
+        };
+    }
+
+    static ScrollViewer? ScrollerOf(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if ((child as ScrollViewer ?? ScrollerOf(child)) is ScrollViewer found) return found;
+        }
+        return null;
     }
 
     static MessageVM? VmOf(object source) => (source as FrameworkElement)?.DataContext as MessageVM;
@@ -201,7 +229,6 @@ public sealed partial class MainWindow : Window
 
     void React(MessageRow message, string emoji)
     {
-        // The message gets a new row. If the old one had the focus, the list would scroll to wherever the focus goes.
         Draft.Focus(FocusState.Programmatic);
         Model.React(message, emoji);
     }
