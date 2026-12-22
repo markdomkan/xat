@@ -96,6 +96,8 @@ public sealed partial class MainWindow : Window
     {
         if (property == nameof(Model.Status) && Model.Status is CoreStatus.Qr qr && shownQr != qr.Code) ShowQr(qr.Code);
         if (property == nameof(Model.Selected)) Draft.Focus(FocusState.Programmatic);
+        // The focus may have been in the search box or the list, which are now hidden.
+        if (property == nameof(Model.IsSidebarVisible) && !Model.IsSidebarVisible) Draft.Focus(FocusState.Programmatic);
     }
 
     void OnComposerChanged(string? property)
