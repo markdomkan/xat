@@ -49,6 +49,10 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     [ObservableProperty]
     public partial string Search { get; set; } = "";
 
+    /// The search box and the chats, at the left of the conversation.
+    [ObservableProperty]
+    public partial bool IsSidebarVisible { get; private set; } = true;
+
     /// Jid of the open chat.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(HasNoSelection))]
@@ -113,6 +117,8 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
 
     /// Others see the user online only while Xat is in front.
     public void SetForeground(bool foreground) => core.SetForeground(foreground);
+
+    public void ToggleSidebar() => IsSidebarVisible = !IsSidebarVisible;
 
     // MARK: Chats
 
