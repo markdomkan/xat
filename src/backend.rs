@@ -1,13 +1,13 @@
 //! WhatsApp connection: runs on its own Tokio runtime thread, translates
 //! protocol events into `AppState` updates and executes UI commands.
 
+use crate::domain::{
+    LinkPreview, Media, MediaKind, Msg, Quote, is_group, is_masked_number, strip_device,
+};
 use crate::media::{self, Outgoing};
 use crate::preview::{Fetched, Preview};
 use crate::reupload::{self, Expired};
-use crate::store::{
-    AppState, Avatar, LinkPreview, Media, MediaKind, Msg, Quote, Status, avatar_dir, is_group,
-    is_masked_number, media_dir, safe_name, strip_device,
-};
+use crate::store::{AppState, Avatar, Status, avatar_dir, media_dir, safe_name};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -327,19 +327,19 @@ fn local_id() -> String {
 /// Replace the optimistic local id with the server id (or mark as failed).
 fn finish_send(state: &Shared, chat: &str, local_id: &str, result: Result<String, String>) {
     let mut st = state.lock().unwrap();
-    if let Some(m) = st.find_msg_mut(chat, local_id) {
+    if let Some(m) = st.data.find_msg_mut(chat, local_id) {
         match result {
             Ok(id) => m.id = id,
             Err(e) => m.text = format!("{}\n⚠ Not sent: {e}", m.text).trim().to_string(),
         }
     }
-    st.dirty = true;
+    st.data.dirty = true;
 }
 
 /// What a reply to message `id` carries: the `ContextInfo` for the outgoing message
 /// (quoting the original like WhatsApp Web does) and the quote for the local echo.
 fn reply_context(st: &AppState, chat: &str, id: &str) -> Option<(wa::ContextInfo, Quote)> {
-    let chat = st.canonical(chat);
+    let chat = st.data.canonical(chat);
     let orig = st
         .data
         .chats
@@ -404,7 +404,7 @@ async fn send_text(
     let (context, quote) = reply.unzip();
     // Optimistic local echo so the UI updates instantly.
     let id = local_id();
-    state.lock().unwrap().push_message(
+    state.lock().unwrap().data.push_message(
         &chat,
         Msg {
             id: id.clone(),
@@ -447,7 +447,7 @@ async fn send_text(
     // Show the card on our copy right away, while the thumbnail uploads.
     {
         let mut st = state.lock().unwrap();
-        if let Some(m) = st.find_msg_mut(&chat, &id) {
+        if let Some(m) = st.data.find_msg_mut(&chat, &id) {
             m.link = Some(LinkPreview {
                 url: f.matched.clone(),
                 title: f.title.clone(),
@@ -594,7 +594,7 @@ async fn send_media(
             media.thumb = Some(p.to_string_lossy().into_owned());
         }
     }
-    state.lock().unwrap().push_message(
+    state.lock().unwrap().data.push_message(
         &chat,
         Msg {
             id: id.clone(),
@@ -642,7 +642,7 @@ async fn send_media(
     let mut st = state.lock().unwrap();
     st.downloading.remove(&id);
     if let Ok((_, Some(proto))) = &result
-        && let Some(m) = st.find_msg_mut(&chat, &id)
+        && let Some(m) = st.data.find_msg_mut(&chat, &id)
         && let Some(media) = &mut m.media
     {
         media.proto = proto.clone();
@@ -665,7 +665,7 @@ async fn download(
         if st.downloading.contains(&id) {
             return;
         }
-        let Some(m) = st.find_msg_mut(&chat, &id) else {
+        let Some(m) = st.data.find_msg_mut(&chat, &id) else {
             return;
         };
         let Some(media) = m.media.clone() else { return };
@@ -715,12 +715,12 @@ async fn download(
     st.downloading.remove(&id);
     match result {
         Ok(path) => {
-            if let Some(m) = st.find_msg_mut(&chat, &id)
+            if let Some(m) = st.data.find_msg_mut(&chat, &id)
                 && let Some(media) = &mut m.media
             {
                 media.local = Some(path);
             }
-            st.dirty = true;
+            st.data.dirty = true;
         }
         Err(e) => {
             log::warn!("download {id} failed: {e}");
@@ -744,7 +744,7 @@ async fn reupload(
     let Some(media_key) = media::media_key(media) else {
         return Err("Download failed: the media has no key".into());
     };
-    let chat_lid = state.lock().unwrap().lid_of(chat);
+    let chat_lid = state.lock().unwrap().data.lid_of(chat);
     let expired = Expired {
         id,
         chat,
@@ -759,12 +759,12 @@ async fn reupload(
         return Err("Download failed: could not update the media path".into());
     };
     let mut st = state.lock().unwrap();
-    if let Some(m) = st.find_msg_mut(chat, id)
+    if let Some(m) = st.data.find_msg_mut(chat, id)
         && let Some(stored) = &mut m.media
     {
         stored.proto = proto.clone();
     }
-    st.dirty = true;
+    st.data.dirty = true;
     Ok(Media {
         proto,
         ..media.clone()
@@ -828,9 +828,10 @@ async fn edit(client: &Client, state: &Shared, chat: String, id: String, text: S
     let old = {
         let mut st = state.lock().unwrap();
         let old = st
+            .data
             .find_msg_mut(&chat, &id)
             .map(|m| (m.text.clone(), m.edited));
-        st.apply_edit(&chat, &id, &text);
+        st.data.apply_edit(&chat, &id, &text);
         old
     };
     if let Err(e) = client
@@ -839,7 +840,7 @@ async fn edit(client: &Client, state: &Shared, chat: String, id: String, text: S
     {
         // Roll back the optimistic edit.
         let mut st = state.lock().unwrap();
-        if let (Some(m), Some((t, edited))) = (st.find_msg_mut(&chat, &id), old) {
+        if let (Some(m), Some((t, edited))) = (st.data.find_msg_mut(&chat, &id), old) {
             m.text = t;
             m.edited = edited;
         }
@@ -853,7 +854,7 @@ async fn delete_for_everyone(client: &Client, state: &Shared, chat: String, id: 
         .revoke_message(jid, id.clone(), whatsapp_rust::send::RevokeType::Sender)
         .await
     {
-        Ok(()) => state.lock().unwrap().apply_revoke(&chat, &id),
+        Ok(()) => state.lock().unwrap().data.apply_revoke(&chat, &id),
         Err(e) => toast(state, format!("Could not delete message: {e}")),
     }
 }
@@ -868,7 +869,7 @@ async fn delete_for_me(
     ts: i64,
 ) {
     // Remove locally right away; also sync the deletion to your other devices.
-    state.lock().unwrap().remove_message(&chat, &id);
+    state.lock().unwrap().data.remove_message(&chat, &id);
     if id.starts_with("local-") {
         return;
     }
@@ -911,7 +912,7 @@ async fn refresh_groups(client: &Client, state: &Shared) {
             let mut st = state.lock().unwrap();
             for (jid, meta) in groups {
                 if !meta.subject.is_empty() {
-                    let chat = st.chat_mut(&jid.to_string());
+                    let chat = st.data.chat_mut(&jid.to_string());
                     chat.name = Some(meta.subject.clone());
                 }
             }
@@ -934,7 +935,7 @@ async fn handle_event(state: &Shared, event: &Event, client: &Arc<Client>) {
                     .collect();
                 if !me.is_empty() && st.data.me != me {
                     st.data.me = me;
-                    st.dirty = true;
+                    st.data.dirty = true;
                 }
                 if st.status != Status::Syncing || !st.data.chats.is_empty() {
                     st.status = Status::Connected;
@@ -991,19 +992,20 @@ async fn handle_event(state: &Shared, event: &Event, client: &Arc<Client>) {
             let mut st = state.lock().unwrap();
             let a = &c.action;
             if let (Some(lid), Some(pn)) = (&a.lid_jid, &a.pn_jid) {
-                st.add_lid_mapping(lid, pn);
+                st.data.add_lid_mapping(lid, pn);
             }
             let name = a
                 .full_name
                 .as_deref()
                 .or(a.first_name.as_deref())
                 .unwrap_or("");
-            st.set_name(&c.jid.to_string(), name, true);
+            st.data.set_name(&c.jid.to_string(), name, true);
         }
         Event::PushNameUpdate(p) => {
             state
                 .lock()
                 .unwrap()
+                .data
                 .set_name(&p.jid.to_string(), &p.new_push_name, false);
         }
         _ => {}
@@ -1118,7 +1120,7 @@ fn apply_protocol(st: &mut AppState, chat: &str, message: &wa::Message) -> bool 
         return true;
     };
     match p.r#type {
-        Some(Type::REVOKE) => st.apply_revoke(chat, &target),
+        Some(Type::REVOKE) => st.data.apply_revoke(chat, &target),
         Some(Type::MESSAGE_EDIT) => {
             if let Some(new) = p.edited_message.as_option() {
                 let text = new
@@ -1126,11 +1128,11 @@ fn apply_protocol(st: &mut AppState, chat: &str, message: &wa::Message) -> bool 
                     .or_else(|| new.get_caption())
                     .unwrap_or_default()
                     .to_string();
-                st.apply_edit(chat, &target, &text);
+                st.data.apply_edit(chat, &target, &text);
                 // The edited text carries its own preview (or none if the link was removed).
                 let link = link_of(new, &format!("{target}.edit"));
-                let chat = st.canonical(chat);
-                if let Some(m) = st.find_msg_mut(&chat, &target) {
+                let chat = st.data.canonical(chat);
+                if let Some(m) = st.data.find_msg_mut(&chat, &target) {
                     m.link = link;
                 }
             }
@@ -1162,14 +1164,14 @@ fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo) {
         if let Some(alt) = alt {
             let (a, b) = (chat.clone(), alt.to_string());
             if a.ends_with("@lid") {
-                st.add_lid_mapping(&a, &b);
+                st.data.add_lid_mapping(&a, &b);
             } else if b.ends_with("@lid") {
-                st.add_lid_mapping(&b, &a);
+                st.data.add_lid_mapping(&b, &a);
             }
         }
     }
     if !src.is_from_me && !info.push_name.is_empty() {
-        st.set_name(&sender, &info.push_name, false);
+        st.data.set_name(&sender, &info.push_name, false);
     }
     let msg = Msg {
         id,
@@ -1184,25 +1186,25 @@ fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo) {
         quote: quote_of(message, &info.id.to_string()),
         link: link_of(message, &info.id.to_string()),
     };
-    st.push_message(&chat, msg, true);
+    st.data.push_message(&chat, msg, true);
 }
 
 fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
     for m in &sync.phone_number_to_lid_mappings {
         if let (Some(pn), Some(lid)) = (&m.pn_jid, &m.lid_jid) {
-            st.add_lid_mapping(lid, pn);
+            st.data.add_lid_mapping(lid, pn);
         }
     }
     for p in &sync.pushnames {
         if let (Some(id), Some(name)) = (&p.id, &p.pushname) {
-            st.set_name(id, name, false);
+            st.data.set_name(id, name, false);
         }
     }
     for conv in &sync.conversations {
         if let (Some(lid), Some(pn)) = (&conv.lid_jid, &conv.pn_jid) {
-            st.add_lid_mapping(lid, pn);
+            st.data.add_lid_mapping(lid, pn);
         }
-        let chat_jid = st.canonical(&conv.id);
+        let chat_jid = st.data.canonical(&conv.id);
         if chat_jid.ends_with("@broadcast") || chat_jid.ends_with("@newsletter") {
             continue;
         }
@@ -1234,13 +1236,13 @@ fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
                 None
             };
             if let (Some(s), Some(n)) = (&sender_jid, &wmi.push_name) {
-                st.set_name(s, n, false);
+                st.data.set_name(s, n, false);
             } else if !group
                 && !from_me
                 && let Some(n) = &wmi.push_name
             {
                 // In 1:1 chats the sender is the chat itself.
-                st.set_name(&chat_jid, n, false);
+                st.data.set_name(&chat_jid, n, false);
             }
             let msg = Msg {
                 id,
@@ -1255,13 +1257,13 @@ fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
                 quote: quote_of(inner, &key.id.clone().unwrap_or_default()),
                 link: link_of(inner, &key.id.clone().unwrap_or_default()),
             };
-            st.push_message(&chat_jid, msg, false);
+            st.data.push_message(&chat_jid, msg, false);
         }
         let ts = conv
             .conversation_timestamp
             .or(conv.last_msg_timestamp)
             .unwrap_or(0) as i64;
-        let chat = st.chat_mut(&chat_jid);
+        let chat = st.data.chat_mut(&chat_jid);
         chat.last_ts = chat.last_ts.max(ts);
         chat.unread = conv.unread_count.unwrap_or(chat.unread);
         if let Some(name) = conv.name.as_ref().or(conv.display_name.as_ref())
@@ -1329,7 +1331,7 @@ mod tests {
         assert_eq!((m.text.as_str(), m.ts, m.from_me), ("hello", 1000, false));
         assert_eq!(m.sender_jid.as_deref(), Some(ANA));
         assert_eq!(st.data.chats[GROUP].unread, 1);
-        assert_eq!(st.display_name(ANA), "Ana");
+        assert_eq!(st.data.display_name(ANA), "Ana");
     }
 
     #[test]
@@ -1392,7 +1394,7 @@ mod tests {
         let mut st = AppState::default();
         ingest_live(&mut st, &wa::Message::text("x"), &info("local-1", ANA, ANA));
         ingest_live(&mut st, &wa::Message::text("y"), &info("b", ANA, ANA));
-        st.apply_revoke(ANA, "b");
+        st.data.apply_revoke(ANA, "b");
         assert!(reply_context(&st, ANA, "local-1").is_none());
         assert!(reply_context(&st, ANA, "b").is_none());
     }
@@ -1433,7 +1435,7 @@ mod tests {
             (st.data.chats[ANA].unread, st.data.chats[ANA].last_ts),
             (2, 20)
         );
-        assert_eq!(st.display_name(ANA), "Ana");
+        assert_eq!(st.data.display_name(ANA), "Ana");
         assert_eq!(st.data.chats.len(), 1);
     }
 

@@ -2,10 +2,12 @@
 //! and the core calls `CoreListener::on_change` whenever something changed.
 
 use crate::backend::{self, Command, Shared};
-use crate::preview::Preview;
-use crate::store::{
-    AppState, Avatar, MediaKind, Status, is_group, is_media_placeholder, pretty_jid,
+use crate::domain::{
+    LinkPreview, Media, MediaKind, Msg, Quote, is_group, is_media_placeholder, media_label,
+    pretty_jid,
 };
+use crate::preview::Preview;
+use crate::store::{AppState, Avatar, Status};
 use crate::{audio, media};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -14,8 +16,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 
-const EDIT_WINDOW: i64 = 15 * 60;
-const REVOKE_WINDOW: i64 = 60 * 60 * 60;
 const MAX_MESSAGES: usize = 400;
 const PREVIEW_ID: &str = "__voice_preview__";
 
@@ -127,7 +127,7 @@ pub struct DraftLink {
     pub preview: Option<LinkItem>,
 }
 
-fn link_item(l: &crate::store::LinkPreview) -> LinkItem {
+fn link_item(l: &LinkPreview) -> LinkItem {
     let url = if l.url.contains("://") {
         l.url.clone()
     } else {
@@ -232,27 +232,20 @@ fn avatar(st: &AppState, jid: &str) -> Option<String> {
     }
 }
 
-fn media_label(kind: MediaKind, seconds: u32, file_name: Option<&str>) -> String {
-    match kind {
-        MediaKind::Image => "📷 Photo".to_string(),
-        MediaKind::Video => "🎥 Video".into(),
-        MediaKind::Gif => "GIF".into(),
-        MediaKind::Audio => "🎵 Audio".into(),
-        MediaKind::Voice => format!("🎤 Voice message ({}:{:02})", seconds / 60, seconds % 60),
-        MediaKind::Document => format!("📄 {}", file_name.unwrap_or("Document")),
-        MediaKind::Sticker => "Sticker".into(),
-    }
-}
-
 /// Who wrote a quoted message and what to show for it.
-fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteItem {
+fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
     let original = st
         .data
         .chats
         .get(chat_jid)
         .and_then(|c| c.messages.iter().rev().find(|m| m.id == q.id));
-    let sender = q.sender_jid.as_deref().map(|s| st.canonical(s));
-    let is_me = |j: &str| st.data.me.iter().any(|m| m == j || st.canonical(m) == j);
+    let sender = q.sender_jid.as_deref().map(|s| st.data.canonical(s));
+    let is_me = |j: &str| {
+        st.data
+            .me
+            .iter()
+            .any(|m| m == j || st.data.canonical(m) == j)
+    };
     let from_me = match (original, &sender) {
         (Some(o), _) => o.from_me,
         (None, Some(s)) => is_me(s) || q.sender_jid.as_deref().is_some_and(is_me),
@@ -261,9 +254,9 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteIt
     let (sender_name, sender_key) = if from_me {
         ("You".to_string(), "me".to_string())
     } else if is_group(chat_jid) {
-        let key = sender
-            .clone()
-            .or_else(|| original.and_then(|o| o.sender_jid.as_deref().map(|s| st.canonical(s))));
+        let key = sender.clone().or_else(|| {
+            original.and_then(|o| o.sender_jid.as_deref().map(|s| st.data.canonical(s)))
+        });
         let name = key
             .as_ref()
             .and_then(|k| st.data.names.get(k).cloned())
@@ -272,7 +265,7 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteIt
             .unwrap_or_default();
         (name.clone(), key.unwrap_or(name))
     } else {
-        (st.display_name(chat_jid), chat_jid.to_string())
+        (st.data.display_name(chat_jid), chat_jid.to_string())
     };
     let label = q
         .kind
@@ -290,28 +283,6 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteIt
         text,
         media: q.kind.map(kind),
         thumb_path: q.thumb.clone(),
-    }
-}
-
-fn preview(m: &crate::store::Msg) -> String {
-    if m.deleted {
-        return "🚫 Message deleted".into();
-    }
-    let body = match &m.media {
-        Some(media) => {
-            let label = media_label(media.kind, media.seconds, media.file_name.as_deref());
-            if m.text.is_empty() {
-                label
-            } else {
-                m.text.clone()
-            }
-        }
-        None => m.text.lines().next().unwrap_or("").to_string(),
-    };
-    if m.from_me {
-        format!("You: {body}")
-    } else {
-        body
     }
 }
 
@@ -379,7 +350,7 @@ impl WaCore {
             .iter()
             .enumerate()
             .filter(|(_, m)| {
-                m.media.is_none() && !m.id.starts_with("local-") && is_media_placeholder(&m.text)
+                m.media.is_none() && m.has_server_id() && is_media_placeholder(&m.text)
             })
             .map(|(i, _)| i)
             .collect();
@@ -439,12 +410,12 @@ impl WaCore {
             .messages
             .iter()
             .rev()
-            .filter(|m| !m.id.starts_with("local-"))
+            .filter(|m| m.has_server_id())
             .step_by(PAGE)
             .take(2)
             .cloned()
             .collect();
-        st.dirty = true;
+        st.data.dirty = true;
         for a in msgs {
             let _ = self.tx.send(Command::FetchHistory {
                 chat: jid.to_string(),
@@ -456,7 +427,7 @@ impl WaCore {
         }
     }
 
-    fn waveform(&self, id: &str, md: &crate::store::Media) -> Vec<u8> {
+    fn waveform(&self, id: &str, md: &Media) -> Vec<u8> {
         let mut cache = self.waveforms.lock().unwrap();
         if let Some(w) = cache.get(id) {
             return w.clone();
@@ -516,16 +487,17 @@ impl WaCore {
     pub fn chats(&self, query: String) -> Vec<ChatItem> {
         let st = self.state.lock().unwrap();
         let q = query.to_lowercase();
-        st.sorted_chats()
+        st.data
+            .sorted_chats()
             .into_iter()
             .filter_map(|c| {
-                let name = st.display_name(&c.jid);
+                let name = st.data.display_name(&c.jid);
                 if !q.is_empty() && !name.to_lowercase().contains(&q) {
                     return None;
                 }
                 Some(ChatItem {
                     jid: c.jid.clone(),
-                    preview: c.messages.last().map(preview).unwrap_or_default(),
+                    preview: c.messages.last().map(Msg::summary).unwrap_or_default(),
                     last_ts: c.messages.last().map(|m| m.ts).unwrap_or(c.last_ts),
                     unread: c.unread,
                     avatar_path: avatar(&st, &c.jid),
@@ -538,7 +510,7 @@ impl WaCore {
 
     pub fn chat_header(&self, jid: String) -> ChatHeader {
         let st = self.state.lock().unwrap();
-        let name = st.display_name(&jid);
+        let name = st.data.display_name(&jid);
         let group = is_group(&jid);
         let subtitle = if group {
             "Group".to_string()
@@ -567,10 +539,9 @@ impl WaCore {
         chat.messages[start..]
             .iter()
             .map(|m| {
-                let sent = !m.id.starts_with("local-");
-                let age = now - m.ts;
+                let sent = m.has_server_id();
                 let sender_jid = (is_group(&jid) && !m.from_me)
-                    .then(|| m.sender_jid.as_deref().map(|s| st.canonical(s)))
+                    .then(|| m.sender_jid.as_deref().map(|s| st.data.canonical(s)))
                     .flatten();
                 MessageItem {
                     sender_avatar_path: sender_jid.as_deref().and_then(|s| avatar(&st, s)),
@@ -580,7 +551,7 @@ impl WaCore {
                     sender_name: (is_group(&jid) && !m.from_me).then(|| {
                         m.sender_jid
                             .as_ref()
-                            .and_then(|s| st.data.names.get(&st.canonical(s)).cloned())
+                            .and_then(|s| st.data.names.get(&st.data.canonical(s)).cloned())
                             .or_else(|| m.sender.clone())
                             .or_else(|| m.sender_jid.as_deref().map(pretty_jid))
                             .unwrap_or_default()
@@ -608,12 +579,8 @@ impl WaCore {
                         asking_phone: st.asking_phone.contains(&m.id),
                         failed: st.failed.contains(&m.id),
                     }),
-                    can_edit: m.from_me
-                        && sent
-                        && !m.deleted
-                        && m.media.is_none()
-                        && age < EDIT_WINDOW,
-                    can_delete_for_everyone: m.from_me && sent && !m.deleted && age < REVOKE_WINDOW,
+                    can_edit: m.can_edit(now),
+                    can_delete_for_everyone: m.can_delete_for_everyone(now),
                     quote: if m.deleted {
                         None
                     } else {
@@ -641,12 +608,12 @@ impl WaCore {
                 .messages
                 .iter()
                 .rev()
-                .filter(|m| !m.from_me && !m.id.starts_with("local-"))
+                .filter(|m| !m.from_me && m.has_server_id())
                 .take(chat.unread as usize)
                 .map(|m| (m.id.clone(), m.sender_jid.clone()))
                 .collect();
             chat.unread = 0;
-            st.dirty = true;
+            st.data.dirty = true;
             let _ = self.tx.send(Command::MarkRead { chat: jid, ids });
         }
     }
@@ -700,7 +667,7 @@ impl WaCore {
                 preview: None,
             }),
             Preview::Ready(f) => {
-                let item = link_item(&crate::store::LinkPreview {
+                let item = link_item(&LinkPreview {
                     url: f.matched.clone(),
                     title: f.title.clone(),
                     description: f.description.clone(),
@@ -755,7 +722,8 @@ impl WaCore {
     pub fn delete_for_me(&self, jid: String, id: String) {
         let info = {
             let mut st = self.state.lock().unwrap();
-            st.find_msg_mut(&jid, &id)
+            st.data
+                .find_msg_mut(&jid, &id)
                 .map(|m| (m.from_me, m.sender_jid.clone(), m.ts))
         };
         if let Some((from_me, sender, ts)) = info {
@@ -940,45 +908,14 @@ fn merge(v: Voice) -> anyhow::Result<(Vec<f32>, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::{LinkPreview, Msg, Quote};
 
     const ANA: &str = "34600000001@s.whatsapp.net";
     const ME: &str = "34600000009@s.whatsapp.net";
     const GROUP: &str = "123@g.us";
 
-    fn msg(json: serde_json::Value) -> Msg {
-        let mut m =
-            serde_json::json!({"id": "a", "from_me": false, "sender": null, "text": "", "ts": 1});
-        m.as_object_mut()
-            .unwrap()
-            .extend(json.as_object().unwrap().clone());
-        serde_json::from_value(m).unwrap()
-    }
-
     fn quote(sender: &str, text: &str) -> Quote {
         serde_json::from_value(serde_json::json!({"id": "q", "sender_jid": sender, "text": text}))
             .unwrap()
-    }
-
-    #[test]
-    fn the_chat_list_summarises_the_last_message() {
-        let voice = serde_json::json!({"kind": "Voice", "mime": "audio/ogg", "seconds": 65});
-        assert_eq!(
-            preview(&msg(serde_json::json!({"text": "one\ntwo"}))),
-            "one"
-        );
-        assert_eq!(
-            preview(&msg(serde_json::json!({"text": "hi", "from_me": true}))),
-            "You: hi"
-        );
-        assert_eq!(
-            preview(&msg(serde_json::json!({"media": voice}))),
-            "🎤 Voice message (1:05)"
-        );
-        assert_eq!(
-            preview(&msg(serde_json::json!({"deleted": true}))),
-            "🚫 Message deleted"
-        );
     }
 
     #[test]
@@ -1005,7 +942,7 @@ mod tests {
     fn quotes_name_their_author() {
         let mut st = AppState::default();
         st.data.me = vec![ME.into()];
-        st.set_name(ANA, "Ana", true);
+        st.data.set_name(ANA, "Ana", true);
 
         let mine = quote_item(&st, GROUP, &quote(ME, "hi"));
         assert!(mine.from_me && mine.sender_name == "You");

@@ -1,7 +1,8 @@
 //! Media helpers: extracting media metadata from incoming messages, persisting
 //! what is needed to download it later, and building outgoing media messages.
 
-use crate::store::{Media, MediaKind, media_dir, safe_name};
+use crate::domain::{Media, MediaKind};
+use crate::store::{media_dir, safe_name};
 use base64::Engine;
 use std::path::{Path, PathBuf};
 use whatsapp_rust::prelude::*;
