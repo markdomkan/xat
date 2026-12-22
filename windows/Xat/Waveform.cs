@@ -26,6 +26,11 @@ public sealed partial class Waveform : Canvas
         // Without a background the gaps between the bars don't get the clicks.
         Background = Ui.Transparent;
         SizeChanged += (_, _) => PlaceBars();
+        PointerPressed += OnPointerPressed;
+        PointerMoved += OnPointerMoved;
+        PointerReleased += OnPointerReleased;
+        // The system took the pointer, for example to scroll with a finger: don't seek.
+        PointerCaptureLost += (_, _) => Drag(null);
     }
 
     /// Height of each bar, from 0 to 1.
@@ -92,7 +97,7 @@ public sealed partial class Waveform : Canvas
 
     double FractionAt(PointerRoutedEventArgs e) => Math.Clamp(e.GetCurrentPoint(this).Position.X / ActualWidth, 0, 1);
 
-    protected override void OnPointerPressed(PointerRoutedEventArgs e)
+    void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         // The right button opens the menu of the message.
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !CapturePointer(e.Pointer)) return;
@@ -100,12 +105,12 @@ public sealed partial class Waveform : Canvas
         e.Handled = true;
     }
 
-    protected override void OnPointerMoved(PointerRoutedEventArgs e)
+    void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
         if (dragging != null) Drag(FractionAt(e));
     }
 
-    protected override void OnPointerReleased(PointerRoutedEventArgs e)
+    void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
         if (dragging == null) return;
         var to = FractionAt(e);
@@ -114,7 +119,4 @@ public sealed partial class Waveform : Canvas
         Seek?.Invoke(this, to);
         e.Handled = true;
     }
-
-    /// The system took the pointer, for example to scroll with a finger: don't seek.
-    protected override void OnPointerCaptureLost(PointerRoutedEventArgs e) => Drag(null);
 }
