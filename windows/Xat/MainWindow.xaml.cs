@@ -160,6 +160,11 @@ public sealed partial class MainWindow : Window
         if (VmOf(sender) is MessageVM m) Model.PlayOrPause(m);
     }
 
+    void OnWaveformSeek(Waveform sender, double fraction)
+    {
+        if (VmOf(sender) is MessageVM m) Model.PlayFrom(m, fraction);
+    }
+
     void OnDocClicked(object sender, RoutedEventArgs e)
     {
         if (VmOf(sender) is MessageVM m) Model.Open(m);

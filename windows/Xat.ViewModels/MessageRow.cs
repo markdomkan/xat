@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using uniffi.xat_core;
 
@@ -87,6 +88,37 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
     public string AudioTime => AskingPhone ? "Asking your phone…"
         : Failed ? "Download failed"
         : Format.Duration(started ? position : Media?.Seconds ?? 0);
+
+    const int BarCount = 36;
+    const double LowestBar = 0.12;
+
+    /// Height of each bar of the waveform, from 0 to 1: the loudest level of its part of the audio.
+    public double[] WaveformBars
+    {
+        get
+        {
+            if (!IsAudio) return [];
+            if (Media?.Waveform is not { Length: > 0 } levels) return PlaceholderBars();
+            var peak = Math.Max(levels.Max(), (byte)1);
+            var bars = new double[BarCount];
+            for (var i = 0; i < BarCount; i++)
+            {
+                var from = i * levels.Length / BarCount;
+                var to = Math.Max(from + 1, (i + 1) * levels.Length / BarCount);
+                bars[i] = Math.Max((double)levels[from..to].Max() / peak, LowestBar);
+            }
+            return bars;
+        }
+    }
+
+    /// Low bars until the levels are known. They depend on the message, so they don't move when the row is made again.
+    double[] PlaceholderBars()
+    {
+        var random = new Random(Id.GetHashCode());
+        var bars = new double[BarCount];
+        for (var i = 0; i < BarCount; i++) bars[i] = 0.15 + random.NextDouble() * 0.3;
+        return bars;
+    }
 
     bool started, paused;
     double position;

@@ -203,10 +203,11 @@
                           </Grid>
                         </Button>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                          <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="1" />
+                          <local:Waveform Levels="{x:Bind WaveformBars}" Progress="{x:Bind Progress, Mode=OneWay}" Tint="{x:Bind WaveformBrush}"
+                                          Height="26" Seek="OnWaveformSeek" />
                           <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="{x:Bind AudioGlyph}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind AudioTime, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <FontIcon Glyph="{x:Bind AudioGlyph}" FontSize="12" Foreground="{x:Bind MetaBrush}" />
+                            <TextBlock Text="{x:Bind AudioTime, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind MetaBrush}" />
                           </StackPanel>
                         </StackPanel>
                       </Grid>
