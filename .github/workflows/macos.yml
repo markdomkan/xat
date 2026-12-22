@@ -2,10 +2,8 @@ name: macOS
 
 on:
   # A test build of the app, without the signature that updates need; release.yml publishes versions.
+  # Run it by hand on a branch that changes this file or the build scripts: pull requests do not build the app.
   workflow_dispatch:
-  # So a change to this file is tested before the next release needs it.
-  pull_request:
-    paths: [.github/workflows/macos.yml, macos/package-update.sh]
   workflow_call:
     inputs:
       sign:

@@ -32,13 +32,7 @@ if ($buildExit) { throw "cargo build failed" }
 $dll = "target\$target\release\xat_core.dll"
 
 Write-Host "== C# bindings"
-if (-not (Get-Command uniffi-bindgen-cs -ErrorAction SilentlyContinue)) {
-    # --locked: its newest allowed dependencies do not compile together.
-    cargo install uniffi-bindgen-cs --locked --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag "v0.12.0+v0.32.0"
-    if ($LASTEXITCODE) { throw "uniffi-bindgen-cs install failed" }
-}
-uniffi-bindgen-cs --library $dll --out-dir windows\Xat.ViewModels\Generated
-if ($LASTEXITCODE) { throw "bindgen failed" }
+& "$PSScriptRoot\bindings.ps1" -Library $dll
 New-Item -ItemType Directory -Force windows\Xat\native | Out-Null
 Copy-Item $dll windows\Xat\native\ -Force
 
