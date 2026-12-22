@@ -10,20 +10,46 @@ A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://
 
 ## Build & run
 
-Requires stable Rust (`rustup`).
+Requires stable Rust (`rustup`), Xcode 26 or later for macOS, and Visual Studio Build Tools with the .NET 10 SDK for Windows.
 
 - **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/Xat.app` and installs it in `~/Applications` (`--no-install` skips that).
 - **Windows**: run `windows/build.ps1` on Windows (or `./scripts/vm-build.sh` from the Mac to build in the Windows VM).
 
 On first launch, scan the QR code from your phone: WhatsApp → Settings → Linked devices → Link a device.
 
+## Architecture
+
+The core decides; the apps only show its state and tell it what the user does.
+
+```mermaid
+flowchart LR
+  mac[macOS: views and models] --> ffi[src/ffi.rs]
+  win[Windows: window and view models] --> ffi
+  ffi --> app[src/application: use cases and ports]
+  adapters[src/adapters: WhatsApp, disk, web, audio] -. implement the ports .-> app
+  app --> domain[src/domain: rules]
+```
+
+- `src/domain`: chats, messages and people, and their rules. It depends on nothing else.
+- `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports.rs`.
+- `src/adapters`: the real implementations. Only `adapters/whatsapp` knows the protocol.
+- `src/ffi.rs`: what the apps see, exported with UniFFI. The apps pull snapshots, and the core calls `on_change` when something changed.
+- `macos/Sources/Xat`: `Models` (state, tested) and `Views` (SwiftUI). `XatCore` holds the generated bindings.
+- `windows/Xat.ViewModels`: state and generated bindings, without WinUI, so it can be tested anywhere. `windows/Xat` is the window.
+
+A rule that both apps need goes in the core. The tests of each layer use a fake of the next one: never a real account or your own data folder.
+
 ## Checks
 
-Every pull request runs these; run them before you push:
+Every pull request runs these. Run the ones for your change before you push:
 
-- **Rust**: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
-- **Swift**: `swift format lint --strict --recursive macos/Sources/Xat macos/Tests macos/Package.swift` (rules in `.swift-format`). Tests: `./macos/build-core.sh`, then `swift test` inside `macos`.
-- **C#**: `dotnet format whitespace windows --folder --verify-no-changes` (rules in `.editorconfig`). Tests: `dotnet test windows/Xat.Tests`, after `windows/build.ps1` has generated the bindings.
+| | Format and lint | Tests |
+| --- | --- | --- |
+| Rust | `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` | `cargo test` |
+| Swift | `swift format lint --strict --recursive macos/Sources/Xat macos/Tests macos/Package.swift` | `./macos/build-core.sh`, then `swift test` inside `macos` |
+| C# | `dotnet format whitespace windows --folder --verify-no-changes` | `windows/build.ps1`, then `dotnet test windows/Xat.Tests` |
+
+The rules are in `.editorconfig`, `.swift-format` and `[lints]` in `Cargo.toml`. To skip the commits that only change format in `git blame`: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 ## App icon
 
@@ -49,4 +75,10 @@ Delete the folder (or unlink the device from your phone) to log out.
 - Send photos, videos, audio and any file with 📎 or by dropping files on the window; the text box becomes the caption.
 - Optional: if `ffmpeg` is on PATH, sent videos get a preview thumbnail.
 
-Not yet: inline video playback, delivery ticks, edits/deletes, reactions, notifications.
+- Replies, edits and deletions.
+
+Not yet: inline video playback, delivery ticks, reactions, notifications.
+
+## License
+
+None. The code is public to read, but you have no permission to reuse or distribute it.
