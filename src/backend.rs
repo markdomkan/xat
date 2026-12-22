@@ -1272,3 +1272,192 @@ fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wa::message::protocol_message::Type;
+
+    const ANA: &str = "34600000001@s.whatsapp.net";
+    const ANA_LID: &str = "111@lid";
+    const GROUP: &str = "123@g.us";
+
+    fn info(id: &str, chat: &str, sender: &str) -> MessageInfo {
+        let mut info = MessageInfo {
+            id: id.into(),
+            push_name: "Ana".into(),
+            timestamp: chrono::DateTime::from_timestamp(1000, 0).unwrap(),
+            ..Default::default()
+        };
+        info.source.chat = chat.parse().unwrap();
+        info.source.sender = sender.parse().unwrap();
+        info.source.is_group = is_group(chat);
+        info
+    }
+
+    fn protocol(kind: Type, target: &str, edited: Option<wa::Message>) -> wa::Message {
+        wa::Message {
+            protocol_message: wa::message::ProtocolMessage {
+                key: wa::MessageKey {
+                    id: Some(target.into()),
+                    ..Default::default()
+                }
+                .into(),
+                r#type: Some(kind),
+                edited_message: edited.map(Into::into).unwrap_or_default(),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        }
+    }
+
+    fn messages<'a>(st: &'a AppState, chat: &str) -> &'a [Msg] {
+        st.data.chats.get(chat).map_or(&[], |c| &c.messages)
+    }
+
+    #[test]
+    fn a_received_text_is_stored_with_its_sender() {
+        let mut st = AppState::default();
+        let from = "34600000001:4@s.whatsapp.net";
+        ingest_live(
+            &mut st,
+            &wa::Message::text("hello"),
+            &info("a", GROUP, from),
+        );
+        let m = &messages(&st, GROUP)[0];
+        assert_eq!((m.text.as_str(), m.ts, m.from_me), ("hello", 1000, false));
+        assert_eq!(m.sender_jid.as_deref(), Some(ANA));
+        assert_eq!(st.data.chats[GROUP].unread, 1);
+        assert_eq!(st.display_name(ANA), "Ana");
+    }
+
+    #[test]
+    fn a_direct_message_teaches_the_other_form_of_the_contact() {
+        let mut st = AppState::default();
+        let mut i = info("a", ANA_LID, ANA_LID);
+        i.source.sender_alt = Some(ANA.parse().unwrap());
+        ingest_live(&mut st, &wa::Message::text("hello"), &i);
+        assert_eq!(messages(&st, ANA).len(), 1);
+        assert!(messages(&st, ANA_LID).is_empty());
+    }
+
+    #[test]
+    fn edits_and_revokes_change_the_original() {
+        let mut st = AppState::default();
+        ingest_live(&mut st, &wa::Message::text("helo"), &info("a", ANA, ANA));
+        let edit = protocol(Type::MESSAGE_EDIT, "a", Some(wa::Message::text("hello")));
+        ingest_live(&mut st, &edit, &info("b", ANA, ANA));
+        assert_eq!(messages(&st, ANA).len(), 1);
+        assert!(messages(&st, ANA)[0].edited);
+        assert_eq!(messages(&st, ANA)[0].text, "hello");
+
+        ingest_live(
+            &mut st,
+            &protocol(Type::REVOKE, "a", None),
+            &info("c", ANA, ANA),
+        );
+        assert!(messages(&st, ANA)[0].deleted);
+    }
+
+    #[test]
+    fn messages_without_content_are_not_shown() {
+        let mut st = AppState::default();
+        ingest_live(&mut st, &wa::Message::default(), &info("a", ANA, ANA));
+        assert!(messages(&st, ANA).is_empty());
+    }
+
+    #[test]
+    fn a_reply_quotes_the_original_message() {
+        let mut st = AppState::default();
+        st.data.me = vec!["34600000009@s.whatsapp.net".into()];
+        ingest_live(
+            &mut st,
+            &wa::Message::text("question"),
+            &info("a", ANA, ANA),
+        );
+        let (context, quote) = reply_context(&st, ANA, "a").unwrap();
+        assert_eq!(context.stanza_id.as_deref(), Some("a"));
+        assert_eq!(context.participant.as_deref(), Some(ANA));
+        assert_eq!(quote.text, "question");
+
+        let reply = wa::Message::text_with_context("answer", context);
+        let read = quote_of(&reply, "b").unwrap();
+        assert_eq!((read.id.as_str(), read.text.as_str()), ("a", "question"));
+        assert_eq!(read.sender_jid.as_deref(), Some(ANA));
+    }
+
+    #[test]
+    fn messages_not_sent_yet_or_deleted_cannot_be_quoted() {
+        let mut st = AppState::default();
+        ingest_live(&mut st, &wa::Message::text("x"), &info("local-1", ANA, ANA));
+        ingest_live(&mut st, &wa::Message::text("y"), &info("b", ANA, ANA));
+        st.apply_revoke(ANA, "b");
+        assert!(reply_context(&st, ANA, "local-1").is_none());
+        assert!(reply_context(&st, ANA, "b").is_none());
+    }
+
+    #[test]
+    fn history_brings_chats_names_and_unread_counts() {
+        let mut st = AppState::default();
+        let message = |id: &str, ts: u64| wa::HistorySyncMsg {
+            message: wa::WebMessageInfo {
+                key: wa::MessageKey {
+                    id: Some(id.into()),
+                    ..Default::default()
+                }
+                .into(),
+                message: wa::Message::text(id).into(),
+                message_timestamp: Some(ts),
+                push_name: Some("Ana".into()),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        };
+        let chat = |id: &str| wa::Conversation {
+            id: id.into(),
+            messages: vec![message("b", 20), message("a", 10)],
+            unread_count: Some(2),
+            conversation_timestamp: Some(20),
+            ..Default::default()
+        };
+        let sync = wa::HistorySync {
+            conversations: vec![chat(ANA), chat("status@broadcast")],
+            ..Default::default()
+        };
+        ingest_history(&mut st, &sync);
+        let ids: Vec<_> = messages(&st, ANA).iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b"]);
+        assert_eq!(
+            (st.data.chats[ANA].unread, st.data.chats[ANA].last_ts),
+            (2, 20)
+        );
+        assert_eq!(st.display_name(ANA), "Ana");
+        assert_eq!(st.data.chats.len(), 1);
+    }
+
+    #[test]
+    fn a_sent_message_gets_its_id_or_an_error() {
+        let state: Shared = Arc::default();
+        for id in ["local-1", "local-2"] {
+            ingest_live(
+                &mut state.lock().unwrap(),
+                &wa::Message::text("hi"),
+                &info(id, ANA, ANA),
+            );
+        }
+        finish_send(&state, ANA, "local-1", Ok("real".into()));
+        finish_send(&state, ANA, "local-2", Err("offline".into()));
+        let st = state.lock().unwrap();
+        assert_eq!(messages(&st, ANA)[0].id, "real");
+        assert!(messages(&st, ANA)[1].text.contains("⚠ Not sent: offline"));
+    }
+
+    #[test]
+    fn a_link_preview_is_built_only_once() {
+        let mut st = AppState::default();
+        assert!(claim_preview(&mut st, "https://example.com"));
+        assert!(!claim_preview(&mut st, "https://example.com"));
+    }
+}

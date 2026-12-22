@@ -936,3 +936,94 @@ fn merge(v: Voice) -> anyhow::Result<(Vec<f32>, u32)> {
         Voice::Paused { samples, rate } => Ok((samples, rate)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::{LinkPreview, Msg, Quote};
+
+    const ANA: &str = "34600000001@s.whatsapp.net";
+    const ME: &str = "34600000009@s.whatsapp.net";
+    const GROUP: &str = "123@g.us";
+
+    fn msg(json: serde_json::Value) -> Msg {
+        let mut m =
+            serde_json::json!({"id": "a", "from_me": false, "sender": null, "text": "", "ts": 1});
+        m.as_object_mut()
+            .unwrap()
+            .extend(json.as_object().unwrap().clone());
+        serde_json::from_value(m).unwrap()
+    }
+
+    fn quote(sender: &str, text: &str) -> Quote {
+        serde_json::from_value(serde_json::json!({"id": "q", "sender_jid": sender, "text": text}))
+            .unwrap()
+    }
+
+    #[test]
+    fn the_chat_list_summarises_the_last_message() {
+        let voice = serde_json::json!({"kind": "Voice", "mime": "audio/ogg", "seconds": 65});
+        assert_eq!(
+            preview(&msg(serde_json::json!({"text": "one\ntwo"}))),
+            "one"
+        );
+        assert_eq!(
+            preview(&msg(serde_json::json!({"text": "hi", "from_me": true}))),
+            "You: hi"
+        );
+        assert_eq!(
+            preview(&msg(serde_json::json!({"media": voice}))),
+            "🎤 Voice message (1:05)"
+        );
+        assert_eq!(
+            preview(&msg(serde_json::json!({"deleted": true}))),
+            "🚫 Message deleted"
+        );
+    }
+
+    #[test]
+    fn a_link_shows_its_host() {
+        let link = |url: &str| {
+            link_item(&LinkPreview {
+                url: url.into(),
+                title: String::new(),
+                description: String::new(),
+                thumb: None,
+                wide: false,
+            })
+        };
+        let item = link("www.Example.com/path?q=1");
+        assert_eq!(
+            (item.url.as_str(), item.domain.as_str()),
+            ("https://www.Example.com/path?q=1", "example.com")
+        );
+        // The text before "@" is a user name, not the site.
+        assert_eq!(link("https://bank.com@evil.com/x").domain, "evil.com");
+    }
+
+    #[test]
+    fn quotes_name_their_author() {
+        let mut st = AppState::default();
+        st.data.me = vec![ME.into()];
+        st.set_name(ANA, "Ana", true);
+
+        let mine = quote_item(&st, GROUP, &quote(ME, "hi"));
+        assert!(mine.from_me && mine.sender_name == "You");
+        let known = quote_item(&st, GROUP, &quote(ANA, "hi"));
+        assert_eq!(
+            (known.sender_name.as_str(), known.sender_key.as_str()),
+            ("Ana", ANA)
+        );
+        let unknown = quote_item(&st, GROUP, &quote("34600000002@s.whatsapp.net", "hi"));
+        assert_eq!(unknown.sender_name, "+34600000002");
+    }
+
+    #[test]
+    fn quoted_media_without_text_shows_a_label() {
+        let q = Quote {
+            kind: Some(MediaKind::Image),
+            ..quote(ANA, "")
+        };
+        assert_eq!(quote_item(&AppState::default(), ANA, &q).text, "📷 Photo");
+    }
+}
