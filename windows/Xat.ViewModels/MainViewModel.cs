@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using uniffi.xat_core;
+
+namespace Xat.ViewModels;
+
+/// Creates the rows, so the app can add its colours and images to them.
+public interface IRowFactory
+{
+    ChatRow Chat(ChatItem item);
+    MessageRow Message(MessageItem item, bool firstOfDay, bool isGroup);
+}
+
+/// What the window shows: the connection, the chats and the open conversation.
+public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, Action<string> openFile) : ObservableObject
+{
+    static readonly TimeSpan ToastTime = TimeSpan.FromSeconds(4);
+
+    readonly HashSet<string> avatarsRequested = [];
+
+    public ComposerViewModel Composer { get; } = new(core);
+    public VoiceViewModel Voice { get; } = new(core);
+    public ObservableCollection<ChatRow> Chats { get; } = [];
+    public ObservableCollection<MessageRow> Messages { get; } = [];
+
+    /// The chats are being replaced: the list may lose its selection, but the user didn't change it.
+    public bool IsSyncingChats { get; private set; }
+    /// The rows of `Chats` changed; still inside `IsSyncingChats`.
+    public event Action? ChatsSynced;
+    /// Show a message of the conversation.
+    public event Action<MessageRow>? ScrollRequested;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStarting), nameof(IsPairing), nameof(IsReady), nameof(IsLoggedOut), nameof(IsWorking),
+        nameof(StartingTitle), nameof(StartingDetail), nameof(StatusMessage), nameof(HasStatusMessage), nameof(IsDisconnected))]
+    public partial CoreStatus Status { get; private set; } = new CoreStatus.Starting();
+
+    [ObservableProperty]
+    public partial string Search { get; set; } = "";
+
+    /// Jid of the open chat.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelection), nameof(HasNoSelection))]
+    public partial string? Selected { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HeaderName), nameof(HeaderSubtitle), nameof(HasHeaderSubtitle), nameof(HeaderAvatar))]
+    public partial ChatHeader? Header { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasToast))]
+    public partial string Toast { get; private set; } = "";
+
+    public bool IsPairing => Status is CoreStatus.Qr;
+    public bool IsLoggedOut => Status is CoreStatus.LoggedOut;
+    public bool IsStarting => Status is CoreStatus.Starting or CoreStatus.LoggedOut;
+    public bool IsWorking => !IsLoggedOut;
+    public bool IsReady => !IsPairing && !IsStarting;
+    public string StartingTitle => IsLoggedOut ? "This device was logged out" : "Starting…";
+    public string StartingDetail => IsLoggedOut ? "Preparing a new code to link it again…" : "";
+    public bool IsDisconnected => Status is CoreStatus.Disconnected;
+    public string StatusMessage => Status switch
+    {
+        CoreStatus.Syncing => "Syncing chats…",
+        CoreStatus.Disconnected d => d.Message,
+        _ => "",
+    };
+    public bool HasStatusMessage => StatusMessage.Length > 0;
+
+    public bool HasSelection => Selected != null;
+    public bool HasNoSelection => !HasSelection;
+    public string HeaderName => Header?.Name ?? "";
+    public string HeaderSubtitle => Header?.Subtitle ?? "";
+    public bool HasHeaderSubtitle => HeaderSubtitle.Length > 0;
+    public string? HeaderAvatar => Header?.AvatarPath;
+    public bool HasToast => Toast.Length > 0;
+
+    /// Bring everything up to date with the core.
+    public void Refresh()
+    {
+        Status = core.Status();
+        SyncChats();
+        if (Selected != null)
+        {
+            Header = core.ChatHeader(Selected);
+            SyncMessages(core.Messages(Selected), Header.IsGroup);
+            // Viewing the chat: keep it marked as read.
+            if (Chats.FirstOrDefault(c => c.Jid == Selected)?.HasUnread == true) core.OpenChat(Selected);
+            foreach (var file in core.TakeFilesToOpen(Selected)) openFile(file.Path);
+        }
+        var playback = core.Playback();
+        foreach (var row in Messages) row.UpdatePlayback(playback);
+        Composer.RefreshLink();
+        Voice.Refresh(playback);
+        if (core.TakeToast() is string text) ShowToast(text);
+    }
+
+    public void Save() => core.Save();
+
+    // MARK: Chats
+
+    partial void OnSearchChanged(string value) => SyncChats();
+
+    void SyncChats()
+    {
+        var fresh = core.Chats(Search);
+        // Rebuild only what actually changed; records compare by value.
+        if (fresh.SequenceEqual(Chats.Select(c => c.Item))) return;
+        IsSyncingChats = true;
+        try
+        {
+            for (var i = 0; i < fresh.Length; i++)
+            {
+                if (i == Chats.Count) Chats.Add(rows.Chat(fresh[i]));
+                else if (!Chats[i].Item.Equals(fresh[i])) Chats[i] = rows.Chat(fresh[i]);
+            }
+            while (Chats.Count > fresh.Length) Chats.RemoveAt(Chats.Count - 1);
+            ChatsSynced?.Invoke();
+        }
+        finally
+        {
+            IsSyncingChats = false;
+        }
+    }
+
+    public void Select(string jid)
+    {
+        if (jid == Selected) return;
+        Selected = jid;
+        Composer.Open(jid);
+        if (Voice.IsActive) Voice.Discard();
+        Messages.Clear();
+        core.OpenChat(jid);
+        Refresh();
+        if (Messages.Count > 0) ScrollRequested?.Invoke(Messages[^1]);
+    }
+
+    /// The row is on screen: ask for its picture, once.
+    public void Seen(ChatRow chat)
+    {
+        if (chat.Item.AvatarPath == null && avatarsRequested.Add(chat.Jid)) core.RequestAvatar(chat.Jid);
+    }
+
+    // MARK: Messages
+
+    void SyncMessages(MessageItem[] fresh, bool isGroup)
+    {
+        // Messages are keyed by id: keep existing rows, replace changed ones, insert/remove the rest.
+        var updated = new MessageRow[fresh.Length];
+        var existing = Messages.ToDictionary(m => m.Id);
+        for (var i = 0; i < fresh.Length; i++)
+        {
+            var first = i == 0 || !Format.SameDay(fresh[i - 1].Ts, fresh[i].Ts);
+            var keeps = existing.TryGetValue(fresh[i].Id, out var old) && old.Shows(fresh[i]) && old.FirstOfDay == first;
+            updated[i] = keeps ? old! : rows.Message(fresh[i], first, isGroup);
+        }
+
+        // Fast path for the common case: same rows, a few changed, or new ones appended.
+        var common = 0;
+        while (common < Messages.Count && common < updated.Length && Messages[common].Id == updated[common].Id) common++;
+        if (common < Messages.Count && common < updated.Length)
+        {
+            Messages.Clear();
+            common = 0;
+        }
+        for (var i = 0; i < common; i++)
+            if (!ReferenceEquals(Messages[i], updated[i])) Messages[i] = updated[i];
+        while (Messages.Count > updated.Length) Messages.RemoveAt(Messages.Count - 1);
+        for (var i = common; i < updated.Length; i++) Messages.Add(updated[i]);
+    }
+
+    /// The row is on screen: the core downloads pictures and stickers by itself.
+    public void Seen(MessageRow message)
+    {
+        if (Selected != null && message.IsVisual) core.MessageSeen(Selected, message.Id);
+    }
+
+    /// Open the file of a message; the core downloads it first if needed.
+    public void Open(MessageRow message)
+    {
+        if (Selected != null) core.OpenFile(Selected, message.Id);
+    }
+
+    public void PlayOrPause(MessageRow message)
+    {
+        if (Selected != null) core.PlayOrPause(Selected, message.Id);
+    }
+
+    /// Show the message that a reply quotes.
+    public void ShowQuoted(string id)
+    {
+        if (Messages.FirstOrDefault(m => m.Id == id) is MessageRow original) ScrollRequested?.Invoke(original);
+        else ShowToast("The original message isn't loaded");
+    }
+
+    /// Reply to the newest message that can be answered.
+    public void ReplyToLast()
+    {
+        if (Messages.LastOrDefault(m => m.CanReply) is MessageRow last) Composer.StartReply(last.Item);
+    }
+
+    public void DeleteForEveryone(MessageItem message)
+    {
+        if (Selected != null) core.DeleteForEveryone(Selected, message.Id);
+    }
+
+    public void DeleteForMe(MessageItem message)
+    {
+        if (Selected != null) core.DeleteForMe(Selected, message.Id);
+    }
+
+    // MARK: Voice notes
+
+    public void Record() => ShowError(Voice.Record());
+
+    public void PauseOrResumeVoice() => ShowError(Voice.PauseOrResume());
+
+    public void SendVoice()
+    {
+        if (Selected == null) return;
+        var error = Voice.Send(Selected, Composer.ReplyingTo?.Id);
+        if (error == null) Composer.CancelReply();
+        ShowError(error);
+    }
+
+    // MARK: Toast
+
+    void ShowError(string? error)
+    {
+        if (error != null) ShowToast(error);
+    }
+
+    int toasts;
+
+    async void ShowToast(string text)
+    {
+        Toast = text;
+        var mine = ++toasts;
+        await Task.Delay(ToastTime);
+        if (mine == toasts) Toast = "";
+    }
+}

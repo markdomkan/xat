@@ -1,0 +1,97 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using uniffi.xat_core;
+using Xat.ViewModels;
+
+namespace Xat.Tests;
+
+/// Stands in for the core: answers with what each test sets and writes down what it is asked.
+sealed class FakeCore : IWaCore
+{
+    public CoreStatus CurrentStatus = new CoreStatus.Connected();
+    public ChatItem[] ChatList = [];
+    public MessageItem[] MessageList = [];
+    public DraftLink? Link;
+    public FileItem[] Files = [];
+    public string? VoiceError;
+    public RecordingState Recording = new(false, false, 0, 0);
+    public PlaybackState Now = new(null, false, 0, 0);
+    public readonly List<string> Calls = [];
+
+    public CoreStatus Status() => CurrentStatus;
+    public ChatItem[] Chats(string query) => [.. ChatList.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];
+    public ChatHeader ChatHeader(string jid) => new(jid, "", null, false);
+    public MessageItem[] Messages(string jid) => MessageList;
+    public void OpenChat(string jid) => Calls.Add($"open {jid}");
+    public void RequestAvatar(string jid) => Calls.Add($"avatar {jid}");
+    public string? TakeToast() => null;
+    public void Save() { }
+
+    public void MessageSeen(string jid, string id) => Calls.Add($"seen {id}");
+    public void OpenFile(string jid, string id) => Calls.Add($"file {id}");
+    public FileItem[] TakeFilesToOpen(string jid)
+    {
+        var files = Files;
+        Files = [];
+        return files;
+    }
+    public void PlayOrPause(string jid, string id) => Calls.Add($"play {id}");
+    public void PlayFrom(string jid, string id, double fraction) => Calls.Add($"play {id} from {fraction}");
+    public PlaybackState Playback() => Now;
+
+    public void SendText(string jid, string text, string? replyTo, bool linkPreview) =>
+        Calls.Add($"text {text} to {jid}, reply {replyTo ?? "-"}, preview {linkPreview}");
+    public void SendFiles(string jid, string[] paths, string caption, string? replyTo) =>
+        Calls.Add($"files {string.Join(' ', paths)} caption {caption}, reply {replyTo ?? "-"}");
+    public DraftLink? ComposerLink(string text, bool fetch) => text.Length == 0 ? null : Link;
+    public void EditMessage(string jid, string id, string text) => Calls.Add($"edit {id} {text}");
+    public void DeleteForEveryone(string jid, string id) => Calls.Add($"delete {id} for everyone");
+    public void DeleteForMe(string jid, string id) => Calls.Add($"delete {id} for me");
+
+    public string? VoiceRecord()
+    {
+        if (VoiceError == null) Recording = new(true, false, 0, 0);
+        return VoiceError;
+    }
+    public string? VoicePause()
+    {
+        Recording = Recording with { Paused = true };
+        return null;
+    }
+    public void VoiceDiscard()
+    {
+        Calls.Add("discard voice");
+        Recording = new(false, false, 0, 0);
+    }
+    public void VoicePreviewToggle() { }
+    public void VoicePreviewFrom(double fraction) { }
+    public string? VoiceSend(string jid, string? replyTo)
+    {
+        Calls.Add($"voice, reply {replyTo ?? "-"}");
+        Recording = new(false, false, 0, 0);
+        return VoiceError;
+    }
+    public RecordingState VoiceState() => Recording;
+}
+
+sealed class PlainRows : IRowFactory
+{
+    public ChatRow Chat(ChatItem item) => new(item);
+    public MessageRow Message(MessageItem item, bool firstOfDay, bool isGroup) => new(item, firstOfDay, isGroup);
+}
+
+static class Sample
+{
+    public const string Ana = "34600000001@s.whatsapp.net";
+    /// 2026-01-10 12:00 UTC.
+    public const long Noon = 1_768_046_400;
+
+    public static MessageItem Message(string id, string text = "hi", long ts = Noon, bool deleted = false, bool sending = false, MediaItem? media = null) =>
+        new(id, false, null, null, 0, null, text, text, ts, false, deleted, sending, media, false, false, null, null);
+
+    public static MediaItem Media(MediaType kind, uint width = 0, uint height = 0, byte[]? waveform = null) =>
+        new(kind, null, 0, width, height, 5, null, waveform ?? [], null, false, false, false);
+
+    public static ChatItem Chat(string jid, uint unread = 0) => new(jid, jid, "", 0, unread, null, false);
+}

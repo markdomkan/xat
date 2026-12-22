@@ -23,5 +23,5 @@ dotnet_sort_system_directives_first = true
 dotnet_style_require_accessibility_modifiers = omit_if_default:suggestion
 
 # Bindings that UniFFI writes on each build.
-[windows/Xat/Generated/**]
+[windows/Xat.ViewModels/Generated/**]
 generated_code = true

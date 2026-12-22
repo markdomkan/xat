@@ -54,7 +54,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: dotnet format whitespace windows/Xat --folder --verify-no-changes
+      - run: dotnet format whitespace windows --folder --verify-no-changes
 
   macos:
     needs: changes
@@ -83,6 +83,7 @@ jobs:
           cache-on-failure: true
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
       - shell: pwsh
         run: ./windows/build.ps1 -Arch x64 -Jobs 0
+      - run: dotnet test windows/Xat.Tests
