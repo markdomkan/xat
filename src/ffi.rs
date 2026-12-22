@@ -2,22 +2,22 @@
 //! and the core calls `CoreListener::on_change` whenever something changed.
 
 use crate::adapters::files::DiskFiles;
+use crate::adapters::player::AudioPlayer;
 use crate::adapters::storage::JsonChats;
 use crate::adapters::web::WebPreviews;
 use crate::adapters::{audio, whatsapp};
 use crate::application::commands::{Command, Context, Notify, Shared};
+use crate::application::opening::{self, AfterDownload};
 use crate::application::ports::HistoryAnchor;
 use crate::application::previews::{self, Preview};
 use crate::application::{AppState, Avatar, Status};
 use crate::domain::{
     LinkPreview, Media, MediaKind, Msg, Quote, is_group, is_media_placeholder, media_label,
-    pretty_jid,
+    person_color, pretty_jid,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::mpsc as std_mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 
 const MAX_MESSAGES: usize = 400;
@@ -94,8 +94,12 @@ pub struct MessageItem {
     pub sender_name: Option<String>,
     /// Canonical jid of the sender in group chats (phone-number form when known).
     pub sender_jid: Option<String>,
+    /// Colour of the sender's name, as 0xRRGGBB.
+    pub sender_color: u32,
     pub sender_avatar_path: Option<String>,
     pub text: String,
+    /// One line for the reply bar: the first line of the text, or what kind of media it is.
+    pub summary: String,
     pub ts: i64,
     pub edited: bool,
     pub deleted: bool,
@@ -107,6 +111,13 @@ pub struct MessageItem {
     pub quote: Option<QuoteItem>,
     /// Preview card of a link in the text.
     pub link: Option<LinkItem>,
+}
+
+/// A downloaded file the app has to open.
+#[derive(uniffi::Record, Clone)]
+pub struct FileItem {
+    pub path: String,
+    pub kind: MediaType,
 }
 
 #[derive(uniffi::Record, Clone, PartialEq)]
@@ -158,8 +169,8 @@ pub struct QuoteItem {
     pub from_me: bool,
     /// "You" for our own messages.
     pub sender_name: String,
-    /// Key for the sender colour (canonical jid when known).
-    pub sender_key: String,
+    /// Colour of the sender's name, as 0xRRGGBB.
+    pub sender_color: u32,
     /// Text, caption, or a label such as "📷 Photo".
     pub text: String,
     pub media: Option<MediaType>,
@@ -184,14 +195,6 @@ pub struct RecordingState {
     pub level: f32,
 }
 
-enum AudioCmd {
-    File(String, String),
-    Samples(String, Vec<f32>, u32),
-    Toggle,
-    Stop,
-    Seek(f32),
-}
-
 enum Voice {
     Recording {
         rec: audio::Recorder,
@@ -208,8 +211,8 @@ enum Voice {
 pub struct WaCore {
     state: Shared,
     tx: UnboundedSender<Command>,
-    audio_tx: Mutex<std_mpsc::Sender<AudioCmd>>,
-    playback: Arc<Mutex<PlaybackState>>,
+    player: Arc<AudioPlayer>,
+    notify: Notify,
     voice: Mutex<Option<Voice>>,
     /// Waveforms by message id, decoded once from the message or the file.
     waveforms: Mutex<HashMap<String, Vec<u8>>>,
@@ -291,58 +294,28 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
         id: q.id.clone(),
         from_me,
         sender_name,
-        sender_key,
+        sender_color: person_color(&sender_key),
         text,
         media: q.kind.map(kind),
         thumb_path: q.thumb.clone(),
     }
 }
 
-/// Owns the audio output on its own thread and publishes playback progress.
-fn spawn_audio(playback: Arc<Mutex<PlaybackState>>, notify: Notify) -> std_mpsc::Sender<AudioCmd> {
-    let (tx, rx) = std_mpsc::channel::<AudioCmd>();
-    std::thread::Builder::new()
-        .name("audio".into())
-        .spawn(move || {
-            let mut player = audio::Player::default();
-            let mut was_playing = false;
-            loop {
-                match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(AudioCmd::File(id, path)) => {
-                        if let Err(e) = player.play(&id, &path) {
-                            log::warn!("play failed: {e}");
-                        }
-                    }
-                    Ok(AudioCmd::Samples(id, s, rate)) => {
-                        if let Err(e) = player.play_samples(&id, &s, rate) {
-                            log::warn!("preview failed: {e}");
-                        }
-                    }
-                    Ok(AudioCmd::Toggle) => player.toggle_pause(),
-                    Ok(AudioCmd::Stop) => player.stop(),
-                    Ok(AudioCmd::Seek(f)) => player.seek(f),
-                    Err(std_mpsc::RecvTimeoutError::Timeout) => {}
-                    Err(std_mpsc::RecvTimeoutError::Disconnected) => return,
-                }
-                let _ = player.progress(); // clears state when finished
-                let playing = player.playing.is_some();
-                *playback.lock().unwrap() = PlaybackState {
-                    playing_id: player.playing.clone(),
-                    paused: player.is_paused(),
-                    position: player.position() as f64,
-                    duration: player.duration as f64,
-                };
-                if playing || was_playing {
-                    notify();
-                }
-                was_playing = playing;
-            }
-        })
-        .expect("audio thread");
-    tx
-}
-
 impl WaCore {
+    fn with_file(&self, chat: String, id: String, what: AfterDownload) {
+        let mut st = self.state.lock().unwrap();
+        let download = opening::request(&mut st, self.player.as_ref(), &chat, &id, what);
+        drop(st);
+        if download {
+            let _ = self.tx.send(Command::Download { chat, id });
+        }
+        (self.notify)();
+    }
+
+    fn is_playing(&self, id: &str) -> bool {
+        self.player.now().id.as_deref() == Some(id)
+    }
+
     /// Messages saved by early versions only have a text placeholder for their media. Ask the
     /// phone to resend the stretch of history that contains them (once per chat per session);
     /// the copies arrive as a history sync and fill in the media.
@@ -465,19 +438,19 @@ impl WaCore {
         let state: Shared = Arc::new(Mutex::new(AppState::load(Arc::new(
             JsonChats::in_data_dir(),
         ))));
+        let player = Arc::new(AudioPlayer::start(notify.clone()));
         let tx = whatsapp::spawn(Context::new(
             state.clone(),
             Arc::new(WebPreviews),
             Arc::new(DiskFiles),
+            player.clone(),
             notify.clone(),
         ));
-        let playback = Arc::new(Mutex::new(PlaybackState::default()));
-        let audio_tx = spawn_audio(playback.clone(), notify);
         Arc::new(Self {
             state,
             tx,
-            audio_tx: Mutex::new(audio_tx),
-            playback,
+            player,
+            notify,
             voice: Mutex::new(None),
             waveforms: Mutex::new(HashMap::new()),
             repaired: Mutex::default(),
@@ -555,20 +528,24 @@ impl WaCore {
                 let sender_jid = (is_group(&jid) && !m.from_me)
                     .then(|| m.sender_jid.as_deref().map(|s| st.data.canonical(s)))
                     .flatten();
+                let sender_name = (is_group(&jid) && !m.from_me).then(|| {
+                    m.sender_jid
+                        .as_ref()
+                        .and_then(|s| st.data.names.get(&st.data.canonical(s)).cloned())
+                        .or_else(|| m.sender.clone())
+                        .or_else(|| m.sender_jid.as_deref().map(pretty_jid))
+                        .unwrap_or_default()
+                });
+                let color_key = sender_jid.as_deref().or(sender_name.as_deref());
                 MessageItem {
+                    sender_color: person_color(color_key.unwrap_or(&jid)),
                     sender_avatar_path: sender_jid.as_deref().and_then(|s| avatar(&st, s)),
                     sender_jid,
                     id: m.id.clone(),
                     from_me: m.from_me,
-                    sender_name: (is_group(&jid) && !m.from_me).then(|| {
-                        m.sender_jid
-                            .as_ref()
-                            .and_then(|s| st.data.names.get(&st.data.canonical(s)).cloned())
-                            .or_else(|| m.sender.clone())
-                            .or_else(|| m.sender_jid.as_deref().map(pretty_jid))
-                            .unwrap_or_default()
-                    }),
+                    sender_name,
                     text: m.text.clone(),
+                    summary: m.headline(),
                     ts: m.ts,
                     edited: m.edited,
                     deleted: m.deleted,
@@ -638,9 +615,28 @@ impl WaCore {
         }
     }
 
-    pub fn download(&self, jid: String, id: String) {
-        self.state.lock().unwrap().failed.remove(&id);
-        let _ = self.tx.send(Command::Download { chat: jid, id });
+    /// The message is on screen: pictures and stickers download by themselves.
+    pub fn message_seen(&self, jid: String, id: String) {
+        if opening::downloads_when_seen(&self.state.lock().unwrap(), &jid, &id) {
+            let _ = self.tx.send(Command::Download { chat: jid, id });
+        }
+    }
+
+    /// Open the file of a message, downloading it first if needed. When it is ready,
+    /// `take_files_to_open` returns it.
+    pub fn open_file(&self, jid: String, id: String) {
+        self.with_file(jid, id, AfterDownload::Open);
+    }
+
+    /// Files of this chat that are ready for the app to open, once.
+    pub fn take_files_to_open(&self, jid: String) -> Vec<FileItem> {
+        opening::take_files(&mut self.state.lock().unwrap(), &jid)
+            .into_iter()
+            .map(|f| FileItem {
+                path: f.path,
+                kind: kind(f.kind),
+            })
+            .collect()
     }
 
     /// Send text, optionally as a reply to the message `reply_to`. With `link_preview`, the
@@ -756,37 +752,44 @@ impl WaCore {
 
     // ── Playback ──────────────────────────────────────────────────────────
 
-    /// Play a downloaded audio/voice message (call `download` first if needed).
-    pub fn play(&self, id: String, path: String) {
-        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::File(id, path));
+    /// Play an audio message, downloading it first if needed. If it is the one playing, pause
+    /// it or go on.
+    pub fn play_or_pause(&self, jid: String, id: String) {
+        if self.is_playing(&id) {
+            self.player.toggle_pause();
+        } else {
+            self.with_file(jid, id, AfterDownload::Play { from: 0.0 });
+        }
     }
 
-    pub fn toggle_pause(&self) {
-        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Toggle);
-    }
-
-    /// Seek the message that is playing to a fraction (0..=1) of its length.
-    pub fn seek(&self, fraction: f64) {
-        let _ = self
-            .audio_tx
-            .lock()
-            .unwrap()
-            .send(AudioCmd::Seek(fraction as f32));
-    }
-
-    pub fn stop_playback(&self) {
-        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Stop);
+    /// Play an audio message from a fraction (0..=1) of its length.
+    pub fn play_from(&self, jid: String, id: String, fraction: f64) {
+        if self.is_playing(&id) {
+            self.player.seek(fraction as f32);
+            if self.player.now().paused {
+                self.player.toggle_pause();
+            }
+        } else {
+            let from = fraction as f32;
+            self.with_file(jid, id, AfterDownload::Play { from });
+        }
     }
 
     pub fn playback(&self) -> PlaybackState {
-        self.playback.lock().unwrap().clone()
+        let now = self.player.now();
+        PlaybackState {
+            playing_id: now.id,
+            paused: now.paused,
+            position: now.position.into(),
+            duration: now.duration.into(),
+        }
     }
 
     // ── Voice notes ───────────────────────────────────────────────────────
 
     /// Start a new voice note, or resume a paused one (appending).
     pub fn voice_record(&self) -> Option<String> {
-        self.stop_playback();
+        self.player.stop();
         let mut v = self.voice.lock().unwrap();
         let (prior, rate) = match v.take() {
             Some(Voice::Paused { samples, rate }) => (samples, rate),
@@ -832,27 +835,30 @@ impl WaCore {
     }
 
     pub fn voice_preview_toggle(&self) {
-        let pb = self.playback();
-        if pb.playing_id.as_deref() == Some(PREVIEW_ID) {
-            self.toggle_pause();
+        if self.is_playing(PREVIEW_ID) {
+            self.player.toggle_pause();
             return;
         }
         if let Some(Voice::Paused { samples, rate }) = &*self.voice.lock().unwrap() {
-            let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Samples(
-                PREVIEW_ID.into(),
-                samples.clone(),
-                *rate,
-            ));
+            self.player.play_samples(PREVIEW_ID, samples.clone(), *rate);
         }
     }
 
+    /// Listen to the note from a fraction (0..=1) of its length.
+    pub fn voice_preview_from(&self, fraction: f64) {
+        if !self.is_playing(PREVIEW_ID) {
+            self.voice_preview_toggle();
+        }
+        self.player.seek(fraction as f32);
+    }
+
     pub fn voice_discard(&self) {
-        self.stop_playback();
+        self.player.stop();
         *self.voice.lock().unwrap() = None;
     }
 
     pub fn voice_send(&self, jid: String, reply_to: Option<String>) -> Option<String> {
-        self.stop_playback();
+        self.player.stop();
         let v = self.voice.lock().unwrap().take()?;
         match merge(v) {
             Ok((samples, rate)) if samples.len() > rate as usize / 2 => {
@@ -960,8 +966,8 @@ mod tests {
         assert!(mine.from_me && mine.sender_name == "You");
         let known = quote_item(&st, GROUP, &quote(ANA, "hi"));
         assert_eq!(
-            (known.sender_name.as_str(), known.sender_key.as_str()),
-            ("Ana", ANA)
+            (known.sender_name.as_str(), known.sender_color),
+            ("Ana", person_color(ANA))
         );
         let unknown = quote_item(&st, GROUP, &quote("34600000002@s.whatsapp.net", "hi"));
         assert_eq!(unknown.sender_name, "+34600000002");

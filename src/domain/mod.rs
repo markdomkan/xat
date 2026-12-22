@@ -2,11 +2,13 @@
 //! protocol, the disk, the network or the apps.
 
 mod chats;
+mod color;
 mod jid;
 mod link;
 mod message;
 
 pub use chats::Chats;
+pub use color::person_color;
 pub use jid::{is_group, is_masked_number, pretty_jid, strip_device};
 pub use link::{absolute, first_link};
 pub use message::{LinkPreview, Media, MediaKind, Msg, Quote, is_media_placeholder, media_label};

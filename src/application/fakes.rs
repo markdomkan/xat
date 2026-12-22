@@ -7,11 +7,16 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 pub fn context() -> Context {
+    context_with(Arc::default())
+}
+
+pub fn context_with(player: Arc<FakePlayer>) -> Context {
     let repaint = Arc::new(|| {});
     Context::new(
         Arc::default(),
         Arc::new(FakeLinks),
         Arc::new(FakeFiles),
+        player,
         repaint,
     )
 }
@@ -139,6 +144,16 @@ impl WhatsApp for FakeWhatsApp {
     async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, WhatsAppError> {
         self.call(format!("picture {jid}"))?;
         Ok(Some(vec![1]))
+    }
+}
+
+/// Writes down what it plays.
+#[derive(Default)]
+pub struct FakePlayer(pub Mutex<Vec<String>>);
+
+impl Player for FakePlayer {
+    fn play(&self, id: &str, path: &str, from: f32) {
+        self.0.lock().unwrap().push(format!("{id} {path} {from}"));
     }
 }
 

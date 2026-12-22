@@ -6,6 +6,7 @@ pub mod commands;
 mod fakes;
 mod media;
 mod messages;
+pub mod opening;
 pub mod ports;
 pub mod previews;
 mod state;

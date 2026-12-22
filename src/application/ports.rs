@@ -97,6 +97,12 @@ pub struct Outgoing {
     pub waveform: Option<Vec<u8>>,
 }
 
+/// Plays the audio messages.
+pub trait Player: Send + Sync {
+    /// Start the file of message `id` at a fraction (0..=1) of its length. Returns at once.
+    fn play(&self, id: &str, path: &str, from: f32);
+}
+
 /// The linked WhatsApp account.
 pub trait WhatsApp: Send + Sync {
     /// Send a text, with the preview `card` of its link if there is one. Returns the message id.

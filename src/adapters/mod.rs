@@ -2,6 +2,7 @@
 
 pub mod audio;
 pub mod files;
+pub mod player;
 pub mod storage;
 pub mod web;
 pub mod whatsapp;

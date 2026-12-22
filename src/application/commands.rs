@@ -1,6 +1,6 @@
 //! What the user can ask for. Each command runs on its own and leaves its result in the state.
 
-use super::ports::{HistoryAnchor, LinkPreviews, MediaFiles, WhatsApp};
+use super::ports::{HistoryAnchor, LinkPreviews, MediaFiles, Player, WhatsApp};
 use super::{AppState, media, messages, previews};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -77,6 +77,7 @@ pub struct Context {
     pub state: Shared,
     pub links: Arc<dyn LinkPreviews>,
     pub files: Arc<dyn MediaFiles>,
+    pub player: Arc<dyn Player>,
     pub repaint: Notify,
     // Limits so scrolling a long chat list doesn't fire hundreds of requests at once.
     pub pictures: Arc<Semaphore>,
@@ -88,12 +89,14 @@ impl Context {
         state: Shared,
         links: Arc<dyn LinkPreviews>,
         files: Arc<dyn MediaFiles>,
+        player: Arc<dyn Player>,
         repaint: Notify,
     ) -> Self {
         Self {
             state,
             links,
             files,
+            player,
             repaint,
             pictures: Arc::new(Semaphore::new(4)),
             downloads: Arc::new(Semaphore::new(3)),
