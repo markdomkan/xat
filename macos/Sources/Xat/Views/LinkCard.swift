@@ -74,6 +74,7 @@ struct LinkCard: View {
 }
 
 /// Message text with web links made clickable.
+@MainActor
 enum Linkified {
     private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
     private static let cache = NSCache<NSString, NSAttributedString>()
