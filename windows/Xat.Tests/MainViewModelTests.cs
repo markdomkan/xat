@@ -50,6 +50,22 @@ public class MainViewModelTests
     }
 
     [TestMethod]
+    public void HidingTheSidebarKeepsTheChatTheDraftAndTheSearch()
+    {
+        core.ChatList = [Chat("Ana"), Chat("Berta")];
+        model.Refresh();
+        model.Search = "ana";
+        model.Select("Ana");
+        model.Composer.Draft = "half written";
+        model.ToggleSidebar();
+        model.Refresh();
+        Assert.IsFalse(model.IsSidebarVisible);
+        model.ToggleSidebar();
+        Assert.IsTrue(model.IsSidebarVisible);
+        Assert.AreEqual(("Ana", "half written", "ana", 1), (model.Selected, model.Composer.Draft, model.Search, model.Chats.Count));
+    }
+
+    [TestMethod]
     public void SearchingFiltersTheChats()
     {
         core.ChatList = [Chat("Ana"), Chat("Berta")];
