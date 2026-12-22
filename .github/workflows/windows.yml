@@ -2,14 +2,17 @@ name: Windows
 
 on:
   # Manual only: day-to-day Windows builds happen in the local UTM VM.
+  # This is a test build; release.yml publishes versions.
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 60
-    permissions:
-      contents: write
     env:
       CARGO_TERM_COLOR: never
     steps:
@@ -26,43 +29,19 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - name: Install Inno Setup
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
-            choco install innosetup -y --no-progress | Out-Null
-          }
-
       # Same script as the local VM build, so CI and VM never drift apart.
       # -Jobs 0 lets cargo use every core on the runner (the VM default is 2).
       - name: Build app and installer
         shell: pwsh
-        env:
-          APP_VERSION: 0.1.${{ github.run_number }}
         run: ./windows/build.ps1 -Arch x64 -Installer -Jobs 0
 
-      - name: Portable zip
+      # Installs this build, offers it a higher version from a folder and checks that it updates.
+      - name: Update test
         shell: pwsh
-        run: Compress-Archive -Path dist/Xat-x64/* -DestinationPath dist/Xat-portable-x64.zip
+        run: ./windows/test-update.ps1 -Arch x64
 
       - uses: actions/upload-artifact@v4
         with:
           name: Xat-Windows-x64
-          path: |
-            dist/Xat-Setup-x64.exe
-            dist/Xat-portable-x64.zip
+          path: dist/release-x64/*
           if-no-files-found: error
-
-      - name: Publish GitHub Release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $commit = "${{ github.sha }}".Substring(0, 7)
-          $commitDate = git show -s --format=%cs ${{ github.sha }}
-          $tag = "windows-$commitDate-$commit"
-          gh release create $tag `
-            dist/Xat-Setup-x64.exe `
-            dist/Xat-portable-x64.zip `
-            --title "Xat Windows $commitDate ($commit)" `
-            --notes "Windows build for commit ${{ github.sha }} (commit date: $commitDate)."

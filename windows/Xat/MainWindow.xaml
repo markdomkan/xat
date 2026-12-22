@@ -58,7 +58,14 @@
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search" QueryIcon="Find" TextChanged="OnSearchChanged" Margin="4,0" />
-        <InfoBar x:Name="StatusBar" Grid.Row="1" IsClosable="False" IsOpen="False" Margin="4,0" />
+        <StackPanel Grid.Row="1" Spacing="8">
+          <InfoBar x:Name="StatusBar" IsClosable="False" IsOpen="False" Margin="4,0" />
+          <InfoBar x:Name="UpdateBar" IsOpen="False" Severity="Success" Margin="4,0">
+            <InfoBar.ActionButton>
+              <Button Content="Restart" Click="OnRestartToUpdate" />
+            </InfoBar.ActionButton>
+          </InfoBar>
+        </StackPanel>
         <ListView x:Name="ChatList" Grid.Row="2" SelectionMode="Single"
                   SelectionChanged="OnChatSelected" ContainerContentChanging="OnChatContainerChanging">
           <ListView.ItemTemplate>

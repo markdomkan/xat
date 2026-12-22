@@ -52,6 +52,7 @@ sealed class Listener : CoreListener
 public sealed partial class MainWindow : Window
 {
     readonly WaCore core;
+    readonly Updates updates = new();
     readonly ObservableCollection<ChatVM> chats = new();
     readonly ObservableCollection<MessageVM> messages = new();
     readonly List<string> attachments = new();
@@ -111,6 +112,19 @@ public sealed partial class MainWindow : Window
         core = new WaCore(new Listener(DispatcherQueue, Refresh));
         Closed += (_, _) => core.Save();
         Refresh();
+
+        updates.Ready += version => DispatcherQueue.TryEnqueue(() =>
+        {
+            UpdateBar.Message = $"Xat {version} is ready to install.";
+            UpdateBar.IsOpen = true;
+        });
+        updates.Start();
+    }
+
+    void OnRestartToUpdate(object sender, RoutedEventArgs e)
+    {
+        core.Save();
+        updates.Restart();
     }
 
     // MARK: Refresh
