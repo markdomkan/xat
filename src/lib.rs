@@ -3,6 +3,7 @@
 
 pub mod audio;
 pub mod backend;
+pub mod domain;
 pub mod ffi;
 pub mod media;
 pub mod preview;

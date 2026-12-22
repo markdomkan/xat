@@ -6,7 +6,7 @@
 //! own device (`number:12@…`), so the server hands it back to us and the phone never sees it.
 //! It has to go to the account, without the device part. The receipt is built here instead.
 
-use crate::store::is_group;
+use crate::domain::is_group;
 use std::time::Duration;
 use tokio::time::{Instant, timeout_at};
 use whatsapp_rust::prelude::*;
