@@ -43,6 +43,36 @@ public class RowTests
     }
 
     [TestMethod]
+    public void TheWaveformFollowsTheLevels()
+    {
+        var levels = new byte[64];
+        levels[0] = 50;
+        levels[63] = 25;
+        var bars = Row(Media(MediaType.Voice, waveform: levels)).WaveformBars;
+        Assert.HasCount(36, bars);
+        // The loudest level fills the height, and silence is still visible.
+        Assert.AreEqual((1.0, 0.12, 0.5), (bars[0], bars[1], bars[35]));
+    }
+
+    [TestMethod]
+    public void AShortWaveformFillsAllTheBars()
+    {
+        var bars = Row(Media(MediaType.Voice, waveform: [100, 50])).WaveformBars;
+        Assert.HasCount(36, bars);
+        Assert.AreEqual((1.0, 1.0, 0.5, 0.5), (bars[0], bars[17], bars[18], bars[35]));
+    }
+
+    [TestMethod]
+    public void AnUnknownWaveformHasStableBars()
+    {
+        var bars = Row(Media(MediaType.Voice)).WaveformBars;
+        Assert.HasCount(36, bars);
+        Assert.IsTrue(bars.All(b => b is > 0 and < 0.5));
+        CollectionAssert.AreEqual(bars, Row(Media(MediaType.Voice)).WaveformBars);
+        Assert.IsEmpty(Row(Media(MediaType.Image)).WaveformBars);
+    }
+
+    [TestMethod]
     public void ADeletedMessageShowsNothingElse()
     {
         var row = new MessageRow(Message("a", "secret", deleted: true, media: Media(MediaType.Image)), false, false);

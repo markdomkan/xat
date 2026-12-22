@@ -65,5 +65,6 @@ public sealed class MessageVM : MessageRow
     public ImageSource? Visual { get; }
     /// Retry, download or play.
     public string VisualGlyph => Failed ? "\uE72C" : IsDownloaded ? "\uE768" : "\uE896";
+    public Brush WaveformBrush => OnGreen ? Ui.OnOutgoing : Ui.Accent;
     public string AudioGlyph => IsVoice ? "\uE720" : "\uE8D6";
 }

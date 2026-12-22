@@ -199,6 +199,12 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, Action
         if (Selected != null) core.PlayOrPause(Selected, message.Id);
     }
 
+    /// Play an audio message from a fraction (from 0 to 1) of its length.
+    public void PlayFrom(MessageRow message, double fraction)
+    {
+        if (Selected != null) core.PlayFrom(Selected, message.Id, fraction);
+    }
+
     /// Show the message that a reply quotes.
     public void ShowQuoted(string id)
     {
