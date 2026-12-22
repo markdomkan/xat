@@ -1,21 +1,11 @@
 #!/bin/sh
-# Builds the Rust core, regenerates the Swift bindings, assembles Xat.app and installs it in ~/Applications.
-#   ./macos/build.sh --no-install    # only build macos/build/Xat.app
+# Builds the Rust core, regenerates the Swift bindings, assembles Xat.app and installs it.
+# With --no-install it only leaves the app in macos/build.
 set -e
 cd "$(dirname "$0")/.."
 # Cargo.toml has the only version number of the project; the Windows app reads it too.
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-cargo build --release --lib
-cargo run -q --release --bin uniffi-bindgen -- generate --library target/release/libxat_core.a --language swift --out-dir target/uniffi
-mkdir -p macos/Sources/Xat/Generated macos/Sources/xat_coreFFI
-cp target/uniffi/xat_core.swift macos/Sources/Xat/Generated/
-cp target/uniffi/xat_coreFFI.h macos/Sources/xat_coreFFI/
-cp target/uniffi/xat_coreFFI.modulemap macos/Sources/xat_coreFFI/module.modulemap
-
-# target/release also has libxat_core.dylib (the crate is a cdylib for Windows), and the linker prefers it.
-# With only the .a in this folder, the core goes inside the app.
-mkdir -p target/macos
-cp target/release/libxat_core.a target/macos/
+./macos/build-core.sh
 
 cd macos
 # SwiftPM does not see changes in the .a, so remove the old binary to link again.

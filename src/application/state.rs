@@ -1,0 +1,193 @@
+//! What the apps show: the chats plus what only matters while Xat runs.
+
+use super::opening::{AfterDownload, FileToOpen};
+use super::ports::{ChatRepository, LoadError};
+use super::previews::Preview;
+use crate::domain::Chats;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Status {
+    #[default]
+    Starting,
+    /// Waiting for the user to scan this QR payload with their phone.
+    Qr(String),
+    Syncing,
+    Connected,
+    Disconnected(String),
+    LoggedOut,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Avatar {
+    Loading,
+    None,
+    Path(String),
+}
+
+#[derive(Default)]
+pub struct AppState {
+    pub status: Status,
+    pub data: Chats,
+    /// Where `data` is saved; `None` keeps it in memory only.
+    repository: Option<Arc<dyn ChatRepository>>,
+    /// The saved chats could be neither read nor copied, so saving would lose it.
+    save_blocked: bool,
+    /// Chat jid -> profile picture state (runtime only; files are cached on disk).
+    pub avatars: HashMap<String, Avatar>,
+    /// Message ids whose media is currently downloading.
+    pub downloading: HashSet<String>,
+    /// The ones among them that expired and wait for the phone to upload them again.
+    pub asking_phone: HashSet<String>,
+    /// Message ids whose download failed (so we don't retry in a loop).
+    pub failed: HashSet<String>,
+    /// What the user asked to do with a message (by id) once its file is downloaded.
+    pub after_download: HashMap<String, AfterDownload>,
+    /// Downloaded files the app has to open.
+    pub to_open: Vec<FileToOpen>,
+    /// Transient error/info shown in the UI.
+    pub toast: Option<String>,
+    /// Link previews built for the composer, by link as written (runtime only).
+    pub previews: HashMap<String, Preview>,
+}
+
+impl AppState {
+    pub fn load(repository: Arc<dyn ChatRepository>) -> Self {
+        let mut state = Self::default();
+        match repository.load() {
+            Ok(chats) => state.data = chats,
+            Err(e) => {
+                log::error!("{e}");
+                state.toast = Some(match e {
+                    LoadError::Damaged { copy } => {
+                        format!("Your saved chats could not be read. A copy was kept as {copy}")
+                    }
+                    LoadError::Unreadable(_) => {
+                        state.save_blocked = true;
+                        "Your saved chats could not be read. New messages will not be saved".into()
+                    }
+                });
+            }
+        }
+        state.repository = Some(repository);
+        state
+    }
+
+    pub fn save(&mut self) {
+        let Some(repository) = &self.repository else {
+            return;
+        };
+        if !self.data.dirty || self.save_blocked {
+            return;
+        }
+        // On an error `dirty` stays set, so the next save tries again.
+        match repository.save(&self.data) {
+            Ok(()) => self.data.dirty = false,
+            Err(e) => log::error!("{e}"),
+        }
+    }
+
+    /// Wipe everything (used after logout).
+    pub fn clear(&mut self) {
+        self.data = Chats {
+            dirty: true,
+            ..Default::default()
+        };
+        self.save_blocked = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::ports::SaveError;
+    use super::*;
+    use std::sync::Mutex;
+
+    /// Answers `load` with an error, and fails the first `failures` saves.
+    #[derive(Default)]
+    struct FakeRepository {
+        load_error: Mutex<Option<LoadError>>,
+        failures: Mutex<u32>,
+        saves: Mutex<u32>,
+    }
+
+    impl ChatRepository for FakeRepository {
+        fn load(&self) -> Result<Chats, LoadError> {
+            self.load_error
+                .lock()
+                .unwrap()
+                .take()
+                .map_or(Ok(Chats::default()), Err)
+        }
+
+        fn save(&self, _: &Chats) -> Result<(), SaveError> {
+            let mut failures = self.failures.lock().unwrap();
+            if *failures > 0 {
+                *failures -= 1;
+                return Err(SaveError("disk full".into()));
+            }
+            *self.saves.lock().unwrap() += 1;
+            Ok(())
+        }
+    }
+
+    fn started(repository: FakeRepository) -> (AppState, Arc<FakeRepository>) {
+        let repository = Arc::new(repository);
+        (AppState::load(repository.clone()), repository)
+    }
+
+    #[test]
+    fn saves_only_when_something_changed() {
+        let (mut st, repository) = started(FakeRepository::default());
+        st.save();
+        st.data.dirty = true;
+        st.save();
+        st.save();
+        assert_eq!(*repository.saves.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_failed_save_is_tried_again() {
+        let (mut st, repository) = started(FakeRepository {
+            failures: Mutex::new(1),
+            ..Default::default()
+        });
+        st.data.dirty = true;
+        st.save();
+        assert!(st.data.dirty);
+        st.save();
+        assert!(!st.data.dirty);
+        assert_eq!(*repository.saves.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn damaged_chats_are_reported_and_saving_goes_on() {
+        let error = LoadError::Damaged {
+            copy: "copy.json".into(),
+        };
+        let (mut st, repository) = started(FakeRepository {
+            load_error: Mutex::new(Some(error)),
+            ..Default::default()
+        });
+        assert!(st.toast.as_deref().unwrap().contains("copy.json"));
+        st.data.dirty = true;
+        st.save();
+        assert_eq!(*repository.saves.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn unreadable_chats_are_never_saved_over_until_logout() {
+        let (mut st, repository) = started(FakeRepository {
+            load_error: Mutex::new(Some(LoadError::Unreadable("denied".into()))),
+            ..Default::default()
+        });
+        assert!(st.toast.as_deref().unwrap().contains("will not be saved"));
+        st.data.dirty = true;
+        st.save();
+        assert_eq!(*repository.saves.lock().unwrap(), 0);
+        st.clear();
+        st.save();
+        assert_eq!(*repository.saves.lock().unwrap(), 1);
+    }
+}

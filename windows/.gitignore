@@ -1,4 +1,4 @@
 bin/
 obj/
-Xat/Generated/
+Xat.ViewModels/Generated/
 Xat/native/

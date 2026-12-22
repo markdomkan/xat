@@ -27,7 +27,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       # Same script as the local VM build, so CI and VM never drift apart.
       # -Jobs 0 lets cargo use every core on the runner (the VM default is 2).

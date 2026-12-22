@@ -2,10 +2,11 @@
 //! it fetches the page, reads its Open Graph tags and attaches title, description and
 //! thumbnails to the message, so receivers never contact the site. Xat does the same.
 
-use crate::store::{media_dir, safe_name};
+use super::storage::{media_dir, safe_name};
+use crate::application::ports::{Fetched, LinkPreviews, PreviewError};
+use crate::domain::absolute;
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::Arc;
 use std::time::Duration;
 
 /// Sites serve their Open Graph tags (and skip cookie walls) for WhatsApp's own fetcher.
@@ -13,57 +14,6 @@ const USER_AGENT: &str = "WhatsApp/2.24.6.77 A";
 /// Enough for the `<head>` of almost any page.
 const MAX_HTML: u64 = 768 * 1024;
 const MAX_IMAGE: u64 = 8 * 1024 * 1024;
-
-/// A preview ready to attach to a message.
-#[derive(Debug, Clone)]
-pub struct Fetched {
-    /// The link as it appears in the text.
-    pub matched: String,
-    pub title: String,
-    pub description: String,
-    /// Small JPEG sent inside the message (`jpeg_thumbnail`).
-    pub thumb: Option<Vec<u8>>,
-    /// Larger JPEG uploaded separately (`thumbnail_direct_path`), with its size.
-    pub hq: Option<(Vec<u8>, u32, u32)>,
-    /// The best thumbnail on disk, for the composer and the local copy of the message.
-    pub thumb_path: Option<String>,
-    /// The image is landscape (shown as a banner).
-    pub wide: bool,
-}
-
-#[derive(Debug, Clone)]
-pub enum Preview {
-    Loading,
-    Ready(Arc<Fetched>),
-    /// The page could not be read or has nothing to show; the link is sent as plain text.
-    None,
-}
-
-/// The first web link in `text`, exactly as written.
-pub fn first_link(text: &str) -> Option<&str> {
-    for word in text.split_whitespace() {
-        let w = word.trim_start_matches(['(', '<', '[', '"', '\'', '¡', '¿', '«']);
-        let lower = w.to_ascii_lowercase();
-        if !(lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("www.")) {
-            continue;
-        }
-        let mut w = w.trim_end_matches(['.', ',', ';', ':', '!', '?', ']', '>', '"', '\'', '…', '»']);
-        // Keep the `)` of links like Wikipedia's `Foo_(bar)`, drop one that closes the sentence.
-        while w.ends_with(')') && w.matches('(').count() < w.matches(')').count() {
-            w = w[..w.len() - 1].trim_end_matches(['.', ',', ';', ':', '!', '?']);
-        }
-        let host = w.split("://").last().unwrap_or_default().split(['/', '?', '#']).next().unwrap_or_default();
-        if host.len() > 3 && host.contains('.') && !host.ends_with('.') && !host.starts_with('.') {
-            return Some(w);
-        }
-    }
-    None
-}
-
-/// `www.example.com` → `https://www.example.com`.
-pub fn absolute(link: &str) -> String {
-    if link.contains("://") { link.to_string() } else { format!("https://{link}") }
-}
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
@@ -74,8 +24,17 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-/// Fetch the page behind `matched` and build its preview. Blocking.
-pub fn fetch(matched: &str) -> anyhow::Result<Fetched> {
+/// Reads the pages from this computer.
+pub struct WebPreviews;
+
+impl LinkPreviews for WebPreviews {
+    fn fetch(&self, link: &str) -> Result<Fetched, PreviewError> {
+        fetch(link).map_err(|e| PreviewError(e.to_string()))
+    }
+}
+
+/// Fetch the page behind `matched` and build its preview.
+fn fetch(matched: &str) -> anyhow::Result<Fetched> {
     let agent = agent();
     let url = absolute(matched).replace(' ', "%20");
     let resp = agent
@@ -84,21 +43,45 @@ pub fn fetch(matched: &str) -> anyhow::Result<Fetched> {
         .header("Accept-Language", "es-ES,es;q=0.9,en;q=0.8")
         .call()?;
     let final_url = ureq::ResponseExt::get_uri(&resp).to_string();
-    let ctype = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+    let ctype = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     if !ctype.is_empty() && !ctype.contains("html") {
         anyhow::bail!("not a web page ({ctype})");
     }
     let mut buf = Vec::new();
-    resp.into_body().into_reader().take(MAX_HTML).read_to_end(&mut buf)?;
+    resp.into_body()
+        .into_reader()
+        .take(MAX_HTML)
+        .read_to_end(&mut buf)?;
     let html = String::from_utf8_lossy(&buf);
     let page = Page::parse(&html);
 
-    let title = clip(&page.first(&["og:title", "twitter:title"]).unwrap_or_else(|| page.title.clone()), 200);
-    let description = clip(&page.first(&["og:description", "twitter:description", "description"]).unwrap_or_default(), 300);
+    let title = clip(
+        &page
+            .first(&["og:title", "twitter:title"])
+            .unwrap_or_else(|| page.title.clone()),
+        200,
+    );
+    let description = clip(
+        &page
+            .first(&["og:description", "twitter:description", "description"])
+            .unwrap_or_default(),
+        300,
+    );
     if title.is_empty() && description.is_empty() {
         anyhow::bail!("the page has no title or description");
     }
-    let image = page.first(&["og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src"]);
+    let image = page.first(&[
+        "og:image:secure_url",
+        "og:image",
+        "og:image:url",
+        "twitter:image",
+        "twitter:image:src",
+    ]);
     let images = image.and_then(|i| match thumbnails(&agent, &resolve(&final_url, &i)) {
         Ok(t) => Some(t),
         Err(e) => {
@@ -107,22 +90,50 @@ pub fn fetch(matched: &str) -> anyhow::Result<Fetched> {
         }
     });
     let (thumb, hq, wide) = match images {
-        Some((thumb, hq, wide)) => (Some(thumb), Some(hq), wide),
+        Some(t) => (Some(t.small), Some(t.large), t.wide),
         None => (None, None, false),
     };
-    let thumb_path = hq.as_ref().map(|h| &h.0).or(thumb.as_ref()).and_then(|bytes| {
-        let path = media_dir().join(format!("preview-{}.jpg", safe_name(&format!("{:016x}", fnv(matched)))));
-        std::fs::write(&path, bytes).ok()?;
-        Some(path.to_string_lossy().into_owned())
-    });
-    Ok(Fetched { matched: matched.to_string(), title, description, thumb, hq, thumb_path, wide })
+    let thumb_path = hq
+        .as_ref()
+        .map(|h| &h.0)
+        .or(thumb.as_ref())
+        .and_then(|bytes| {
+            let path = media_dir().join(format!(
+                "preview-{}.jpg",
+                safe_name(&format!("{:016x}", fnv(matched)))
+            ));
+            std::fs::write(&path, bytes).ok()?;
+            Some(path.to_string_lossy().into_owned())
+        });
+    Ok(Fetched {
+        matched: matched.to_string(),
+        title,
+        description,
+        thumb,
+        hq,
+        thumb_path,
+        wide,
+    })
+}
+
+/// The page image in the two sizes a message carries.
+struct Thumbnails {
+    /// Inline JPEG.
+    small: Vec<u8>,
+    /// JPEG to upload, with its width and height.
+    large: (Vec<u8>, u32, u32),
+    /// Landscape: shown as a banner above the title.
+    wide: bool,
 }
 
 /// Download the page image and make the inline and the uploaded thumbnails.
-fn thumbnails(agent: &ureq::Agent, url: &str) -> anyhow::Result<(Vec<u8>, (Vec<u8>, u32, u32), bool)> {
+fn thumbnails(agent: &ureq::Agent, url: &str) -> anyhow::Result<Thumbnails> {
     let resp = agent.get(&url.replace(' ', "%20")).call()?;
     let mut bytes = Vec::new();
-    resp.into_body().into_reader().take(MAX_IMAGE).read_to_end(&mut bytes)?;
+    resp.into_body()
+        .into_reader()
+        .take(MAX_IMAGE)
+        .read_to_end(&mut bytes)?;
     let img = image::load_from_memory(&bytes)?;
     // Skip favicons and tracking pixels.
     if img.width() < 64 || img.height() < 64 {
@@ -132,17 +143,24 @@ fn thumbnails(agent: &ureq::Agent, url: &str) -> anyhow::Result<(Vec<u8>, (Vec<u
     let small = jpeg(&img.thumbnail(300, 300), 60)?;
     let big = img.thumbnail(720, 720);
     let (w, h) = (big.width(), big.height());
-    Ok((small, (jpeg(&big, 75)?, w, h), wide))
+    Ok(Thumbnails {
+        small,
+        large: (jpeg(&big, 75)?, w, h),
+        wide,
+    })
 }
 
 fn jpeg(img: &image::DynamicImage, quality: u8) -> anyhow::Result<Vec<u8>> {
     let mut out = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality).encode_image(&img.to_rgb8())?;
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality)
+        .encode_image(&img.to_rgb8())?;
     Ok(out)
 }
 
 fn fnv(s: &str) -> u64 {
-    s.bytes().fold(1469598103934665603u64, |h, b| (h ^ b as u64).wrapping_mul(1099511628211))
+    s.bytes().fold(1469598103934665603u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(1099511628211)
+    })
 }
 
 /// At most `max` characters, cut at a word when possible.
@@ -195,17 +213,25 @@ impl Page {
         let mut pos = 0;
         while let Some(i) = lower[pos..].find("<meta") {
             let start = pos + i + "<meta".len();
-            if !lower.as_bytes().get(start).is_some_and(|b| b.is_ascii_whitespace()) {
+            if !lower
+                .as_bytes()
+                .get(start)
+                .is_some_and(|b| b.is_ascii_whitespace())
+            {
                 pos = start;
                 continue;
             }
             let (attrs, used) = attributes(&html[start..]);
             pos = start + used;
-            let key = attrs.get("property").or_else(|| attrs.get("name")).or_else(|| attrs.get("itemprop"));
+            let key = attrs
+                .get("property")
+                .or_else(|| attrs.get("name"))
+                .or_else(|| attrs.get("itemprop"));
             if let (Some(k), Some(c)) = (key, attrs.get("content"))
                 && !c.trim().is_empty()
             {
-                meta.entry(k.trim().to_ascii_lowercase()).or_insert_with(|| c.trim().to_string());
+                meta.entry(k.trim().to_ascii_lowercase())
+                    .or_insert_with(|| c.trim().to_string());
             }
             // Everything a preview needs is in the head.
             if lower[pos..].trim_start().starts_with("</head") {
@@ -215,9 +241,16 @@ impl Page {
         let title = lower
             .find("<title")
             .and_then(|i| lower[i..].find('>').map(|j| i + j + 1))
-            .and_then(|s| lower[s..].find("</title").map(|e| decode_entities(&html[s..s + e])))
+            .and_then(|s| {
+                lower[s..]
+                    .find("</title")
+                    .map(|e| decode_entities(&html[s..s + e]))
+            })
             .unwrap_or_default();
-        Page { meta, title: title.trim().to_string() }
+        Page {
+            meta,
+            title: title.trim().to_string(),
+        }
     }
 
     fn first(&self, keys: &[&str]) -> Option<String> {
@@ -282,7 +315,11 @@ fn decode_entities(s: &str) -> String {
     while let Some(i) = rest.find('&') {
         out.push_str(&rest[..i]);
         let tail = &rest[i..];
-        let end = tail.char_indices().take(12).find(|(_, c)| *c == ';').map(|(j, _)| j);
+        let end = tail
+            .char_indices()
+            .take(12)
+            .find(|(_, c)| *c == ';')
+            .map(|(j, _)| j);
         if let Some(end) = end {
             let ent = &tail[1..end];
             let ch = match ent {
@@ -292,7 +329,11 @@ fn decode_entities(s: &str) -> String {
                 "quot" => Some('"'),
                 "apos" => Some('\''),
                 "nbsp" => Some(' '),
-                _ if ent.starts_with("#x") || ent.starts_with("#X") => u32::from_str_radix(&ent[2..], 16).ok().and_then(char::from_u32),
+                _ if ent.starts_with("#x") || ent.starts_with("#X") => {
+                    u32::from_str_radix(&ent[2..], 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                }
                 _ if ent.starts_with('#') => ent[1..].parse().ok().and_then(char::from_u32),
                 _ => None,
             };
@@ -314,16 +355,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn finds_links() {
-        assert_eq!(first_link("mira https://example.com/a?b=1."), Some("https://example.com/a?b=1"));
-        assert_eq!(first_link("(www.rust-lang.org)"), Some("www.rust-lang.org"));
-        assert_eq!(first_link("https://en.wikipedia.org/wiki/Rust_(language)"), Some("https://en.wikipedia.org/wiki/Rust_(language)"));
-        assert_eq!(first_link("ver https://es.wikipedia.org/wiki/X_(y))."), Some("https://es.wikipedia.org/wiki/X_(y)"));
-        assert_eq!(first_link("https://exa"), None);
-        assert_eq!(first_link("hola, ¿qué tal?"), None);
-    }
-
-    #[test]
     fn parses_open_graph() {
         let html = r#"<html><head><title>Fallback &amp; co</title>
             <meta property="og:title" content="Caf&eacute; &quot;Big&quot; &#8212; ñ">
@@ -333,10 +364,22 @@ mod tests {
         let p = Page::parse(html);
         assert_eq!(p.title, "Fallback & co");
         assert_eq!(p.first(&["og:title"]).unwrap(), "Caf&eacute; \"Big\" — ñ");
-        assert_eq!(p.first(&["og:description", "description"]).unwrap(), "Desc > with arrow");
-        assert_eq!(resolve("https://a.com/x/y.html", &p.first(&["og:image"]).unwrap()), "https://a.com/img/a.png");
-        assert_eq!(resolve("https://a.com/x/y.html", "b.png"), "https://a.com/x/b.png");
-        assert_eq!(resolve("https://a.com", "//cdn.a.com/b.png"), "https://cdn.a.com/b.png");
+        assert_eq!(
+            p.first(&["og:description", "description"]).unwrap(),
+            "Desc > with arrow"
+        );
+        assert_eq!(
+            resolve("https://a.com/x/y.html", &p.first(&["og:image"]).unwrap()),
+            "https://a.com/img/a.png"
+        );
+        assert_eq!(
+            resolve("https://a.com/x/y.html", "b.png"),
+            "https://a.com/x/b.png"
+        );
+        assert_eq!(
+            resolve("https://a.com", "//cdn.a.com/b.png"),
+            "https://cdn.a.com/b.png"
+        );
     }
 
     #[test]
@@ -351,9 +394,22 @@ mod live {
     #[test]
     #[ignore]
     fn fetch_real_pages() {
-        for u in ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://github.com/jlucaso1/whatsapp-rust", "https://www.elpais.com", "https://es.wikipedia.org/wiki/Tortosa", "https://www.rust-lang.org"] {
+        for u in [
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://github.com/jlucaso1/whatsapp-rust",
+            "https://www.elpais.com",
+            "https://es.wikipedia.org/wiki/Tortosa",
+            "https://www.rust-lang.org",
+        ] {
             match super::fetch(u) {
-                Ok(f) => println!("OK {u}\n  title={:?}\n  desc={:?}\n  thumb={:?} hq={:?} wide={}", f.title, f.description, f.thumb.as_ref().map(|t| t.len()), f.hq.as_ref().map(|h| (h.0.len(), h.1, h.2)), f.wide),
+                Ok(f) => println!(
+                    "OK {u}\n  title={:?}\n  desc={:?}\n  thumb={:?} hq={:?} wide={}",
+                    f.title,
+                    f.description,
+                    f.thumb.as_ref().map(|t| t.len()),
+                    f.hq.as_ref().map(|h| (h.0.len(), h.1, h.2)),
+                    f.wide
+                ),
                 Err(e) => println!("ERR {u}: {e}"),
             }
         }

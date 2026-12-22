@@ -1,0 +1,103 @@
+import Foundation
+import Testing
+
+@testable import Xat
+@testable import XatCore
+
+@MainActor
+struct AppModelTests {
+    private let core = FakeCore()
+    private let opened = Opened()
+
+    private final class Opened {
+        var urls: [URL] = []
+    }
+
+    private func model() -> AppModel {
+        AppModel(core: core) { [opened] in opened.urls.append($0) }
+    }
+
+    @Test func theBadgeCountsUnreadMessagesUpTo99() {
+        #expect(model().badge.isEmpty)
+        core.chatList = [chat("a", unread: 40), chat("b", unread: 2)]
+        #expect(model().badge == "42")
+        core.chatList = [chat("a", unread: 60), chat("b", unread: 60)]
+        #expect(model().badge == "99+")
+    }
+
+    @Test func searchingFiltersTheChats() {
+        core.chatList = [chat("Ana"), chat("Berta")]
+        let model = model()
+        model.search = "ber"
+        #expect(model.chats.map(\.jid) == ["Berta"])
+    }
+
+    @Test func theOpenChatStaysReadWhenMessagesArrive() {
+        let model = model()
+        model.selected = ana
+        core.calls = []
+        core.chatList = [chat(ana, unread: 1)]
+        model.refresh()
+        #expect(core.calls == ["open \(ana)"])
+    }
+
+    @Test func theChatIsOpenedAgainAfterConnecting() {
+        core.currentStatus = .syncing
+        let model = model()
+        model.selected = ana
+        core.calls = []
+        core.currentStatus = .connected
+        model.refresh()
+        model.refresh()
+        #expect(core.calls == ["open \(ana)"])
+    }
+
+    @Test func documentsOpenInTheirAppAndPhotosInQuickLook() {
+        let model = model()
+        model.selected = ana
+        core.files = [FileItem(path: "/a.pdf", kind: .document), FileItem(path: "/b.jpg", kind: .image)]
+        model.refresh()
+        #expect(opened.urls.map(\.path) == ["/a.pdf"])
+        #expect(model.preview?.path == "/b.jpg")
+    }
+
+    @Test func jumpingToAMissingMessageExplainsIt() {
+        core.messageList = [message("a")]
+        let model = model()
+        model.selected = ana
+        model.jump(to: "old")
+        #expect(model.toast != nil && model.jumpTarget == nil)
+        model.jump(to: "a")
+        #expect(model.jumpTarget == "a" && model.highlighted == "a")
+    }
+
+    @Test func repliesToTheLastMessageThatCanBeAnswered() {
+        core.messageList = [message("a"), message("b", deleted: true), message("c", sending: true)]
+        let model = model()
+        model.selected = ana
+        model.replyToLast()
+        #expect(model.composer.replyingTo?.id == "a")
+    }
+
+    @Test func theReplyIsKeptIfTheVoiceNoteIsNotSent() {
+        core.messageList = [message("a")]
+        let model = model()
+        model.selected = ana
+        model.replyToLast()
+        core.voiceError = "Recording too short"
+        model.sendVoice()
+        #expect(model.composer.replyingTo?.id == "a" && model.toast == "Recording too short")
+        core.voiceError = nil
+        model.sendVoice()
+        #expect(model.composer.replyingTo == nil)
+    }
+
+    @Test func changingChatDiscardsTheVoiceNote() {
+        let model = model()
+        model.selected = ana
+        model.recordVoice()
+        #expect(model.voice.recording.active)
+        model.selected = "other"
+        #expect(!model.voice.recording.active && core.calls.contains("discard voice"))
+    }
+}

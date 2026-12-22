@@ -1,19 +1,25 @@
 //! Swift-facing API (UniFFI). The UI pulls snapshots (`chats`, `messages`, …)
 //! and the core calls `CoreListener::on_change` whenever something changed.
 
-use crate::{audio, media};
+use crate::adapters::files::DiskFiles;
+use crate::adapters::player::AudioPlayer;
+use crate::adapters::storage::JsonChats;
+use crate::adapters::web::WebPreviews;
+use crate::adapters::{audio, whatsapp};
+use crate::application::commands::{Command, Context, Notify, Shared};
+use crate::application::opening::{self, AfterDownload};
+use crate::application::ports::HistoryAnchor;
+use crate::application::previews::{self, Preview};
+use crate::application::{AppState, Avatar, Status};
+use crate::domain::{
+    LinkPreview, Media, MediaKind, Msg, Quote, is_group, is_media_placeholder, media_label,
+    person_color, pretty_jid,
+};
 use std::collections::HashMap;
-use crate::backend::{self, Command, Shared};
-use crate::preview::Preview;
-use crate::store::{AppState, Avatar, MediaKind, Status, is_group, is_media_placeholder, pretty_jid};
 use std::path::PathBuf;
-use std::sync::mpsc as std_mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 
-const EDIT_WINDOW: i64 = 15 * 60;
-const REVOKE_WINDOW: i64 = 60 * 60 * 60;
 const MAX_MESSAGES: usize = 400;
 const PREVIEW_ID: &str = "__voice_preview__";
 
@@ -88,8 +94,12 @@ pub struct MessageItem {
     pub sender_name: Option<String>,
     /// Canonical jid of the sender in group chats (phone-number form when known).
     pub sender_jid: Option<String>,
+    /// Colour of the sender's name, as 0xRRGGBB.
+    pub sender_color: u32,
     pub sender_avatar_path: Option<String>,
     pub text: String,
+    /// One line for the reply bar: the first line of the text, or what kind of media it is.
+    pub summary: String,
     pub ts: i64,
     pub edited: bool,
     pub deleted: bool,
@@ -101,6 +111,13 @@ pub struct MessageItem {
     pub quote: Option<QuoteItem>,
     /// Preview card of a link in the text.
     pub link: Option<LinkItem>,
+}
+
+/// A downloaded file the app has to open.
+#[derive(uniffi::Record, Clone)]
+pub struct FileItem {
+    pub path: String,
+    pub kind: MediaType,
 }
 
 #[derive(uniffi::Record, Clone, PartialEq)]
@@ -125,13 +142,24 @@ pub struct DraftLink {
     pub preview: Option<LinkItem>,
 }
 
-fn link_item(l: &crate::store::LinkPreview) -> LinkItem {
-    let url = if l.url.contains("://") { l.url.clone() } else { format!("https://{}", l.url) };
+fn link_item(l: &LinkPreview) -> LinkItem {
+    let url = if l.url.contains("://") {
+        l.url.clone()
+    } else {
+        format!("https://{}", l.url)
+    };
     let host = url.split("://").nth(1).unwrap_or_default();
     let host = host.split(['/', '?', '#']).next().unwrap_or_default();
     let host = host.rsplit('@').next().unwrap_or_default();
     let domain = host.strip_prefix("www.").unwrap_or(host).to_lowercase();
-    LinkItem { url, domain, title: l.title.clone(), description: l.description.clone(), thumb_path: l.thumb.clone(), thumb_wide: l.wide }
+    LinkItem {
+        url,
+        domain,
+        title: l.title.clone(),
+        description: l.description.clone(),
+        thumb_path: l.thumb.clone(),
+        thumb_wide: l.wide,
+    }
 }
 
 #[derive(uniffi::Record, Clone, PartialEq)]
@@ -141,8 +169,8 @@ pub struct QuoteItem {
     pub from_me: bool,
     /// "You" for our own messages.
     pub sender_name: String,
-    /// Key for the sender colour (canonical jid when known).
-    pub sender_key: String,
+    /// Colour of the sender's name, as 0xRRGGBB.
+    pub sender_color: u32,
     /// Text, caption, or a label such as "📷 Photo".
     pub text: String,
     pub media: Option<MediaType>,
@@ -167,25 +195,24 @@ pub struct RecordingState {
     pub level: f32,
 }
 
-enum AudioCmd {
-    File(String, String),
-    Samples(String, Vec<f32>, u32),
-    Toggle,
-    Stop,
-    Seek(f32),
-}
-
 enum Voice {
-    Recording { rec: audio::Recorder, prior: Vec<f32>, rate: u32 },
-    Paused { samples: Vec<f32>, rate: u32 },
+    Recording {
+        rec: audio::Recorder,
+        prior: Vec<f32>,
+        rate: u32,
+    },
+    Paused {
+        samples: Vec<f32>,
+        rate: u32,
+    },
 }
 
 #[derive(uniffi::Object)]
 pub struct WaCore {
     state: Shared,
     tx: UnboundedSender<Command>,
-    audio_tx: Mutex<std_mpsc::Sender<AudioCmd>>,
-    playback: Arc<Mutex<PlaybackState>>,
+    player: Arc<AudioPlayer>,
+    notify: Notify,
     voice: Mutex<Option<Voice>>,
     /// Waveforms by message id, decoded once from the message or the file.
     waveforms: Mutex<HashMap<String, Vec<u8>>>,
@@ -205,6 +232,14 @@ fn kind(k: MediaKind) -> MediaType {
     }
 }
 
+fn anchor_at(m: &Msg) -> HistoryAnchor {
+    HistoryAnchor {
+        id: m.id.clone(),
+        from_me: m.from_me,
+        ts: m.ts,
+    }
+}
+
 fn avatar(st: &AppState, jid: &str) -> Option<String> {
     match st.avatars.get(jid) {
         Some(Avatar::Path(p)) => Some(p.clone()),
@@ -212,23 +247,20 @@ fn avatar(st: &AppState, jid: &str) -> Option<String> {
     }
 }
 
-fn media_label(kind: MediaKind, seconds: u32, file_name: Option<&str>) -> String {
-    match kind {
-        MediaKind::Image => "📷 Photo".to_string(),
-        MediaKind::Video => "🎥 Video".into(),
-        MediaKind::Gif => "GIF".into(),
-        MediaKind::Audio => "🎵 Audio".into(),
-        MediaKind::Voice => format!("🎤 Voice message ({}:{:02})", seconds / 60, seconds % 60),
-        MediaKind::Document => format!("📄 {}", file_name.unwrap_or("Document")),
-        MediaKind::Sticker => "Sticker".into(),
-    }
-}
-
 /// Who wrote a quoted message and what to show for it.
-fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteItem {
-    let original = st.data.chats.get(chat_jid).and_then(|c| c.messages.iter().rev().find(|m| m.id == q.id));
-    let sender = q.sender_jid.as_deref().map(|s| st.canonical(s));
-    let is_me = |j: &str| st.data.me.iter().any(|m| m == j || st.canonical(m) == j);
+fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
+    let original = st
+        .data
+        .chats
+        .get(chat_jid)
+        .and_then(|c| c.messages.iter().rev().find(|m| m.id == q.id));
+    let sender = q.sender_jid.as_deref().map(|s| st.data.canonical(s));
+    let is_me = |j: &str| {
+        st.data
+            .me
+            .iter()
+            .any(|m| m == j || st.data.canonical(m) == j)
+    };
     let from_me = match (original, &sender) {
         (Some(o), _) => o.from_me,
         (None, Some(s)) => is_me(s) || q.sender_jid.as_deref().is_some_and(is_me),
@@ -237,7 +269,9 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteIt
     let (sender_name, sender_key) = if from_me {
         ("You".to_string(), "me".to_string())
     } else if is_group(chat_jid) {
-        let key = sender.clone().or_else(|| original.and_then(|o| o.sender_jid.as_deref().map(|s| st.canonical(s))));
+        let key = sender.clone().or_else(|| {
+            original.and_then(|o| o.sender_jid.as_deref().map(|s| st.data.canonical(s)))
+        });
         let name = key
             .as_ref()
             .and_then(|k| st.data.names.get(k).cloned())
@@ -246,80 +280,42 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &crate::store::Quote) -> QuoteIt
             .unwrap_or_default();
         (name.clone(), key.unwrap_or(name))
     } else {
-        (st.display_name(chat_jid), chat_jid.to_string())
+        (st.data.display_name(chat_jid), chat_jid.to_string())
     };
-    let label = q.kind.map(|k| media_label(k, q.seconds, q.file_name.as_deref()));
-    let text = if q.text.is_empty() { label.unwrap_or_default() } else { q.text.clone() };
+    let label = q
+        .kind
+        .map(|k| media_label(k, q.seconds, q.file_name.as_deref()));
+    let text = if q.text.is_empty() {
+        label.unwrap_or_default()
+    } else {
+        q.text.clone()
+    };
     QuoteItem {
         id: q.id.clone(),
         from_me,
         sender_name,
-        sender_key,
+        sender_color: person_color(&sender_key),
         text,
         media: q.kind.map(kind),
         thumb_path: q.thumb.clone(),
     }
 }
 
-fn preview(m: &crate::store::Msg) -> String {
-    if m.deleted {
-        return "🚫 Message deleted".into();
-    }
-    let body = match &m.media {
-        Some(media) => {
-            let label = media_label(media.kind, media.seconds, media.file_name.as_deref());
-            if m.text.is_empty() { label } else { m.text.clone() }
-        }
-        None => m.text.lines().next().unwrap_or("").to_string(),
-    };
-    if m.from_me { format!("You: {body}") } else { body }
-}
-
-/// Owns the audio output on its own thread and publishes playback progress.
-fn spawn_audio(playback: Arc<Mutex<PlaybackState>>, notify: backend::Notify) -> std_mpsc::Sender<AudioCmd> {
-    let (tx, rx) = std_mpsc::channel::<AudioCmd>();
-    std::thread::Builder::new()
-        .name("audio".into())
-        .spawn(move || {
-            let mut player = audio::Player::default();
-            let mut was_playing = false;
-            loop {
-                match rx.recv_timeout(Duration::from_millis(100)) {
-                    Ok(AudioCmd::File(id, path)) => {
-                        if let Err(e) = player.play(&id, &path) {
-                            log::warn!("play failed: {e}");
-                        }
-                    }
-                    Ok(AudioCmd::Samples(id, s, rate)) => {
-                        if let Err(e) = player.play_samples(&id, &s, rate) {
-                            log::warn!("preview failed: {e}");
-                        }
-                    }
-                    Ok(AudioCmd::Toggle) => player.toggle_pause(),
-                    Ok(AudioCmd::Stop) => player.stop(),
-                    Ok(AudioCmd::Seek(f)) => player.seek(f),
-                    Err(std_mpsc::RecvTimeoutError::Timeout) => {}
-                    Err(std_mpsc::RecvTimeoutError::Disconnected) => return,
-                }
-                let _ = player.progress(); // clears state when finished
-                let playing = player.playing.is_some();
-                *playback.lock().unwrap() = PlaybackState {
-                    playing_id: player.playing.clone(),
-                    paused: player.is_paused(),
-                    position: player.position() as f64,
-                    duration: player.duration as f64,
-                };
-                if playing || was_playing {
-                    notify();
-                }
-                was_playing = playing;
-            }
-        })
-        .expect("audio thread");
-    tx
-}
-
 impl WaCore {
+    fn with_file(&self, chat: String, id: String, what: AfterDownload) {
+        let mut st = self.state.lock().unwrap();
+        let download = opening::request(&mut st, self.player.as_ref(), &chat, &id, what);
+        drop(st);
+        if download {
+            let _ = self.tx.send(Command::Download { chat, id });
+        }
+        (self.notify)();
+    }
+
+    fn is_playing(&self, id: &str) -> bool {
+        self.player.now().id.as_deref() == Some(id)
+    }
+
     /// Messages saved by early versions only have a text placeholder for their media. Ask the
     /// phone to resend the stretch of history that contains them (once per chat per session);
     /// the copies arrive as a history sync and fill in the media.
@@ -328,15 +324,21 @@ impl WaCore {
             return;
         }
         let st = self.state.lock().unwrap();
-        let Some(chat) = st.data.chats.get(jid) else { return };
+        let Some(chat) = st.data.chats.get(jid) else {
+            return;
+        };
         let msgs = &chat.messages;
         let broken: Vec<usize> = msgs
             .iter()
             .enumerate()
-            .filter(|(_, m)| m.media.is_none() && !m.id.starts_with("local-") && is_media_placeholder(&m.text))
+            .filter(|(_, m)| {
+                m.media.is_none() && m.has_server_id() && is_media_placeholder(&m.text)
+            })
             .map(|(i, _)| i)
             .collect();
-        let (Some(&oldest), Some(&newest)) = (broken.first(), broken.last()) else { return };
+        let (Some(&oldest), Some(&newest)) = (broken.first(), broken.last()) else {
+            return;
+        };
         // Anchor on the message just after the newest placeholder and walk back in pages.
         const PAGE: usize = 50;
         let mut anchor = (newest + 1).min(msgs.len() - 1);
@@ -345,9 +347,7 @@ impl WaCore {
             let a = &msgs[anchor];
             let _ = self.tx.send(Command::FetchHistory {
                 chat: jid.to_string(),
-                anchor_id: a.id.clone(),
-                anchor_from_me: a.from_me,
-                anchor_ts: a.ts,
+                anchor: anchor_at(a),
                 count: PAGE as i32,
             });
             requests += 1;
@@ -356,7 +356,10 @@ impl WaCore {
             }
             anchor -= PAGE;
         }
-        log::info!("requested {requests} history page(s) to restore {} old media message(s)", broken.len());
+        log::info!(
+            "requested {requests} history page(s) to restore {} old media message(s)",
+            broken.len()
+        );
     }
 
     /// Messages saved before replies and link previews were supported have neither. Ask the
@@ -366,11 +369,16 @@ impl WaCore {
         if !matches!(st.status, Status::Connected) {
             return;
         }
-        let Some(chat) = st.data.chats.get_mut(jid) else { return };
+        let Some(chat) = st.data.chats.get_mut(jid) else {
+            return;
+        };
         // Link previews came later: chats saved before then only need the resend if a
         // recent message has a link.
-        let needs_links = !chat.links_synced
-            && chat.messages.iter().rev().take(100).any(|m| m.link.is_none() && (m.text.contains("http") || m.text.contains("www.")));
+        let needs_links =
+            !chat.links_synced
+                && chat.messages.iter().rev().take(100).any(|m| {
+                    m.link.is_none() && (m.text.contains("http") || m.text.contains("www."))
+                });
         chat.links_synced = true;
         if chat.quotes_synced && !needs_links {
             return;
@@ -378,25 +386,32 @@ impl WaCore {
         chat.quotes_synced = true;
         // Anchor on the newest message (it is not resent itself) and walk back two pages.
         const PAGE: usize = 50;
-        let msgs: Vec<_> = chat.messages.iter().rev().filter(|m| !m.id.starts_with("local-")).step_by(PAGE).take(2).cloned().collect();
-        st.dirty = true;
+        let msgs: Vec<_> = chat
+            .messages
+            .iter()
+            .rev()
+            .filter(|m| m.has_server_id())
+            .step_by(PAGE)
+            .take(2)
+            .cloned()
+            .collect();
+        st.data.dirty = true;
         for a in msgs {
             let _ = self.tx.send(Command::FetchHistory {
                 chat: jid.to_string(),
-                anchor_id: a.id,
-                anchor_from_me: a.from_me,
-                anchor_ts: a.ts,
+                anchor: anchor_at(&a),
                 count: PAGE as i32,
             });
         }
     }
 
-    fn waveform(&self, id: &str, md: &crate::store::Media) -> Vec<u8> {
+    fn waveform(&self, id: &str, md: &Media) -> Vec<u8> {
         let mut cache = self.waveforms.lock().unwrap();
         if let Some(w) = cache.get(id) {
             return w.clone();
         }
-        let found = media::proto_waveform(md).or_else(|| md.local.as_deref().and_then(audio::file_waveform));
+        let found = whatsapp::media::proto_waveform(md)
+            .or_else(|| md.local.as_deref().and_then(audio::file_waveform));
         match found {
             Some(w) => {
                 cache.insert(id.to_string(), w.clone());
@@ -416,14 +431,30 @@ impl WaCore {
 impl WaCore {
     #[uniffi::constructor]
     pub fn new(listener: Box<dyn CoreListener>) -> Arc<Self> {
-        let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).try_init();
+        let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"))
+            .try_init();
         let listener: Arc<dyn CoreListener> = Arc::from(listener);
-        let notify: backend::Notify = Arc::new(move || listener.on_change());
-        let state: Shared = Arc::new(Mutex::new(AppState::load()));
-        let tx = backend::spawn(state.clone(), notify.clone());
-        let playback = Arc::new(Mutex::new(PlaybackState::default()));
-        let audio_tx = spawn_audio(playback.clone(), notify);
-        Arc::new(Self { state, tx, audio_tx: Mutex::new(audio_tx), playback, voice: Mutex::new(None), waveforms: Mutex::new(HashMap::new()), repaired: Mutex::default() })
+        let notify: Notify = Arc::new(move || listener.on_change());
+        let state: Shared = Arc::new(Mutex::new(AppState::load(Arc::new(
+            JsonChats::in_data_dir(),
+        ))));
+        let player = Arc::new(AudioPlayer::start(notify.clone()));
+        let tx = whatsapp::spawn(Context::new(
+            state.clone(),
+            Arc::new(WebPreviews),
+            Arc::new(DiskFiles),
+            player.clone(),
+            notify.clone(),
+        ));
+        Arc::new(Self {
+            state,
+            tx,
+            player,
+            notify,
+            voice: Mutex::new(None),
+            waveforms: Mutex::new(HashMap::new()),
+            repaired: Mutex::default(),
+        })
     }
 
     pub fn status(&self) -> CoreStatus {
@@ -441,16 +472,17 @@ impl WaCore {
     pub fn chats(&self, query: String) -> Vec<ChatItem> {
         let st = self.state.lock().unwrap();
         let q = query.to_lowercase();
-        st.sorted_chats()
+        st.data
+            .sorted_chats()
             .into_iter()
             .filter_map(|c| {
-                let name = st.display_name(&c.jid);
+                let name = st.data.display_name(&c.jid);
                 if !q.is_empty() && !name.to_lowercase().contains(&q) {
                     return None;
                 }
                 Some(ChatItem {
                     jid: c.jid.clone(),
-                    preview: c.messages.last().map(preview).unwrap_or_default(),
+                    preview: c.messages.last().map(Msg::summary).unwrap_or_default(),
                     last_ts: c.messages.last().map(|m| m.ts).unwrap_or(c.last_ts),
                     unread: c.unread,
                     avatar_path: avatar(&st, &c.jid),
@@ -463,39 +495,57 @@ impl WaCore {
 
     pub fn chat_header(&self, jid: String) -> ChatHeader {
         let st = self.state.lock().unwrap();
-        let name = st.display_name(&jid);
+        let name = st.data.display_name(&jid);
         let group = is_group(&jid);
-        let subtitle = if group { "Group".to_string() } else { pretty_jid(&jid) };
-        ChatHeader { subtitle: if subtitle == name { String::new() } else { subtitle }, avatar_path: avatar(&st, &jid), is_group: group, name }
+        let subtitle = if group {
+            "Group".to_string()
+        } else {
+            pretty_jid(&jid)
+        };
+        ChatHeader {
+            subtitle: if subtitle == name {
+                String::new()
+            } else {
+                subtitle
+            },
+            avatar_path: avatar(&st, &jid),
+            is_group: group,
+            name,
+        }
     }
 
     pub fn messages(&self, jid: String) -> Vec<MessageItem> {
         let st = self.state.lock().unwrap();
-        let Some(chat) = st.data.chats.get(&jid) else { return vec![] };
+        let Some(chat) = st.data.chats.get(&jid) else {
+            return vec![];
+        };
         let now = chrono::Utc::now().timestamp();
         let start = chat.messages.len().saturating_sub(MAX_MESSAGES);
         chat.messages[start..]
             .iter()
             .map(|m| {
-                let sent = !m.id.starts_with("local-");
-                let age = now - m.ts;
+                let sent = m.has_server_id();
                 let sender_jid = (is_group(&jid) && !m.from_me)
-                    .then(|| m.sender_jid.as_deref().map(|s| st.canonical(s)))
+                    .then(|| m.sender_jid.as_deref().map(|s| st.data.canonical(s)))
                     .flatten();
+                let sender_name = (is_group(&jid) && !m.from_me).then(|| {
+                    m.sender_jid
+                        .as_ref()
+                        .and_then(|s| st.data.names.get(&st.data.canonical(s)).cloned())
+                        .or_else(|| m.sender.clone())
+                        .or_else(|| m.sender_jid.as_deref().map(pretty_jid))
+                        .unwrap_or_default()
+                });
+                let color_key = sender_jid.as_deref().or(sender_name.as_deref());
                 MessageItem {
+                    sender_color: person_color(color_key.unwrap_or(&jid)),
                     sender_avatar_path: sender_jid.as_deref().and_then(|s| avatar(&st, s)),
                     sender_jid,
                     id: m.id.clone(),
                     from_me: m.from_me,
-                    sender_name: (is_group(&jid) && !m.from_me).then(|| {
-                        m.sender_jid
-                            .as_ref()
-                            .and_then(|s| st.data.names.get(&st.canonical(s)).cloned())
-                            .or_else(|| m.sender.clone())
-                            .or_else(|| m.sender_jid.as_deref().map(pretty_jid))
-                            .unwrap_or_default()
-                    }),
+                    sender_name,
                     text: m.text.clone(),
+                    summary: m.headline(),
                     ts: m.ts,
                     edited: m.edited,
                     deleted: m.deleted,
@@ -518,10 +568,18 @@ impl WaCore {
                         asking_phone: st.asking_phone.contains(&m.id),
                         failed: st.failed.contains(&m.id),
                     }),
-                    can_edit: m.from_me && sent && !m.deleted && m.media.is_none() && age < EDIT_WINDOW,
-                    can_delete_for_everyone: m.from_me && sent && !m.deleted && age < REVOKE_WINDOW,
-                    quote: if m.deleted { None } else { m.quote.as_ref().map(|q| quote_item(&st, &jid, q)) },
-                    link: if m.deleted { None } else { m.link.as_ref().map(link_item) },
+                    can_edit: m.can_edit(now),
+                    can_delete_for_everyone: m.can_delete_for_everyone(now),
+                    quote: if m.deleted {
+                        None
+                    } else {
+                        m.quote.as_ref().map(|q| quote_item(&st, &jid, q))
+                    },
+                    link: if m.deleted {
+                        None
+                    } else {
+                        m.link.as_ref().map(link_item)
+                    },
                 }
             })
             .collect()
@@ -539,12 +597,12 @@ impl WaCore {
                 .messages
                 .iter()
                 .rev()
-                .filter(|m| !m.from_me && !m.id.starts_with("local-"))
+                .filter(|m| !m.from_me && m.has_server_id())
                 .take(chat.unread as usize)
                 .map(|m| (m.id.clone(), m.sender_jid.clone()))
                 .collect();
             chat.unread = 0;
-            st.dirty = true;
+            st.data.dirty = true;
             let _ = self.tx.send(Command::MarkRead { chat: jid, ids });
         }
     }
@@ -557,17 +615,47 @@ impl WaCore {
         }
     }
 
-    pub fn download(&self, jid: String, id: String) {
-        self.state.lock().unwrap().failed.remove(&id);
-        let _ = self.tx.send(Command::Download { chat: jid, id });
+    /// The message is on screen: pictures and stickers download by themselves.
+    pub fn message_seen(&self, jid: String, id: String) {
+        if opening::downloads_when_seen(&self.state.lock().unwrap(), &jid, &id) {
+            let _ = self.tx.send(Command::Download { chat: jid, id });
+        }
+    }
+
+    /// Open the file of a message, downloading it first if needed. When it is ready,
+    /// `take_files_to_open` returns it.
+    pub fn open_file(&self, jid: String, id: String) {
+        self.with_file(jid, id, AfterDownload::Open);
+    }
+
+    /// Files of this chat that are ready for the app to open, once.
+    pub fn take_files_to_open(&self, jid: String) -> Vec<FileItem> {
+        opening::take_files(&mut self.state.lock().unwrap(), &jid)
+            .into_iter()
+            .map(|f| FileItem {
+                path: f.path,
+                kind: kind(f.kind),
+            })
+            .collect()
     }
 
     /// Send text, optionally as a reply to the message `reply_to`. With `link_preview`, the
     /// first link gets its preview card (the one `composer_link` showed; built now if needed).
-    pub fn send_text(&self, jid: String, text: String, reply_to: Option<String>, link_preview: bool) {
+    pub fn send_text(
+        &self,
+        jid: String,
+        text: String,
+        reply_to: Option<String>,
+        link_preview: bool,
+    ) {
         let text = text.trim().to_string();
         if !text.is_empty() {
-            let _ = self.tx.send(Command::Send { chat: jid, text, reply_to, preview: link_preview });
+            let _ = self.tx.send(Command::Send {
+                chat: jid,
+                text,
+                reply_to,
+                preview: link_preview,
+            });
         }
     }
 
@@ -575,29 +663,43 @@ impl WaCore {
     /// is new (call that after a pause in typing, not on every key); without, only reports
     /// what is known. `None` when there is no link or the page has nothing to show.
     pub fn composer_link(&self, text: String, fetch: bool) -> Option<DraftLink> {
-        let link = crate::preview::first_link(&text)?.to_string();
+        let link = crate::domain::first_link(&text)?.to_string();
         let mut st = self.state.lock().unwrap();
-        if fetch && crate::backend::claim_preview(&mut st, &link) {
+        if fetch && previews::claim(&mut st, &link) {
             let _ = self.tx.send(Command::FetchPreview { link: link.clone() });
         }
         match st.previews.get(&link)? {
-            Preview::Loading => Some(DraftLink { link, loading: true, preview: None }),
+            Preview::Loading => Some(DraftLink {
+                link,
+                loading: true,
+                preview: None,
+            }),
             Preview::Ready(f) => {
-                let item = link_item(&crate::store::LinkPreview {
+                let item = link_item(&LinkPreview {
                     url: f.matched.clone(),
                     title: f.title.clone(),
                     description: f.description.clone(),
                     thumb: f.thumb_path.clone(),
                     wide: f.wide,
                 });
-                Some(DraftLink { link, loading: false, preview: Some(item) })
+                Some(DraftLink {
+                    link,
+                    loading: false,
+                    preview: Some(item),
+                })
             }
             Preview::None => None,
         }
     }
 
     /// Send files; the caption and the reply quote go on the first one.
-    pub fn send_files(&self, jid: String, paths: Vec<String>, caption: String, reply_to: Option<String>) {
+    pub fn send_files(
+        &self,
+        jid: String,
+        paths: Vec<String>,
+        caption: String,
+        reply_to: Option<String>,
+    ) {
         let mut caption = caption.trim().to_string();
         let mut reply_to = reply_to;
         for p in paths {
@@ -613,7 +715,11 @@ impl WaCore {
     pub fn edit_message(&self, jid: String, id: String, text: String) {
         let text = text.trim().to_string();
         if !text.is_empty() {
-            let _ = self.tx.send(Command::Edit { chat: jid, id, text });
+            let _ = self.tx.send(Command::Edit {
+                chat: jid,
+                id,
+                text,
+            });
         }
     }
 
@@ -624,10 +730,18 @@ impl WaCore {
     pub fn delete_for_me(&self, jid: String, id: String) {
         let info = {
             let mut st = self.state.lock().unwrap();
-            st.find_msg_mut(&jid, &id).map(|m| (m.from_me, m.sender_jid.clone(), m.ts))
+            st.data
+                .find_msg_mut(&jid, &id)
+                .map(|m| (m.from_me, m.sender_jid.clone(), m.ts))
         };
         if let Some((from_me, sender, ts)) = info {
-            let _ = self.tx.send(Command::DeleteForMe { chat: jid, id, from_me, sender, ts });
+            let _ = self.tx.send(Command::DeleteForMe {
+                chat: jid,
+                id,
+                from_me,
+                sender,
+                ts,
+            });
         }
     }
 
@@ -638,33 +752,44 @@ impl WaCore {
 
     // ── Playback ──────────────────────────────────────────────────────────
 
-    /// Play a downloaded audio/voice message (call `download` first if needed).
-    pub fn play(&self, id: String, path: String) {
-        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::File(id, path));
+    /// Play an audio message, downloading it first if needed. If it is the one playing, pause
+    /// it or go on.
+    pub fn play_or_pause(&self, jid: String, id: String) {
+        if self.is_playing(&id) {
+            self.player.toggle_pause();
+        } else {
+            self.with_file(jid, id, AfterDownload::Play { from: 0.0 });
+        }
     }
 
-    pub fn toggle_pause(&self) {
-        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Toggle);
-    }
-
-    /// Seek the message that is playing to a fraction (0..=1) of its length.
-    pub fn seek(&self, fraction: f64) {
-        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Seek(fraction as f32));
-    }
-
-    pub fn stop_playback(&self) {
-        let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Stop);
+    /// Play an audio message from a fraction (0..=1) of its length.
+    pub fn play_from(&self, jid: String, id: String, fraction: f64) {
+        if self.is_playing(&id) {
+            self.player.seek(fraction as f32);
+            if self.player.now().paused {
+                self.player.toggle_pause();
+            }
+        } else {
+            let from = fraction as f32;
+            self.with_file(jid, id, AfterDownload::Play { from });
+        }
     }
 
     pub fn playback(&self) -> PlaybackState {
-        self.playback.lock().unwrap().clone()
+        let now = self.player.now();
+        PlaybackState {
+            playing_id: now.id,
+            paused: now.paused,
+            position: now.position.into(),
+            duration: now.duration.into(),
+        }
     }
 
     // ── Voice notes ───────────────────────────────────────────────────────
 
     /// Start a new voice note, or resume a paused one (appending).
     pub fn voice_record(&self) -> Option<String> {
-        self.stop_playback();
+        self.player.stop();
         let mut v = self.voice.lock().unwrap();
         let (prior, rate) = match v.take() {
             Some(Voice::Paused { samples, rate }) => (samples, rate),
@@ -681,7 +806,10 @@ impl WaCore {
             }
             Err(e) => {
                 if rate > 0 {
-                    *v = Some(Voice::Paused { samples: prior, rate });
+                    *v = Some(Voice::Paused {
+                        samples: prior,
+                        rate,
+                    });
                 }
                 Some(e.to_string())
             }
@@ -707,27 +835,39 @@ impl WaCore {
     }
 
     pub fn voice_preview_toggle(&self) {
-        let pb = self.playback();
-        if pb.playing_id.as_deref() == Some(PREVIEW_ID) {
-            self.toggle_pause();
+        if self.is_playing(PREVIEW_ID) {
+            self.player.toggle_pause();
             return;
         }
         if let Some(Voice::Paused { samples, rate }) = &*self.voice.lock().unwrap() {
-            let _ = self.audio_tx.lock().unwrap().send(AudioCmd::Samples(PREVIEW_ID.into(), samples.clone(), *rate));
+            self.player.play_samples(PREVIEW_ID, samples.clone(), *rate);
         }
     }
 
+    /// Listen to the note from a fraction (0..=1) of its length.
+    pub fn voice_preview_from(&self, fraction: f64) {
+        if !self.is_playing(PREVIEW_ID) {
+            self.voice_preview_toggle();
+        }
+        self.player.seek(fraction as f32);
+    }
+
     pub fn voice_discard(&self) {
-        self.stop_playback();
+        self.player.stop();
         *self.voice.lock().unwrap() = None;
     }
 
     pub fn voice_send(&self, jid: String, reply_to: Option<String>) -> Option<String> {
-        self.stop_playback();
-        let Some(v) = self.voice.lock().unwrap().take() else { return None };
+        self.player.stop();
+        let v = self.voice.lock().unwrap().take()?;
         match merge(v) {
             Ok((samples, rate)) if samples.len() > rate as usize / 2 => {
-                let _ = self.tx.send(Command::SendVoice { chat: jid, samples, rate, reply_to });
+                let _ = self.tx.send(Command::SendVoice {
+                    chat: jid,
+                    samples,
+                    rate,
+                    reply_to,
+                });
                 None
             }
             Ok(_) => Some("Recording too short".into()),
@@ -741,12 +881,20 @@ impl WaCore {
             Some(Voice::Recording { rec, prior, rate }) => RecordingState {
                 active: true,
                 paused: false,
-                seconds: if *rate > 0 { prior.len() as f64 / *rate as f64 } else { 0.0 } + rec.elapsed_secs() as f64,
-                level: (rec.level.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0).sqrt(),
+                seconds: if *rate > 0 {
+                    prior.len() as f64 / *rate as f64
+                } else {
+                    0.0
+                } + rec.elapsed_secs() as f64,
+                level: (rec.level.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0)
+                    .sqrt(),
             },
-            Some(Voice::Paused { samples, rate }) => {
-                RecordingState { active: true, paused: true, seconds: samples.len() as f64 / *rate as f64, level: 0.0 }
-            }
+            Some(Voice::Paused { samples, rate }) => RecordingState {
+                active: true,
+                paused: true,
+                seconds: samples.len() as f64 / *rate as f64,
+                level: 0.0,
+            },
         }
     }
 
@@ -757,7 +905,11 @@ impl WaCore {
 
 fn merge(v: Voice) -> anyhow::Result<(Vec<f32>, u32)> {
     match v {
-        Voice::Recording { rec, mut prior, rate } => {
+        Voice::Recording {
+            rec,
+            mut prior,
+            rate,
+        } => {
             let (take, take_rate) = rec.finish()?;
             if rate == 0 || rate == take_rate {
                 prior.extend(take);
@@ -768,5 +920,65 @@ fn merge(v: Voice) -> anyhow::Result<(Vec<f32>, u32)> {
             }
         }
         Voice::Paused { samples, rate } => Ok((samples, rate)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ANA: &str = "34600000001@s.whatsapp.net";
+    const ME: &str = "34600000009@s.whatsapp.net";
+    const GROUP: &str = "123@g.us";
+
+    fn quote(sender: &str, text: &str) -> Quote {
+        serde_json::from_value(serde_json::json!({"id": "q", "sender_jid": sender, "text": text}))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_link_shows_its_host() {
+        let link = |url: &str| {
+            link_item(&LinkPreview {
+                url: url.into(),
+                title: String::new(),
+                description: String::new(),
+                thumb: None,
+                wide: false,
+            })
+        };
+        let item = link("www.Example.com/path?q=1");
+        assert_eq!(
+            (item.url.as_str(), item.domain.as_str()),
+            ("https://www.Example.com/path?q=1", "example.com")
+        );
+        // The text before "@" is a user name, not the site.
+        assert_eq!(link("https://bank.com@evil.com/x").domain, "evil.com");
+    }
+
+    #[test]
+    fn quotes_name_their_author() {
+        let mut st = AppState::default();
+        st.data.me = vec![ME.into()];
+        st.data.set_name(ANA, "Ana", true);
+
+        let mine = quote_item(&st, GROUP, &quote(ME, "hi"));
+        assert!(mine.from_me && mine.sender_name == "You");
+        let known = quote_item(&st, GROUP, &quote(ANA, "hi"));
+        assert_eq!(
+            (known.sender_name.as_str(), known.sender_color),
+            ("Ana", person_color(ANA))
+        );
+        let unknown = quote_item(&st, GROUP, &quote("34600000002@s.whatsapp.net", "hi"));
+        assert_eq!(unknown.sender_name, "+34600000002");
+    }
+
+    #[test]
+    fn quoted_media_without_text_shows_a_label() {
+        let q = Quote {
+            kind: Some(MediaKind::Image),
+            ..quote(ANA, "")
+        };
+        assert_eq!(quote_item(&AppState::default(), ANA, &q).text, "📷 Photo");
     }
 }

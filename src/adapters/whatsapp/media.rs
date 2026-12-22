@@ -1,9 +1,10 @@
 //! Media helpers: extracting media metadata from incoming messages, persisting
 //! what is needed to download it later, and building outgoing media messages.
 
-use crate::store::{Media, MediaKind, media_dir, safe_name};
+use crate::adapters::storage::{media_dir, safe_name};
+use crate::application::ports::Outgoing;
+use crate::domain::{Media, MediaKind};
 use base64::Engine;
-use std::path::{Path, PathBuf};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::upload::UploadResponse;
 use whatsapp_rust::waproto::codec;
@@ -43,7 +44,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: 0,
             thumb,
             local: None,
-            proto: encode(wa::Message { image_message: MessageField::some(m), ..Default::default() }),
+            proto: encode(wa::Message {
+                image_message: MessageField::some(m),
+                ..Default::default()
+            }),
         };
         return Some((media, caption));
     }
@@ -54,7 +58,11 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
         m.context_info = Default::default();
         let caption = m.caption.clone().unwrap_or_default();
         let media = Media {
-            kind: if m.gif_playback.unwrap_or(false) { MediaKind::Gif } else { MediaKind::Video },
+            kind: if m.gif_playback.unwrap_or(false) {
+                MediaKind::Gif
+            } else {
+                MediaKind::Video
+            },
             mime: m.mimetype.clone().unwrap_or_else(|| "video/mp4".into()),
             file_name: None,
             size: m.file_length.unwrap_or(0),
@@ -63,7 +71,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: m.seconds.unwrap_or(0),
             thumb,
             local: None,
-            proto: encode(wa::Message { video_message: MessageField::some(m), ..Default::default() }),
+            proto: encode(wa::Message {
+                video_message: MessageField::some(m),
+                ..Default::default()
+            }),
         };
         return Some((media, caption));
     }
@@ -71,7 +82,11 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
         let mut m = m.clone();
         m.context_info = Default::default();
         let media = Media {
-            kind: if m.ptt.unwrap_or(false) { MediaKind::Voice } else { MediaKind::Audio },
+            kind: if m.ptt.unwrap_or(false) {
+                MediaKind::Voice
+            } else {
+                MediaKind::Audio
+            },
             mime: m.mimetype.clone().unwrap_or_else(|| "audio/ogg".into()),
             file_name: None,
             size: m.file_length.unwrap_or(0),
@@ -80,7 +95,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: m.seconds.unwrap_or(0),
             thumb: None,
             local: None,
-            proto: encode(wa::Message { audio_message: MessageField::some(m), ..Default::default() }),
+            proto: encode(wa::Message {
+                audio_message: MessageField::some(m),
+                ..Default::default()
+            }),
         };
         return Some((media, String::new()));
     }
@@ -92,7 +110,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
         let caption = m.caption.clone().unwrap_or_default();
         let media = Media {
             kind: MediaKind::Document,
-            mime: m.mimetype.clone().unwrap_or_else(|| "application/octet-stream".into()),
+            mime: m
+                .mimetype
+                .clone()
+                .unwrap_or_else(|| "application/octet-stream".into()),
             file_name: m.file_name.clone().or_else(|| m.title.clone()),
             size: m.file_length.unwrap_or(0),
             width: 0,
@@ -100,7 +121,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: 0,
             thumb,
             local: None,
-            proto: encode(wa::Message { document_message: MessageField::some(m), ..Default::default() }),
+            proto: encode(wa::Message {
+                document_message: MessageField::some(m),
+                ..Default::default()
+            }),
         };
         return Some((media, caption));
     }
@@ -119,7 +143,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: 0,
             thumb,
             local: None,
-            proto: encode(wa::Message { sticker_message: MessageField::some(m), ..Default::default() }),
+            proto: encode(wa::Message {
+                sticker_message: MessageField::some(m),
+                ..Default::default()
+            }),
         };
         return Some((media, String::new()));
     }
@@ -130,7 +157,11 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
 pub fn proto_waveform(media: &Media) -> Option<Vec<u8>> {
     let raw = B64.decode(&media.proto).ok()?;
     let msg = codec::message_decode(&raw).ok()?;
-    msg.audio_message.as_option()?.waveform.clone().filter(|w| !w.is_empty())
+    msg.audio_message
+        .as_option()?
+        .waveform
+        .clone()
+        .filter(|w| !w.is_empty())
 }
 
 /// The stored body of a media message with its thumbnail put back, so a reply can quote it.
@@ -149,7 +180,7 @@ pub fn stored_message(media: &Media) -> Option<wa::Message> {
 
 /// Download and decrypt the media of a stored message, writing it to the media
 /// directory. Returns the local path.
-pub async fn download(client: &Client, msg_id: &str, media: &Media) -> anyhow::Result<String> {
+pub async fn download(client: &Client, media: &Media) -> anyhow::Result<Vec<u8>> {
     let raw = B64.decode(&media.proto)?;
     let msg = codec::message_decode(&raw)?;
     let bytes = if let Some(m) = msg.image_message.as_option() {
@@ -165,9 +196,7 @@ pub async fn download(client: &Client, msg_id: &str, media: &Media) -> anyhow::R
     } else {
         anyhow::bail!("no downloadable media");
     };
-    let path = local_path(msg_id, media);
-    std::fs::write(&path, bytes)?;
-    Ok(path.to_string_lossy().into_owned())
+    Ok(bytes)
 }
 
 /// The CDN refused the stored reference (401/403/404/410). The library has already retried
@@ -176,6 +205,19 @@ pub async fn download(client: &Client, msg_id: &str, media: &Media) -> anyhow::R
 pub fn is_expired(err: &anyhow::Error) -> bool {
     use whatsapp_rust::ErrorChainExt;
     matches!(err.http_status(), Some(401 | 403 | 404 | 410))
+}
+
+/// What `Media::proto` keeps of an outgoing message.
+pub fn stored_proto(message: &wa::Message) -> String {
+    let mut message = message.clone();
+    if let Some(m) = message.image_message.as_option_mut() {
+        m.jpeg_thumbnail = None;
+    } else if let Some(m) = message.video_message.as_option_mut() {
+        m.jpeg_thumbnail = None;
+    } else if let Some(m) = message.document_message.as_option_mut() {
+        m.jpeg_thumbnail = None;
+    }
+    encode(message)
 }
 
 /// The media key of a stored message, needed to ask the phone to upload the media again.
@@ -212,140 +254,11 @@ pub fn with_direct_path(media: &Media, direct_path: &str) -> Option<String> {
         (m.direct_path, m.url) = (path, None);
     } else if let Some(m) = msg.document_message.as_option_mut() {
         (m.direct_path, m.url) = (path, None);
-    } else if let Some(m) = msg.sticker_message.as_option_mut() {
-        (m.direct_path, m.url) = (path, None);
     } else {
-        return None;
+        let m = msg.sticker_message.as_option_mut()?;
+        (m.direct_path, m.url) = (path, None);
     }
     Some(encode(msg))
-}
-
-pub fn local_path(msg_id: &str, media: &Media) -> PathBuf {
-    let ext = media
-        .file_name
-        .as_deref()
-        .and_then(|n| Path::new(n).extension())
-        .map(|e| e.to_string_lossy().into_owned())
-        .unwrap_or_else(|| ext_for_mime(&media.mime).to_string());
-    let stem = match &media.file_name {
-        // Keep the original document name so "open with" apps show something sensible.
-        Some(name) => format!("{}-{}", safe_name(msg_id), safe_name(Path::new(name).file_stem().map(|s| s.to_string_lossy()).unwrap_or_default().as_ref())),
-        None => safe_name(msg_id),
-    };
-    media_dir().join(format!("{stem}.{ext}"))
-}
-
-pub fn ext_for_mime(mime: &str) -> &'static str {
-    let m = mime.split(';').next().unwrap_or(mime).trim();
-    match m {
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/webp" => "webp",
-        "image/gif" => "gif",
-        "video/mp4" => "mp4",
-        "video/quicktime" => "mov",
-        "video/3gpp" => "3gp",
-        "audio/ogg" | "audio/opus" => "ogg",
-        "audio/mpeg" => "mp3",
-        "audio/mp4" | "audio/aac" | "audio/x-m4a" => "m4a",
-        "audio/wav" | "audio/x-wav" => "wav",
-        "application/pdf" => "pdf",
-        "application/zip" => "zip",
-        "text/plain" => "txt",
-        _ => "bin",
-    }
-}
-
-/// Decide how to send a file based on its extension.
-pub fn classify(path: &Path) -> (MediaKind, String) {
-    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let (kind, mime) = match ext.as_str() {
-        "jpg" | "jpeg" => (MediaKind::Image, "image/jpeg"),
-        "png" => (MediaKind::Image, "image/png"),
-        "webp" => (MediaKind::Image, "image/webp"),
-        "mp4" | "m4v" => (MediaKind::Video, "video/mp4"),
-        "mov" => (MediaKind::Video, "video/quicktime"),
-        "mp3" => (MediaKind::Audio, "audio/mpeg"),
-        "m4a" | "aac" => (MediaKind::Audio, "audio/mp4"),
-        "ogg" | "opus" => (MediaKind::Audio, "audio/ogg; codecs=opus"),
-        "pdf" => (MediaKind::Document, "application/pdf"),
-        "gif" => (MediaKind::Document, "image/gif"),
-        "zip" => (MediaKind::Document, "application/zip"),
-        "txt" => (MediaKind::Document, "text/plain"),
-        "doc" => (MediaKind::Document, "application/msword"),
-        "docx" => (MediaKind::Document, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-        "xls" => (MediaKind::Document, "application/vnd.ms-excel"),
-        "xlsx" => (MediaKind::Document, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
-        "ppt" => (MediaKind::Document, "application/vnd.ms-powerpoint"),
-        "pptx" => (MediaKind::Document, "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
-        _ => (MediaKind::Document, "application/octet-stream"),
-    };
-    (kind, mime.to_string())
-}
-
-/// Prepared outgoing file: bytes to upload plus what we know about it.
-pub struct Outgoing {
-    pub kind: MediaKind,
-    pub mime: String,
-    pub data: Vec<u8>,
-    pub file_name: String,
-    pub width: u32,
-    pub height: u32,
-    pub seconds: u32,
-    pub thumbnail: Option<Vec<u8>>,
-    pub waveform: Option<Vec<u8>>,
-}
-
-/// Read a file and prepare it for sending (images are normalised to JPEG and
-/// get a thumbnail; big images are scaled down like WhatsApp does).
-pub fn prepare_file(path: &Path) -> anyhow::Result<Outgoing> {
-    let (mut kind, mut mime) = classify(path);
-    let mut data = std::fs::read(path)?;
-    let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-    let (mut width, mut height, mut thumbnail) = (0, 0, None);
-
-    if kind == MediaKind::Image {
-        match image::load_from_memory(&data) {
-            Ok(img) => {
-                let img = if img.width().max(img.height()) > 2560 { img.resize(2560, 2560, image::imageops::FilterType::Lanczos3) } else { img };
-                width = img.width();
-                height = img.height();
-                if mime != "image/jpeg" || img.width() != width {
-                    data = to_jpeg(&img, 85)?;
-                    mime = "image/jpeg".into();
-                }
-                thumbnail = Some(to_jpeg(&img.thumbnail(100, 100), 60)?);
-            }
-            Err(_) => kind = MediaKind::Document,
-        }
-    }
-    if kind == MediaKind::Video {
-        thumbnail = video_thumbnail(path);
-    }
-    Ok(Outgoing { kind, mime, data, file_name, width, height, seconds: 0, thumbnail, waveform: None })
-}
-
-fn to_jpeg(img: &image::DynamicImage, quality: u8) -> anyhow::Result<Vec<u8>> {
-    let mut out = Vec::new();
-    let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
-    img.to_rgb8().write_with_encoder(enc)?;
-    Ok(out)
-}
-
-/// Best effort: grab a frame with ffmpeg if it happens to be installed.
-fn video_thumbnail(path: &Path) -> Option<Vec<u8>> {
-    let mut cmd = std::process::Command::new("ffmpeg");
-    cmd.args(["-loglevel", "error", "-ss", "0.5", "-i"])
-        .arg(path)
-        .args(["-frames:v", "1", "-vf", "scale=100:-2", "-f", "image2", "-c:v", "mjpeg", "-"]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let out = cmd.output().ok()?;
-    (out.status.success() && !out.stdout.is_empty()).then_some(out.stdout)
 }
 
 pub fn media_type(kind: MediaKind) -> whatsapp_rust::download::MediaType {
@@ -436,17 +349,6 @@ pub fn build_message(o: &Outgoing, up: &UploadResponse, caption: &str) -> wa::Me
     }
 }
 
-pub fn human_size(bytes: u64) -> String {
-    let b = bytes as f64;
-    if b >= 1024.0 * 1024.0 {
-        format!("{:.1} MB", b / 1024.0 / 1024.0)
-    } else if b >= 1024.0 {
-        format!("{:.0} KB", b / 1024.0)
-    } else {
-        format!("{bytes} B")
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -454,18 +356,28 @@ mod tests {
     /// After a re-upload only the location changes; the key must survive or it can't be decrypted.
     #[test]
     fn with_direct_path_keeps_the_key() {
-        let mut image = wa::message::ImageMessage::default();
-        image.media_key = Some(vec![7; 32]);
-        image.direct_path = Some("/old".into());
-        image.url = Some("https://mmg.whatsapp.net/old".into());
-        let mut msg = wa::Message::default();
-        msg.image_message = image.into();
-        let media = Media { proto: encode(msg), ..serde_json::from_str(r#"{"kind":"Image","mime":"image/jpeg"}"#).unwrap() };
+        let image = wa::message::ImageMessage {
+            media_key: Some(vec![7; 32]),
+            direct_path: Some("/old".into()),
+            url: Some("https://mmg.whatsapp.net/old".into()),
+            ..Default::default()
+        };
+        let msg = wa::Message {
+            image_message: image.into(),
+            ..Default::default()
+        };
+        let media = Media {
+            proto: encode(msg),
+            ..serde_json::from_str(r#"{"kind":"Image","mime":"image/jpeg"}"#).unwrap()
+        };
 
         let proto = with_direct_path(&media, "/new").unwrap();
         let fresh = codec::message_decode(&B64.decode(&proto).unwrap()).unwrap();
         let image = fresh.image_message.as_option().unwrap();
-        assert_eq!((image.direct_path.as_deref(), image.url.as_deref()), (Some("/new"), None));
+        assert_eq!(
+            (image.direct_path.as_deref(), image.url.as_deref()),
+            (Some("/new"), None)
+        );
         assert_eq!(media_key(&Media { proto, ..media }), Some(vec![7; 32]));
     }
 }
