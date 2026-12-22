@@ -64,7 +64,7 @@ final class AppModel {
             header = core.chatHeader(jid: jid)
             let fresh = core.messages(jid: jid)
             if fresh != messages { messages = fresh }
-            // Viewing the chat: keep it marked as read.
+            // Viewing the chat: keep it marked as read (the core waits until Xat is in front).
             if chats.first(where: { $0.jid == jid })?.unread ?? 0 > 0 { core.openChat(jid: jid) }
             for file in core.takeFilesToOpen(jid: jid) { open(file) }
         } else {

@@ -125,6 +125,26 @@ impl AppState {
         }
     }
 
+    /// The user has this chat open. Returns the messages that are now read, with their sender, if
+    /// there was something to read and Xat is in front: behind other windows nobody sees them.
+    pub fn read_chat(&mut self, jid: &str) -> Option<Vec<(String, Option<String>)>> {
+        if !self.foreground {
+            return None;
+        }
+        let chat = self.data.chats.get_mut(jid).filter(|c| c.unread > 0)?;
+        let ids = chat
+            .messages
+            .iter()
+            .rev()
+            .filter(|m| !m.from_me && m.has_server_id() && !m.waiting)
+            .take(chat.unread as usize)
+            .map(|m| (m.id.clone(), m.sender_jid.clone()))
+            .collect();
+        chat.unread = 0;
+        self.data.dirty = true;
+        Some(ids)
+    }
+
     /// Wipe everything (used after logout).
     pub fn clear(&mut self) {
         self.data = Chats {
@@ -226,5 +246,26 @@ mod tests {
         st.clear();
         st.save();
         assert_eq!(*repository.saves.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn messages_are_read_only_in_front() {
+        const ANA: &str = "34600000001@s.whatsapp.net";
+        let mut st = AppState::default();
+        for id in ["old", "new"] {
+            let message = serde_json::json!({
+                "id": id, "from_me": false, "sender": null, "text": "hi", "ts": 1
+            });
+            let message = serde_json::from_value(message).unwrap();
+            st.data.push_message(ANA, message, false);
+        }
+        st.data.chats.get_mut(ANA).unwrap().unread = 1;
+
+        assert_eq!(st.read_chat(ANA), None);
+        assert_eq!(st.data.chats[ANA].unread, 1);
+        st.foreground = true;
+        assert_eq!(st.read_chat(ANA), Some(vec![("new".to_string(), None)]));
+        assert_eq!(st.data.chats[ANA].unread, 0);
+        assert_eq!(st.read_chat(ANA), None);
     }
 }

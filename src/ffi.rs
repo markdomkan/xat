@@ -596,20 +596,7 @@ impl WaCore {
     pub fn open_chat(&self, jid: String) {
         self.repair_old_media(&jid);
         self.sync_quotes(&jid);
-        let mut st = self.state.lock().unwrap();
-        if let Some(chat) = st.data.chats.get_mut(&jid)
-            && chat.unread > 0
-        {
-            let ids = chat
-                .messages
-                .iter()
-                .rev()
-                .filter(|m| !m.from_me && m.has_server_id() && !m.waiting)
-                .take(chat.unread as usize)
-                .map(|m| (m.id.clone(), m.sender_jid.clone()))
-                .collect();
-            chat.unread = 0;
-            st.data.dirty = true;
+        if let Some(ids) = self.state.lock().unwrap().read_chat(&jid) {
             let _ = self.tx.send(Command::MarkRead { chat: jid, ids });
         }
     }
@@ -620,6 +607,9 @@ impl WaCore {
         if st.foreground != foreground {
             st.foreground = foreground;
             let _ = self.tx.send(Command::AnnouncePresence);
+            drop(st);
+            // The app opens its chat again, so what arrived meanwhile is read now.
+            (self.notify)();
         }
     }
 

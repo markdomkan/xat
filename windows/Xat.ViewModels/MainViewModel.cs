@@ -88,7 +88,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, Action
         {
             Header = core.ChatHeader(Selected);
             SyncMessages(core.Messages(Selected), Header.IsGroup);
-            // Viewing the chat: keep it marked as read.
+            // Viewing the chat: keep it marked as read (the core waits until Xat is in front).
             if (Chats.FirstOrDefault(c => c.Jid == Selected)?.HasUnread == true) core.OpenChat(Selected);
             foreach (var file in core.TakeFilesToOpen(Selected)) openFile(file.Path);
         }
