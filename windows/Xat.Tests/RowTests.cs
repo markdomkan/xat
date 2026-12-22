@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using uniffi.xat_core;
 using Xat.ViewModels;
@@ -47,6 +48,20 @@ public class RowTests
         var row = new MessageRow(Message("a", "secret", deleted: true, media: Media(MediaType.Image)), false, false);
         Assert.AreEqual("This message was deleted", row.Text);
         Assert.IsFalse(row.IsVisual || row.CanReply);
+    }
+
+    [TestMethod]
+    public void ReactionsShowTheirNumberIfThereAreSeveral()
+    {
+        ReactionItem[] reactions = [new("👍", true, ["You", "Ana"]), new("🙏", false, ["Pol"])];
+        var row = new MessageRow(Message("a", reactions: reactions), false, true);
+        Assert.AreEqual("👍 2  🙏", row.ReactionsText);
+        Assert.IsTrue(row.HasMyReaction && row.IsMyReaction("👍"));
+        Assert.IsFalse(row.IsMyReaction("🙏"));
+
+        string[] many = ["1", "2", "3", "4", "5", "6"];
+        row = new MessageRow(Message("a", reactions: [.. many.Select(e => new ReactionItem(e, false, ["Pol"]))]), false, true);
+        Assert.AreEqual("1  2  3  4  5  …", row.ReactionsText);
     }
 
     [TestMethod]

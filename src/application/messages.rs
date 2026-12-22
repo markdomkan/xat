@@ -122,6 +122,7 @@ fn show_sending(
             waiting: false,
             quote,
             link: None,
+            reactions: Vec::new(),
         },
         false,
     );

@@ -102,9 +102,10 @@ Delete the folder (or unlink the device from your phone) to log out.
 - Optional: if `ffmpeg` is on PATH, sent videos get a preview thumbnail.
 
 - Replies, edits and deletions.
+- Emoji reactions: add, change or remove yours, and see who reacted. They show the ones made on other devices too.
 - The chat list can be hidden to give the conversation the whole window (on Windows, the button in the title bar or Ctrl+B).
 
-Not yet: inline video playback, delivery ticks, reactions, notifications.
+Not yet: inline video playback, delivery ticks, notifications.
 
 ## Propose an idea
 
