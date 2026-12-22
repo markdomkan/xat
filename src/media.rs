@@ -242,10 +242,9 @@ pub fn with_direct_path(media: &Media, direct_path: &str) -> Option<String> {
         (m.direct_path, m.url) = (path, None);
     } else if let Some(m) = msg.document_message.as_option_mut() {
         (m.direct_path, m.url) = (path, None);
-    } else if let Some(m) = msg.sticker_message.as_option_mut() {
-        (m.direct_path, m.url) = (path, None);
     } else {
-        return None;
+        let m = msg.sticker_message.as_option_mut()?;
+        (m.direct_path, m.url) = (path, None);
     }
     Some(encode(msg))
 }
@@ -337,6 +336,8 @@ pub fn classify(path: &Path) -> (MediaKind, String) {
 
 /// Prepared outgoing file: bytes to upload plus what we know about it.
 pub struct Outgoing {
+    /// The user's file, shown if the local copy can't be written.
+    pub source: Option<PathBuf>,
     pub kind: MediaKind,
     pub mime: String,
     pub data: Vec<u8>,
@@ -382,6 +383,7 @@ pub fn prepare_file(path: &Path) -> anyhow::Result<Outgoing> {
         thumbnail = video_thumbnail(path);
     }
     Ok(Outgoing {
+        source: Some(path.to_path_buf()),
         kind,
         mime,
         data,
@@ -533,12 +535,16 @@ mod tests {
     /// After a re-upload only the location changes; the key must survive or it can't be decrypted.
     #[test]
     fn with_direct_path_keeps_the_key() {
-        let mut image = wa::message::ImageMessage::default();
-        image.media_key = Some(vec![7; 32]);
-        image.direct_path = Some("/old".into());
-        image.url = Some("https://mmg.whatsapp.net/old".into());
-        let mut msg = wa::Message::default();
-        msg.image_message = image.into();
+        let image = wa::message::ImageMessage {
+            media_key: Some(vec![7; 32]),
+            direct_path: Some("/old".into()),
+            url: Some("https://mmg.whatsapp.net/old".into()),
+            ..Default::default()
+        };
+        let msg = wa::Message {
+            image_message: image.into(),
+            ..Default::default()
+        };
         let media = Media {
             proto: encode(msg),
             ..serde_json::from_str(r#"{"kind":"Image","mime":"image/jpeg"}"#).unwrap()

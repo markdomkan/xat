@@ -419,7 +419,7 @@ impl AppState {
             .values()
             .filter(|c| !c.jid.ends_with("@broadcast") && !c.jid.ends_with("@newsletter"))
             .collect();
-        v.sort_by(|a, b| b.last_ts.cmp(&a.last_ts));
+        v.sort_by_key(|c| std::cmp::Reverse(c.last_ts));
         v
     }
 }

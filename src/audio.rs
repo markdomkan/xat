@@ -13,12 +13,15 @@ use std::time::Instant;
 
 const RATE: u32 = 48_000;
 
+/// Mono samples and their sample rate.
+type Take = (Vec<f32>, u32);
+
 pub struct Recorder {
     stop: Arc<AtomicBool>,
     /// Current input level 0..=1000 for the UI meter.
     pub level: Arc<AtomicU32>,
     pub started: Instant,
-    handle: Option<std::thread::JoinHandle<anyhow::Result<(Vec<f32>, u32)>>>,
+    handle: Option<std::thread::JoinHandle<anyhow::Result<Take>>>,
 }
 
 impl Recorder {

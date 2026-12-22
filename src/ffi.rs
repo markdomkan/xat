@@ -873,9 +873,7 @@ impl WaCore {
 
     pub fn voice_send(&self, jid: String, reply_to: Option<String>) -> Option<String> {
         self.stop_playback();
-        let Some(v) = self.voice.lock().unwrap().take() else {
-            return None;
-        };
+        let v = self.voice.lock().unwrap().take()?;
         match merge(v) {
             Ok((samples, rate)) if samples.len() > rate as usize / 2 => {
                 let _ = self.tx.send(Command::SendVoice {

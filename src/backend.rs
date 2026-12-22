@@ -229,30 +229,13 @@ async fn session(
                     path,
                     caption,
                     reply_to,
-                } => {
-                    let prepared = tokio::task::spawn_blocking(move || {
-                        let r = media::prepare_file(&path);
-                        (r, path)
-                    })
-                    .await;
-                    match prepared {
-                        Ok((Ok(o), path)) => {
-                            send_media(
-                                &client,
-                                &state,
-                                &repaint,
-                                chat,
-                                o,
-                                caption,
-                                Some(path),
-                                reply_to,
-                            )
-                            .await
-                        }
-                        Ok((Err(e), _)) => toast(&state, format!("Could not read file: {e}")),
-                        Err(e) => toast(&state, format!("Could not read file: {e}")),
+                } => match tokio::task::spawn_blocking(move || media::prepare_file(&path)).await {
+                    Ok(Ok(o)) => {
+                        send_media(&client, &state, &repaint, chat, o, caption, reply_to).await
                     }
-                }
+                    Ok(Err(e)) => toast(&state, format!("Could not read file: {e}")),
+                    Err(e) => toast(&state, format!("Could not read file: {e}")),
+                },
                 Command::SendVoice {
                     chat,
                     samples,
@@ -266,6 +249,7 @@ async fn session(
                     {
                         Ok(Ok((data, seconds, waveform))) => {
                             let o = Outgoing {
+                                source: None,
                                 kind: MediaKind::Voice,
                                 mime: "audio/ogg; codecs=opus".into(),
                                 data,
@@ -276,17 +260,8 @@ async fn session(
                                 thumbnail: None,
                                 waveform: Some(waveform),
                             };
-                            send_media(
-                                &client,
-                                &state,
-                                &repaint,
-                                chat,
-                                o,
-                                String::new(),
-                                None,
-                                reply_to,
-                            )
-                            .await
+                            send_media(&client, &state, &repaint, chat, o, String::new(), reply_to)
+                                .await
                         }
                         Ok(Err(e)) => toast(&state, format!("Could not encode audio: {e}")),
                         Err(e) => toast(&state, format!("Could not encode audio: {e}")),
@@ -491,7 +466,7 @@ async fn send_text(
         title: Some(f.title.clone()).filter(|s| !s.is_empty()),
         description: Some(f.description.clone()).filter(|s| !s.is_empty()),
         jpeg_thumbnail: f.thumb.clone(),
-        preview_type: Some(wa::message::extended_text_message::PreviewType::NONE.into()),
+        preview_type: Some(wa::message::extended_text_message::PreviewType::NONE),
         context_info: context.map(MessageField::some).unwrap_or_default(),
         ..Default::default()
     };
@@ -583,7 +558,6 @@ async fn send_media(
     chat: String,
     o: Outgoing,
     caption: String,
-    source: Option<PathBuf>,
     reply_to: Option<String>,
 ) {
     let jid: Jid = match chat.parse() {
@@ -611,7 +585,7 @@ async fn send_media(
     let local = if std::fs::write(&local, &o.data).is_ok() {
         Some(local.to_string_lossy().into_owned())
     } else {
-        source.map(|p| p.to_string_lossy().into_owned())
+        o.source.as_ref().map(|p| p.to_string_lossy().into_owned())
     };
     media.local = local;
     if let Some(t) = &o.thumbnail {

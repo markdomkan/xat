@@ -145,7 +145,7 @@ pub fn fetch(matched: &str) -> anyhow::Result<Fetched> {
         }
     });
     let (thumb, hq, wide) = match images {
-        Some((thumb, hq, wide)) => (Some(thumb), Some(hq), wide),
+        Some(t) => (Some(t.small), Some(t.large), t.wide),
         None => (None, None, false),
     };
     let thumb_path = hq
@@ -171,11 +171,18 @@ pub fn fetch(matched: &str) -> anyhow::Result<Fetched> {
     })
 }
 
+/// The page image in the two sizes a message carries.
+struct Thumbnails {
+    /// Inline JPEG.
+    small: Vec<u8>,
+    /// JPEG to upload, with its width and height.
+    large: (Vec<u8>, u32, u32),
+    /// Landscape: shown as a banner above the title.
+    wide: bool,
+}
+
 /// Download the page image and make the inline and the uploaded thumbnails.
-fn thumbnails(
-    agent: &ureq::Agent,
-    url: &str,
-) -> anyhow::Result<(Vec<u8>, (Vec<u8>, u32, u32), bool)> {
+fn thumbnails(agent: &ureq::Agent, url: &str) -> anyhow::Result<Thumbnails> {
     let resp = agent.get(&url.replace(' ', "%20")).call()?;
     let mut bytes = Vec::new();
     resp.into_body()
@@ -191,7 +198,11 @@ fn thumbnails(
     let small = jpeg(&img.thumbnail(300, 300), 60)?;
     let big = img.thumbnail(720, 720);
     let (w, h) = (big.width(), big.height());
-    Ok((small, (jpeg(&big, 75)?, w, h), wide))
+    Ok(Thumbnails {
+        small,
+        large: (jpeg(&big, 75)?, w, h),
+        wide,
+    })
 }
 
 fn jpeg(img: &image::DynamicImage, quality: u8) -> anyhow::Result<Vec<u8>> {
