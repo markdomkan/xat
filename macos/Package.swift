@@ -16,7 +16,7 @@ let package = Package(
             dependencies: ["xat_coreFFI"],
             path: "Sources/XatCore",
             linkerSettings: [
-                // build.sh puts only the static core here.
+                // build-core.sh leaves only one core here.
                 .unsafeFlags(["-L../target/macos"]),
                 .linkedLibrary("xat_core"),
                 .linkedFramework("CoreAudio"),
