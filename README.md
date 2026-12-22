@@ -23,7 +23,7 @@ Every pull request runs these; run them before you push:
 
 - **Rust**: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
 - **Swift**: `swift format lint --strict --recursive macos/Sources/Xat macos/Tests macos/Package.swift` (rules in `.swift-format`). Tests: `./macos/build-core.sh`, then `swift test` inside `macos`.
-- **C#**: `dotnet format whitespace windows/Xat --folder --verify-no-changes` (rules in `.editorconfig`).
+- **C#**: `dotnet format whitespace windows --folder --verify-no-changes` (rules in `.editorconfig`). Tests: `dotnet test windows/Xat.Tests`, after `windows/build.ps1` has generated the bindings.
 
 ## App icon
 

@@ -1,0 +1,114 @@
+using System;
+using CommunityToolkit.Mvvm.ComponentModel;
+using uniffi.xat_core;
+
+namespace Xat.ViewModels;
+
+/// A message in the conversation. It never changes, except for the playback progress: a message
+/// that changed gets a new row.
+public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : ObservableObject
+{
+    public MessageItem Item { get; } = item;
+    public bool FirstOfDay { get; } = firstOfDay;
+    public string Id => Item.Id;
+    public bool CanReply => !Item.Deleted && !Item.Sending;
+
+    /// Whether this row already shows `fresh`. Records compare by value except for arrays, which
+    /// compare by reference: plain `Equals` is never true for audio because of its waveform.
+    public bool Shows(MessageItem fresh)
+    {
+        if (Item.Media is not MediaItem mine || fresh.Media is not MediaItem theirs) return Item.Equals(fresh);
+        return mine.Waveform.AsSpan().SequenceEqual(theirs.Waveform)
+            && Item.Equals(fresh with { Media = theirs with { Waveform = mine.Waveform } });
+    }
+
+    protected MediaItem? Media => Item.Deleted ? null : Item.Media;
+    public bool IsSticker => Media?.Kind == MediaType.Sticker;
+    public bool IsVisual => Media?.Kind is MediaType.Image or MediaType.Sticker or MediaType.Video or MediaType.Gif;
+    bool IsMotion => Media?.Kind is MediaType.Video or MediaType.Gif;
+    public bool IsAudio => Media?.Kind is MediaType.Audio or MediaType.Voice;
+    public bool IsDocument => Media?.Kind == MediaType.Document;
+    /// Drawn on the green bubble of our own messages.
+    public bool OnGreen => Item.FromMe && !IsSticker;
+
+    public string DayLabel => Format.DayLabel(Item.Ts);
+    public string Sender => Item.SenderName ?? "";
+    public bool ShowsSender => isGroup && !Item.FromMe && Sender.Length > 0;
+
+    // Quoted message (this one is a reply)
+    public QuoteItem? Quote => Item.Deleted ? null : Item.Quote;
+    public bool HasQuote => Quote != null;
+    public string QuoteSender => Quote?.SenderName ?? "";
+    public string QuoteText => Quote?.Text ?? "";
+
+    // Link preview card
+    public LinkItem? Link => Item.Deleted || Item.Media != null ? null : Item.Link;
+    public bool HasLink => Link != null;
+    public string LinkTitle => Link?.Title ?? "";
+    public bool HasLinkTitle => LinkTitle.Length > 0;
+    public string LinkDescription => Link?.Description ?? "";
+    public bool HasLinkDescription => LinkDescription.Length > 0;
+    public string LinkDomain => Link?.Domain ?? "";
+    public string LinkUrl => Link?.Url ?? "";
+
+    // Text
+    public string Text => !Item.Deleted ? Item.Text : Item.FromMe ? "You deleted this message" : "This message was deleted";
+    public bool HasText => Text.Length > 0;
+    public string Meta => (Item.Edited ? "edited · " : "") + Format.Clock(Item.Ts) + (Item.Sending ? " · sending" : "");
+
+    // Image / video
+    public double VisualWidth => VisualSize().Width;
+    public double VisualHeight => VisualSize().Height;
+    public bool Downloading => Media?.Downloading ?? false;
+    public bool Failed => Media?.Failed ?? false;
+    public bool IsDownloaded => Media?.LocalPath != null;
+    /// Expired media: the phone has to upload it again first.
+    public bool AskingPhone => Media?.AskingPhone ?? false;
+    public bool ShowsPlay => IsVisual && !Downloading && (IsMotion || Failed);
+    public bool ShowsDuration => IsMotion && Media?.Seconds > 0;
+    public string DurationText => Format.Duration(Media?.Seconds ?? 0);
+
+    (double Width, double Height) VisualSize()
+    {
+        if (Media is not MediaItem m) return (0, 0);
+        if (IsSticker) return (150, 150);
+        if (m.Width == 0 || m.Height == 0) return (300, 220);
+        double w = m.Width, h = m.Height;
+        var scale = Math.Min(Math.Min(320 / w, 320 / h), 1);
+        return (Math.Max(w * scale, 120), Math.Max(h * scale, 80));
+    }
+
+    // Audio
+    public bool IsVoice => Media?.Kind == MediaType.Voice;
+    public bool ShowsPlayButton => !Downloading;
+    /// From 0 to 1.
+    public double Progress { get; private set; }
+    public bool IsPlaying => started && !paused;
+    public string AudioTime => AskingPhone ? "Asking your phone…"
+        : Failed ? "Download failed"
+        : Format.Duration(started ? position : Media?.Seconds ?? 0);
+
+    bool started, paused;
+    double position;
+
+    /// Playback ticks update the row in place instead of rebuilding it.
+    public void UpdatePlayback(PlaybackState p)
+    {
+        var isMe = p.PlayingId == Id;
+        if (!isMe && !started) return;
+        var progress = isMe && p.Duration > 0 ? Math.Min(p.Position / p.Duration, 1) : 0;
+        if (isMe == started && p.Paused == paused && Math.Abs(progress - Progress) < 0.001 && Math.Abs(p.Position - position) < 0.05) return;
+        started = isMe;
+        paused = isMe && p.Paused;
+        position = isMe ? p.Position : 0;
+        Progress = progress;
+        OnPropertyChanged(nameof(Progress));
+        OnPropertyChanged(nameof(IsPlaying));
+        OnPropertyChanged(nameof(AudioTime));
+    }
+
+    // Document
+    public string FileName => Media?.FileName ?? "Document";
+    public string FileSize => AskingPhone ? "Asking your phone…" : Format.Size(Media?.Size ?? 0);
+    public string DocumentAction => Downloading ? "Downloading…" : IsDownloaded ? "Open" : "Download";
+}
