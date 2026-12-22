@@ -62,7 +62,7 @@ struct LinkCard: View {
             }
             .padding(8)
         }
-        .frame(minWidth: 240, idealWidth: 300, alignment: .leading)
+        .frame(idealWidth: 300, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
