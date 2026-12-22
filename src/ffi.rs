@@ -604,7 +604,7 @@ impl WaCore {
                 .messages
                 .iter()
                 .rev()
-                .filter(|m| !m.from_me && m.has_server_id())
+                .filter(|m| !m.from_me && m.has_server_id() && !m.waiting)
                 .take(chat.unread as usize)
                 .map(|m| (m.id.clone(), m.sender_jid.clone()))
                 .collect();

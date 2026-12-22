@@ -119,6 +119,7 @@ fn show_sending(
             media,
             edited: false,
             deleted: false,
+            waiting: false,
             quote,
             link: None,
         },
@@ -158,7 +159,7 @@ fn reply_context(st: &AppState, chat: &str, id: &str) -> Option<(ReplyTo, Quote)
         .iter()
         .rev()
         .find(|m| m.id == id)?;
-    if !original.has_server_id() || original.deleted {
+    if !original.has_server_id() || original.deleted || original.waiting {
         return None;
     }
     let participant = if original.from_me {

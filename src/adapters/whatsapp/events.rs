@@ -1,6 +1,6 @@
 //! What WhatsApp tells us: connection changes, new messages, names and pictures.
 
-use super::messages::{ingest_history, ingest_live};
+use super::messages::{ingest_history, ingest_live, ingest_undecryptable};
 use crate::application::Status;
 use crate::application::commands::{Context, Shared};
 use crate::domain::strip_device;
@@ -60,6 +60,9 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
                     st.confirm_time(&ack.id, ts);
                 }
             }
+        }
+        Event::UndecryptableMessage(failed) => {
+            ingest_undecryptable(&mut state.lock().unwrap(), failed);
         }
         Event::HistorySync(h) => {
             let h = h.clone();
