@@ -126,6 +126,15 @@ impl Chats {
         let chat_jid = self.canonical(chat_jid);
         let chat = self.chat_mut(&chat_jid);
         if let Some(existing) = chat.messages.iter_mut().rev().find(|m| m.id == msg.id) {
+            if existing.waiting && !msg.waiting {
+                // The readable copy of a message that could not be decrypted. If the chat was
+                // opened in the meantime, it is unread again.
+                if count_unread && !msg.from_me && chat.unread == 0 {
+                    chat.unread = 1;
+                }
+                *existing = msg;
+                return false;
+            }
             // Keep a downloaded file if we already had one.
             let mut changed = false;
             let real_time = (msg.from_me && msg.ts > 0 && msg.ts != existing.ts).then_some(msg.ts);
@@ -188,6 +197,21 @@ impl Chats {
             }
         }
         false
+    }
+
+    /// The readable copy of a message has nothing to show: remove its "waiting" notice, if any.
+    pub fn drop_waiting(&mut self, chat: &str, id: &str) {
+        let chat = self.canonical(chat);
+        let Some(chat) = self.chats.get_mut(&chat) else {
+            return;
+        };
+        let Some(pos) = chat.messages.iter().rposition(|m| m.id == id && m.waiting) else {
+            return;
+        };
+        if !chat.messages.remove(pos).from_me {
+            chat.unread = chat.unread.saturating_sub(1);
+        }
+        self.dirty = true;
     }
 
     /// Apply an edit received from the network (or made locally).
