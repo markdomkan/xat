@@ -22,8 +22,13 @@ if (-not $version) { throw "no version in Cargo.toml" }
 Write-Host "== Rust core ($target)"
 rustup target add $target | Out-Null
 $jobArgs = if ($Jobs -gt 0) { @("-j", $Jobs) } else { @() }
+# Rust keeps the path of each source file for its error messages. Without this, the app would show the
+# user name of whoever builds it. 0x1f is the separator that cargo expects, so paths can have spaces.
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$HOME=/home", "--remap-path-prefix=$root=/xat" -join [char]0x1f
 cargo build --release --lib --no-default-features --target $target @jobArgs
-if ($LASTEXITCODE) { throw "cargo build failed" }
+$buildExit = $LASTEXITCODE
+Remove-Item Env:CARGO_ENCODED_RUSTFLAGS
+if ($buildExit) { throw "cargo build failed" }
 $dll = "target\$target\release\xat_core.dll"
 
 Write-Host "== C# bindings"
@@ -46,6 +51,18 @@ $appx = "$vsMsbuild\MSBuild\Microsoft\VisualStudio\v17.0\AppxPackage/"
 if (Test-Path $appx) { $extra += "-p:AppxMSBuildToolsPath=$appx" }
 dotnet publish windows\Xat\Xat.csproj -c Release -r "win-$Arch" -p:Platform=$platform -p:Version=$version -o $out @extra
 if ($LASTEXITCODE) { throw "dotnet publish failed" }
+
+# The app goes to other people: it must not say who built it, or where. Paths can be in UTF-8 or UTF-16.
+$latin1 = [Text.Encoding]::GetEncoding(28591)
+$paths = foreach ($path in "$HOME\", "$root\") {
+    $latin1.GetString([Text.Encoding]::UTF8.GetBytes($path))
+    $latin1.GetString([Text.Encoding]::Unicode.GetBytes($path))
+}
+$leaks = foreach ($file in Get-ChildItem $out -Recurse -File) {
+    $content = $latin1.GetString([IO.File]::ReadAllBytes($file.FullName))
+    if ($paths | Where-Object { $content.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) { $file.Name }
+}
+if ($leaks) { throw "these files contain paths of this machine: $($leaks -join ', ')" }
 Write-Host "Built $root\$out\Xat.exe"
 
 if ($Installer) {

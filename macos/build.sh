@@ -15,6 +15,8 @@ APP=build/Xat.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$(swift build -c release --show-bin-path)/Xat" "$APP/Contents/MacOS/Xat"
+# The debug symbols hold the full path of every object file on this machine.
+strip -S "$APP/Contents/MacOS/Xat"
 # ditto keeps the symlinks of the framework, which its signature needs.
 ditto "$(swift build -c release --show-bin-path)/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 # The selected chat uses the app accent color (NSAccentColorName below), not SwiftUI's .tint.
@@ -65,6 +67,12 @@ for ITEM in "$SPARKLE/Versions/B/XPCServices/Installer.xpc" "$SPARKLE/Versions/B
   "$SPARKLE/Versions/B/Autoupdate" "$SPARKLE/Versions/B/Updater.app" "$SPARKLE" "$APP"; do
   codesign --force --sign "$IDENTITY" "$ITEM"
 done
+# The app goes to other people: it must not say who built it, or where.
+if LC_ALL=C grep -raqF -e "$HOME/" -e "$(dirname "$PWD")/" "$APP"; then
+  echo "error: $APP contains paths of this machine:" >&2
+  LC_ALL=C grep -raohE "($HOME|$(dirname "$PWD"))/[[:alnum:]_./+-]*" "$APP" | sort -u | head -20 >&2
+  exit 1
+fi
 echo "Built macos/$APP"
 
 [ "$1" = "--no-install" ] && exit 0

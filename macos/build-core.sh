@@ -4,6 +4,10 @@ set -e
 cd "$(dirname "$0")/.."
 # The C code inside the core must target the same macOS as the app, not the one of this Mac.
 export MACOSX_DEPLOYMENT_TARGET=26.0
+# Rust keeps the path of each source file for its error messages. Without this, the app would show the
+# user name of whoever builds it. 037 is the separator that cargo expects, so paths can have spaces.
+CARGO_ENCODED_RUSTFLAGS=$(printf -- '--remap-path-prefix=%s=/home\037--remap-path-prefix=%s=/xat' "$HOME" "$PWD")
+export CARGO_ENCODED_RUSTFLAGS
 cargo build --release --lib
 cargo run -q --release --bin uniffi-bindgen -- generate --library target/release/libxat_core.a --language swift --out-dir target/uniffi
 mkdir -p macos/Sources/XatCore macos/Sources/xat_coreFFI

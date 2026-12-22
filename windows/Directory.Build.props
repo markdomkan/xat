@@ -2,5 +2,8 @@
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <WarningsAsErrors>nullable</WarningsAsErrors>
+    <!-- The compiled files must not say where they were built, nor the user name in that path. -->
+    <PathMap>$(MSBuildThisFileDirectory)=/xat/windows/</PathMap>
+    <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
 </Project>
