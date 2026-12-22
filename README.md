@@ -19,7 +19,7 @@ On first launch, scan the QR code from your phone: WhatsApp → Settings → Lin
 
 ## Releases and updates
 
-`version` in `Cargo.toml` is the version of both apps. The **Release** workflow (manual, from `main`) builds that version, and publishes it in GitHub Releases. Installed apps look there: Sparkle on macOS, [Velopack](https://velopack.io) on Windows. The **Windows** workflow only makes a test build, and publishes nothing.
+`version` in `Cargo.toml` is the version of both apps. The **Release** workflow (manual, from `main`) builds that version, and publishes it in GitHub Releases. Installed apps look there: Sparkle on macOS, [Velopack](https://velopack.io) on Windows. The **macOS** and **Windows** workflows only make a test build, and publish nothing.
 
 macOS only accepts updates signed with our Sparkle key. To set it up once, on the Mac:
 
