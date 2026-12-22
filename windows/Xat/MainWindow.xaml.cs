@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -47,6 +46,7 @@ public sealed partial class MainWindow : Window
 {
     readonly Updates updates = new();
     string? shownQr;
+    ScrollViewer? messageScroller;
 
     public MainViewModel Model { get; }
 
@@ -54,8 +54,6 @@ public sealed partial class MainWindow : Window
     {
         var listener = new Listener(DispatcherQueue.GetForCurrentThread());
         Model = new MainViewModel(new WaCore(listener), new WinUiRows(), OpenFile);
-        // Before the list starts to listen, so this runs first.
-        Model.Messages.CollectionChanged += (_, e) => KeepListInPlace(e.Action);
         InitializeComponent();
 
         ExtendsContentIntoTitleBar = true;
@@ -150,26 +148,25 @@ public sealed partial class MainWindow : Window
 
     void OnMessageContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
+        FollowTheEnd();
         if (!args.InRecycleQueue && args.Item is MessageRow message) Model.Seen(message);
         // Another message will use this container, and the pointer may not have left it.
         else if ((args.ItemContainer.ContentTemplateRoot as Panel)?.Children.OfType<Grid>().FirstOrDefault() is Grid row) ShowReactButton(row, false);
     }
 
-    /// When a message gets a new row (a reaction, an edit), `KeepLastItemInView` would scroll down to show the whole
-    /// last message if only a part of it was on screen.
-    void KeepListInPlace(NotifyCollectionChangedAction change)
+    /// `KeepLastItemInView` follows the new messages, but it also scrolls down when a message gets a new row (a reaction,
+    /// an edit) and only a part of the last one is on screen. So it is only for when the end is on screen.
+    void FollowTheEnd()
     {
-        if (change != NotifyCollectionChangedAction.Replace || MessageList?.ItemsPanelRoot is not ItemsStackPanel panel) return;
-        if (panel.ItemsUpdatingScrollMode == ItemsUpdatingScrollMode.KeepItemsInView || IsAtEnd()) return;
-        panel.ItemsUpdatingScrollMode = ItemsUpdatingScrollMode.KeepItemsInView;
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        if (messageScroller != null || ScrollerOf(MessageList) is not ScrollViewer scroller) return;
+        messageScroller = scroller;
+        scroller.ViewChanged += (_, _) =>
         {
-            MessageList.UpdateLayout();
-            panel.ItemsUpdatingScrollMode = ItemsUpdatingScrollMode.KeepLastItemInView;
-        });
+            if (MessageList.ItemsPanelRoot is not ItemsStackPanel panel) return;
+            var isAtEnd = scroller.ScrollableHeight - scroller.VerticalOffset < 2;
+            panel.ItemsUpdatingScrollMode = isAtEnd ? ItemsUpdatingScrollMode.KeepLastItemInView : ItemsUpdatingScrollMode.KeepItemsInView;
+        };
     }
-
-    bool IsAtEnd() => ScrollerOf(MessageList) is ScrollViewer s && s.ScrollableHeight - s.VerticalOffset < 2;
 
     static ScrollViewer? ScrollerOf(DependencyObject parent)
     {
