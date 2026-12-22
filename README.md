@@ -17,6 +17,14 @@ Requires stable Rust (`rustup`).
 
 On first launch, scan the QR code from your phone: WhatsApp → Settings → Linked devices → Link a device.
 
+## Checks
+
+Every pull request runs these; run them before you push:
+
+- **Rust**: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
+- **Swift**: `swift format lint --strict --recursive macos/Sources/Xat/*.swift macos/Package.swift` (rules in `.swift-format`).
+- **C#**: `dotnet format whitespace windows/Xat --folder --verify-no-changes` (rules in `.editorconfig`).
+
 ## App icon
 
 `assets/icon.svg` is the flat master. macOS uses the layered `macos/AppIcon.icon` (open it with Icon Composer), with its own dark variant; Windows uses `windows/Xat/Xat.ico` (16 to 24 px have a simplified drawing) and `TitleIcon.png` in the title bar. After changing the drawing, update all of them.

@@ -2,6 +2,8 @@
 # Builds the Rust core, regenerates the Swift bindings and assembles Xat.app.
 set -e
 cd "$(dirname "$0")/.."
+# The C code inside the core must target the same macOS as the app, not the one of this Mac.
+export MACOSX_DEPLOYMENT_TARGET=26.0
 cargo build --release --lib
 cargo run -q --release --bin uniffi-bindgen -- generate --library target/release/libxat_core.a --language swift --out-dir target/uniffi
 mkdir -p macos/Sources/Xat/Generated macos/Sources/xat_coreFFI
