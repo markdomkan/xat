@@ -146,6 +146,8 @@ public sealed partial class MainWindow : Window
     void OnMessageContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (!args.InRecycleQueue && args.Item is MessageRow message) Model.Seen(message);
+        // Another message will use this container, and the pointer may not have left it.
+        else if ((args.ItemContainer.ContentTemplateRoot as Panel)?.Children.OfType<Grid>().FirstOrDefault() is Grid row) ShowReactButton(row, false);
     }
 
     static MessageVM? VmOf(object source) => (source as FrameworkElement)?.DataContext as MessageVM;
@@ -184,6 +186,26 @@ public sealed partial class MainWindow : Window
         Model.ShowQuoted(quote.Id);
     }
 
+    static void ShowReactButton(object row, bool visible)
+    {
+        var button = ((Grid)row).Children.OfType<Button>().First();
+        button.Opacity = visible ? 1 : 0;
+    }
+
+    void OnMessagePointerEntered(object sender, PointerRoutedEventArgs e) => ShowReactButton(sender, true);
+
+    void OnMessagePointerExited(object sender, PointerRoutedEventArgs e) => ShowReactButton(sender, false);
+
+    void OnReactClicked(object sender, RoutedEventArgs e)
+    {
+        if (VmOf(sender) is MessageVM m) ReactionFlyouts.Pick((Button)sender, Model, m);
+    }
+
+    void OnReactionsClicked(object sender, RoutedEventArgs e)
+    {
+        if (VmOf(sender) is MessageVM m) ReactionFlyouts.ShowPeople((Button)sender, Model, m);
+    }
+
     void OnMessageRightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         if (VmOf(e.OriginalSource) is not MessageVM vm || e.OriginalSource is not FrameworkElement target) return;
@@ -194,6 +216,13 @@ public sealed partial class MainWindow : Window
             var reply = new MenuFlyoutItem { Text = "Reply", Icon = new FontIcon { Glyph = "\uE97A" } };
             reply.Click += (_, _) => Model.Composer.StartReply(m);
             menu.Items.Add(reply);
+        }
+        if (vm.CanReact)
+        {
+            var react = new MenuFlyoutItem { Text = "React…", Icon = new FontIcon { Glyph = "\uE76E" } };
+            // After the menu closes, or it would take the emojis with it.
+            react.Click += (_, _) => DispatcherQueue.TryEnqueue(() => ReactionFlyouts.Pick(target, Model, vm));
+            menu.Items.Add(react);
         }
         if (!m.Deleted && m.Text.Length > 0)
         {

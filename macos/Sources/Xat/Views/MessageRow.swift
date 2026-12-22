@@ -8,6 +8,9 @@ struct MessageRow: View {
     let isGroup: Bool
     let grouping: Grouping
     @Binding var deleting: MessageItem?
+    @State private var hovering = false
+    /// The emojis to react with are open.
+    @State private var picking = false
 
     private var fromMe: Bool { message.fromMe }
     private var media: MediaItem? { message.deleted ? nil : message.media }
@@ -64,6 +67,11 @@ struct MessageRow: View {
                     if hasBubble {
                         bubble
                     }
+                    if !message.reactions.isEmpty {
+                        ReactionsBadge(message: message)
+                            .padding(.horizontal, 10)
+                            .padding(.top, -8)
+                    }
                     if message.edited || message.sending {
                         Text(message.sending ? "Sending…" : "Edited")
                             .font(.caption2.weight(.medium))
@@ -73,6 +81,11 @@ struct MessageRow: View {
                 }
                 .contextMenu { menu }
                 .help(clock(message.ts))
+                .overlay(alignment: fromMe ? .leading : .trailing) {
+                    if message.canReact, hovering || picking {
+                        ReactButton(message: message, picking: $picking).offset(x: fromMe ? -32 : 32)
+                    }
+                }
                 .offset(x: swipe)
                 .background(alignment: .leading) {
                     // Revealed behind the bubble as it slides right.
@@ -91,6 +104,7 @@ struct MessageRow: View {
             }
             .contentShape(Rectangle())
             .onHover { inside in
+                hovering = inside
                 if inside {
                     model.swipe.hovered = message.id
                 } else if model.swipe.hovered == message.id {
@@ -146,6 +160,9 @@ struct MessageRow: View {
     @ViewBuilder private var menu: some View {
         if message.canReply {
             Button("Reply", systemImage: "arrowshape.turn.up.left") { model.composer.startReply(message) }
+        }
+        if message.canReact {
+            Button("React…", systemImage: "face.smiling") { picking = true }
         }
         if !message.deleted && !message.text.isEmpty {
             Button("Copy", systemImage: "doc.on.doc") {

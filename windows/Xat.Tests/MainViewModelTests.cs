@@ -75,6 +75,32 @@ public class MainViewModelTests
     }
 
     [TestMethod]
+    public void OnlyNewReactionsGiveTheMessageANewRow()
+    {
+        // The core builds the list again each time.
+        static MessageItem With(params string[] names) => Message("a", reactions: [new ReactionItem("👍", false, names)]);
+        core.MessageList = [With("Ana")];
+        model.Select(Ana);
+        var row = model.Messages[0];
+        core.MessageList = [With("Ana")];
+        model.Refresh();
+        Assert.AreSame(row, model.Messages[0]);
+        core.MessageList = [With("Ana", "Pol")];
+        model.Refresh();
+        Assert.AreEqual("👍 2", model.Messages[0].ReactionsText);
+    }
+
+    [TestMethod]
+    public void AReactionGoesToItsMessage()
+    {
+        core.MessageList = [Message("a")];
+        model.Select(Ana);
+        core.Calls.Clear();
+        model.React(model.Messages[0], "👍");
+        CollectionAssert.AreEqual(new[] { "react a 👍" }, core.Calls);
+    }
+
+    [TestMethod]
     public void MessagesCanDisappearFromTheMiddle()
     {
         core.MessageList = [Message("a"), Message("b"), Message("c")];

@@ -1,7 +1,7 @@
 //! What the user can ask for. Each command runs on its own and leaves its result in the state.
 
 use super::ports::{HistoryAnchor, LinkPreviews, MediaFiles, Player, WhatsApp};
-use super::{AppState, media, messages, previews};
+use super::{AppState, media, messages, previews, reactions};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Semaphore;
@@ -47,6 +47,11 @@ pub enum Command {
         id: String,
         text: String,
     },
+    /// Send our current reaction to a message (see `reactions::toggle`).
+    React {
+        chat: String,
+        id: String,
+    },
     DeleteForEveryone {
         chat: String,
         id: String,
@@ -82,6 +87,8 @@ pub struct Context {
     // Limits so scrolling a long chat list doesn't fire hundreds of requests at once.
     pub pictures: Arc<Semaphore>,
     pub downloads: Arc<Semaphore>,
+    /// Reactions go out one by one, so the last choice is also the last to arrive.
+    pub reactions: Arc<Semaphore>,
 }
 
 impl Context {
@@ -100,6 +107,7 @@ impl Context {
             repaint,
             pictures: Arc::new(Semaphore::new(4)),
             downloads: Arc::new(Semaphore::new(3)),
+            reactions: Arc::new(Semaphore::new(1)),
         }
     }
 
@@ -160,6 +168,7 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
             }
         }
         Command::Edit { chat, id, text } => messages::edit(cx, whatsapp, &chat, &id, &text).await,
+        Command::React { chat, id } => reactions::send(cx, whatsapp, &chat, &id).await,
         Command::DeleteForEveryone { chat, id } => {
             messages::delete_for_everyone(cx, whatsapp, &chat, &id).await
         }
