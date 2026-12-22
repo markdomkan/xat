@@ -157,6 +157,11 @@ impl WhatsApp for FakeWhatsApp {
         Ok(())
     }
 
+    async fn set_following(&self, jid: &str, following: bool) -> Result<(), WhatsAppError> {
+        let what = if following { "follow" } else { "unfollow" };
+        self.call(format!("{what} {jid}"))
+    }
+
     async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, WhatsAppError> {
         self.call(format!("picture {jid}"))?;
         Ok(Some(vec![1]))

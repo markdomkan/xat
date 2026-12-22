@@ -25,6 +25,11 @@ pub fn is_group(jid: &str) -> bool {
     jid.ends_with("@g.us")
 }
 
+/// Not a group, a channel or a broadcast list.
+pub fn is_person(jid: &str) -> bool {
+    jid.ends_with("@s.whatsapp.net") || jid.ends_with("@lid")
+}
+
 /// WhatsApp's privacy placeholder for a hidden number, e.g. "+34∙∙∙∙∙∙∙70".
 pub fn is_masked_number(name: &str) -> bool {
     name.contains(['∙', '•'])

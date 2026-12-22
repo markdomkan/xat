@@ -274,6 +274,28 @@ fn avatar(st: &AppState, jid: &str) -> Option<String> {
     }
 }
 
+fn header(st: &AppState, jid: &str) -> ChatHeader {
+    let name = st.data.display_name(jid);
+    let group = is_group(jid);
+    let subtitle = if group {
+        "Group".to_string()
+    } else if st.is_online(jid) {
+        "Online".to_string()
+    } else {
+        pretty_jid(jid)
+    };
+    ChatHeader {
+        subtitle: if subtitle == name {
+            String::new()
+        } else {
+            subtitle
+        },
+        avatar_path: avatar(st, jid),
+        is_group: group,
+        name,
+    }
+}
+
 /// Who wrote a quoted message and what to show for it.
 fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
     let original = st
@@ -546,23 +568,7 @@ impl WaCore {
 
     pub fn chat_header(&self, jid: String) -> ChatHeader {
         let st = self.state.lock().unwrap();
-        let name = st.data.display_name(&jid);
-        let group = is_group(&jid);
-        let subtitle = if group {
-            "Group".to_string()
-        } else {
-            pretty_jid(&jid)
-        };
-        ChatHeader {
-            subtitle: if subtitle == name {
-                String::new()
-            } else {
-                subtitle
-            },
-            avatar_path: avatar(&st, &jid),
-            is_group: group,
-            name,
-        }
+        header(&st, &jid)
     }
 
     pub fn messages(&self, jid: String) -> Vec<MessageItem> {
@@ -638,11 +644,15 @@ impl WaCore {
             .collect()
     }
 
-    /// Mark the chat as read.
+    /// The user has this chat on screen: mark it as read, and follow whether its contact is online.
     pub fn open_chat(&self, jid: String) {
         self.repair_old_media(&jid);
         self.sync_quotes(&jid);
-        if let Some(ids) = self.state.lock().unwrap().read_chat(&jid) {
+        let mut st = self.state.lock().unwrap();
+        if st.open_chat(&jid) {
+            let _ = self.tx.send(Command::FollowContact);
+        }
+        if let Some(ids) = st.read_chat(&jid) {
             let _ = self.tx.send(Command::MarkRead { chat: jid, ids });
         }
     }
@@ -652,6 +662,7 @@ impl WaCore {
         let mut st = self.state.lock().unwrap();
         if st.foreground != foreground {
             st.foreground = foreground;
+            st.forget_contact_online();
             let _ = self.tx.send(Command::AnnouncePresence);
             drop(st);
             // The app opens its chat again, so what arrived meanwhile is read now.
@@ -1038,6 +1049,24 @@ mod tests {
         );
         // The text before "@" is a user name, not the site.
         assert_eq!(link("https://bank.com@evil.com/x").domain, "evil.com");
+    }
+
+    #[test]
+    fn the_header_shows_online_in_place_of_the_number() {
+        let mut st = AppState::default();
+        st.status = Status::Connected;
+        st.foreground = true;
+        st.open_chat(ANA);
+        let subtitle = |st: &AppState| header(st, ANA).subtitle;
+        // Without a name, the number is already the title.
+        assert_eq!(subtitle(&st), "");
+        st.set_contact_online(ANA, true);
+        assert_eq!(subtitle(&st), "Online");
+        st.data.set_name(ANA, "Ana", true);
+        assert_eq!(subtitle(&st), "Online");
+        st.set_contact_online(ANA, false);
+        assert_eq!(subtitle(&st), "+34600000001");
+        assert_eq!(header(&st, GROUP).subtitle, "Group");
     }
 
     #[test]
