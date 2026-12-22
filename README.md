@@ -19,15 +19,23 @@ On first launch, scan the QR code from your phone: WhatsApp → Settings → Lin
 
 ## Releases and updates
 
-`version` in `Cargo.toml` is the version of both apps. The **Release** workflow (manual, from `main`) builds that version, and publishes it in GitHub Releases. Installed apps look there: Sparkle on macOS, [Velopack](https://velopack.io) on Windows. Pushing a tag builds both apps, and publishes nothing: the files stay in that run of the **Build** workflow. The **macOS** and **Windows** workflows do the same by hand, for any branch.
+Pushing a tag builds both apps, with the **Build** workflow. The tag decides what happens with them:
+
+| Tag | Result |
+| --- | --- |
+| `v1.2.3-beta.1` | A pre-release in GitHub Releases, to download by hand. Installed apps ignore it. |
+| `v1.2.3` | A new version in GitHub Releases, from a commit in `main`. Installed apps update to it. |
+| Any other, such as `test-installer` | Nothing is published. The files stay in that run of the workflow. |
+
+`version` in `Cargo.toml` is the version of both apps. Raise it before you tag: a version tag must have the same number. Installed apps look for new versions in GitHub Releases: Sparkle on macOS, [Velopack](https://velopack.io) on Windows.
 
 macOS only accepts updates signed with our Sparkle key. To set it up once, on the Mac:
 
 1. Run `./macos/build.sh --no-install`, then `macos/.build/artifacts/sparkle/Sparkle/bin/generate_keys`. It keeps the private key in the login keychain and prints the public key.
 2. Save the public key in `macos/sparkle-public-key.txt` and commit it.
-3. Export the private key with `generate_keys -x <file>`, save its content as the `SPARKLE_PRIVATE_KEY` secret of the repository, and delete the file. Keep the keychain copy: without the key, installed apps cannot update.
+3. Export the private key with `generate_keys -x <file>`, and save its content as the `SPARKLE_PRIVATE_KEY` secret of an environment called `release` (Settings → Environments), not of the repository. Let only the tags `v*` use that environment, so pull requests cannot reach the key. Delete the file. Keep the keychain copy: without the key, installed apps cannot update.
 
-Without the public key, the macOS app is built without updates.
+Without the public key, the macOS app is built without updates, and only betas can be published.
 
 The apps have no paid certificate, so the first install shows a warning on both systems. On macOS, permissions such as the microphone can be asked for again after an update.
 
@@ -65,7 +73,7 @@ Every pull request runs these. Run the ones for your change before you push:
 | Swift | `swift format lint --strict --recursive macos/Sources/Xat macos/Tests macos/Package.swift` | `./macos/build-core.sh --debug`, then `swift test` inside `macos` |
 | C# | `dotnet format whitespace windows --folder --verify-no-changes` | `windows/bindings.ps1` with the compiled core, then `dotnet test windows/Xat.Tests` |
 
-They do not build the complete apps, so the feedback is fast. An error in the Windows window (`windows/Xat`), in the packaging or in the installer only shows up in a build: before you merge a change to those, run the **Windows** or **macOS** workflow on your branch.
+They do not build the complete apps, so the feedback is fast. An error in the Windows window (`windows/Xat`), in the packaging or in the installer only shows up in a build: before you merge a change to those, push a tag such as `test-installer` on your branch.
 
 The rules are in `.editorconfig`, `.swift-format` and `[lints]` in `Cargo.toml`. To skip the commits that only change format in `git blame`: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
