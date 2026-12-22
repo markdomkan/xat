@@ -33,8 +33,8 @@ struct MediaViewTests {
 
     @Test func aLinkCardFitsInTheNarrowestBubble() {
         let link = LinkItem(
-            url: "https://example.com", title: "A long title that needs more than one line", description: "",
-            domain: "example.com", thumbPath: nil, thumbWide: false)
+            url: "https://example.com", domain: "example.com", title: "A long title that needs more than one line",
+            description: "", thumbPath: nil, thumbWide: false)
         let card = NSHostingController(rootView: LinkCard(link: link, inOutgoing: false))
         #expect(card.sizeThatFits(in: CGSize(width: narrowBubble, height: 10_000)).width <= narrowBubble)
     }
