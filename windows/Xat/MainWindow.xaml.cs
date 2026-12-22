@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -53,6 +54,8 @@ public sealed partial class MainWindow : Window
     {
         var listener = new Listener(DispatcherQueue.GetForCurrentThread());
         Model = new MainViewModel(new WaCore(listener), new WinUiRows(), OpenFile);
+        // Before the list starts to listen, so this runs first.
+        Model.Messages.CollectionChanged += (_, e) => KeepListInPlace(e.Action);
         InitializeComponent();
 
         ExtendsContentIntoTitleBar = true;
@@ -150,6 +153,32 @@ public sealed partial class MainWindow : Window
         else if ((args.ItemContainer.ContentTemplateRoot as Panel)?.Children.OfType<Grid>().FirstOrDefault() is Grid row) ShowReactButton(row, false);
     }
 
+    /// When a message gets a new row (a reaction, an edit), `KeepLastItemInView` would scroll down to show the whole
+    /// last message if only a part of it was on screen.
+    void KeepListInPlace(NotifyCollectionChangedAction change)
+    {
+        if (change != NotifyCollectionChangedAction.Replace || MessageList?.ItemsPanelRoot is not ItemsStackPanel panel) return;
+        if (panel.ItemsUpdatingScrollMode == ItemsUpdatingScrollMode.KeepItemsInView || IsAtEnd()) return;
+        panel.ItemsUpdatingScrollMode = ItemsUpdatingScrollMode.KeepItemsInView;
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            MessageList.UpdateLayout();
+            panel.ItemsUpdatingScrollMode = ItemsUpdatingScrollMode.KeepLastItemInView;
+        });
+    }
+
+    bool IsAtEnd() => ScrollerOf(MessageList) is ScrollViewer s && s.ScrollableHeight - s.VerticalOffset < 2;
+
+    static ScrollViewer? ScrollerOf(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if ((child as ScrollViewer ?? ScrollerOf(child)) is ScrollViewer found) return found;
+        }
+        return null;
+    }
+
     static MessageVM? VmOf(object source) => (source as FrameworkElement)?.DataContext as MessageVM;
 
     void OnVisualTapped(object sender, TappedRoutedEventArgs e)
@@ -201,7 +230,6 @@ public sealed partial class MainWindow : Window
 
     void React(MessageRow message, string emoji)
     {
-        // The message gets a new row. If the old one had the focus, the list would scroll to wherever the focus goes.
         Draft.Focus(FocusState.Programmatic);
         Model.React(message, emoji);
     }
