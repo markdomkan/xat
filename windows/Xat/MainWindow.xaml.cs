@@ -45,6 +45,7 @@ sealed class Listener(DispatcherQueue queue) : CoreListener
 public sealed partial class MainWindow : Window
 {
     readonly Updates updates = new();
+    readonly ForegroundMonitor foreground;
     string? shownQr;
     ScrollViewer? messageScroller;
 
@@ -72,6 +73,7 @@ public sealed partial class MainWindow : Window
         Model.ScrollRequested += row => MessageList.ScrollIntoView(row, ScrollIntoViewAlignment.Leading);
         Model.Composer.PropertyChanged += (_, e) => OnComposerChanged(e.PropertyName);
         Model.Composer.Attachments.CollectionChanged += (_, _) => RenderAttachments();
+        foreground = new ForegroundMonitor(this, Model.SetForeground);
         Closed += (_, _) => Model.Save();
 
         listener.Refresh = Model.Refresh;

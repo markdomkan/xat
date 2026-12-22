@@ -67,7 +67,7 @@ final class AppModel {
             header = core.chatHeader(jid: jid)
             let fresh = core.messages(jid: jid)
             if fresh != messages { messages = fresh }
-            // Viewing the chat: keep it marked as read.
+            // Viewing the chat: keep it marked as read (the core waits until Xat is in front).
             if chats.first(where: { $0.jid == jid })?.unread ?? 0 > 0 { core.openChat(jid: jid) }
             for file in core.takeFilesToOpen(jid: jid) { open(file) }
         } else {
@@ -98,6 +98,11 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(4))
             if toast == text { toast = nil }
         }
+    }
+
+    /// Others see the user online only while Xat is in front.
+    func setForeground(_ foreground: Bool) {
+        core.setForeground(foreground: foreground)
     }
 
     func requestAvatar(_ jid: String) {

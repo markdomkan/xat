@@ -5,8 +5,15 @@ import SwiftUI
 @main
 struct XatApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
-    @State private var model = AppModel.live { NSWorkspace.shared.open($0) }
+    @State private var model: AppModel
+    private let foreground: ForegroundMonitor
     private let updater = Updates.controller
+
+    init() {
+        let model = AppModel.live { NSWorkspace.shared.open($0) }
+        _model = State(initialValue: model)
+        foreground = ForegroundMonitor { model.setForeground($0) }
+    }
 
     var body: some Scene {
         // A single main window: closing it keeps Xat running (connected, receiving

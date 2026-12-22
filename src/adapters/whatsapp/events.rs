@@ -1,11 +1,15 @@
 //! What WhatsApp tells us: connection changes, new messages, names and pictures.
 
+use super::client::Account;
 use super::messages::{ingest_history, ingest_live, ingest_undecryptable};
-use crate::application::Status;
 use crate::application::commands::{Context, Shared};
+use crate::application::{Status, presence};
 use crate::domain::strip_device;
 use std::sync::Arc;
+use std::time::Duration;
 use whatsapp_rust::prelude::*;
+
+const AFTER_NAME_CHANGE: Duration = Duration::from_secs(2);
 
 fn set_status(state: &Shared, status: Status) {
     state.lock().unwrap().status = status;
@@ -32,8 +36,15 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
                     st.status = Status::Connected;
                 }
             }
-            let (client, state) = (client.clone(), state.clone());
-            tokio::spawn(async move { refresh_groups(&client, &state).await });
+            let (groups_client, state) = (client.clone(), state.clone());
+            tokio::spawn(async move { refresh_groups(&groups_client, &state).await });
+            // The library has just announced us as online, whether Xat is in front or not.
+            presence::announce(cx, &Account(client.clone())).await;
+        }
+        // The library announces us as online right after this too, but it does not say when.
+        Event::SelfPushNameUpdated(_) => {
+            tokio::time::sleep(AFTER_NAME_CHANGE).await;
+            presence::announce(cx, &Account(client.clone())).await;
         }
         Event::OfflineSyncCompleted(_) => set_status(state, Status::Connected),
         Event::Disconnected(_) => set_status(state, Status::Disconnected("Reconnecting…".into())),

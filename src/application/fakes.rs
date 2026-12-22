@@ -4,6 +4,7 @@ use super::commands::Context;
 use super::ports::*;
 use crate::domain::Media;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub fn context() -> Context {
@@ -26,6 +27,8 @@ pub fn context_with(player: Arc<FakePlayer>) -> Context {
 pub struct FakeWhatsApp {
     offline: bool,
     calls: Mutex<Vec<String>>,
+    /// What others see.
+    pub online: AtomicBool,
 }
 
 impl FakeWhatsApp {
@@ -144,6 +147,14 @@ impl WhatsApp for FakeWhatsApp {
             proto: "good".into(),
             ..expired.media.clone()
         })
+    }
+
+    async fn set_online(&self, online: bool) -> Result<(), WhatsAppError> {
+        self.call(if online { "online" } else { "offline" }.into())?;
+        // Give other requests the chance to overtake this one.
+        tokio::task::yield_now().await;
+        self.online.store(online, Ordering::Relaxed);
+        Ok(())
     }
 
     async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, WhatsAppError> {
