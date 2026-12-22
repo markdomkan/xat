@@ -43,7 +43,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: 0,
             thumb,
             local: None,
-            proto: encode(wa::Message { image_message: MessageField::some(m), ..Default::default() }),
+            proto: encode(wa::Message {
+                image_message: MessageField::some(m),
+                ..Default::default()
+            }),
         };
         return Some((media, caption));
     }
@@ -54,7 +57,11 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
         m.context_info = Default::default();
         let caption = m.caption.clone().unwrap_or_default();
         let media = Media {
-            kind: if m.gif_playback.unwrap_or(false) { MediaKind::Gif } else { MediaKind::Video },
+            kind: if m.gif_playback.unwrap_or(false) {
+                MediaKind::Gif
+            } else {
+                MediaKind::Video
+            },
             mime: m.mimetype.clone().unwrap_or_else(|| "video/mp4".into()),
             file_name: None,
             size: m.file_length.unwrap_or(0),
@@ -63,7 +70,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: m.seconds.unwrap_or(0),
             thumb,
             local: None,
-            proto: encode(wa::Message { video_message: MessageField::some(m), ..Default::default() }),
+            proto: encode(wa::Message {
+                video_message: MessageField::some(m),
+                ..Default::default()
+            }),
         };
         return Some((media, caption));
     }
@@ -71,7 +81,11 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
         let mut m = m.clone();
         m.context_info = Default::default();
         let media = Media {
-            kind: if m.ptt.unwrap_or(false) { MediaKind::Voice } else { MediaKind::Audio },
+            kind: if m.ptt.unwrap_or(false) {
+                MediaKind::Voice
+            } else {
+                MediaKind::Audio
+            },
             mime: m.mimetype.clone().unwrap_or_else(|| "audio/ogg".into()),
             file_name: None,
             size: m.file_length.unwrap_or(0),
@@ -80,7 +94,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: m.seconds.unwrap_or(0),
             thumb: None,
             local: None,
-            proto: encode(wa::Message { audio_message: MessageField::some(m), ..Default::default() }),
+            proto: encode(wa::Message {
+                audio_message: MessageField::some(m),
+                ..Default::default()
+            }),
         };
         return Some((media, String::new()));
     }
@@ -92,7 +109,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
         let caption = m.caption.clone().unwrap_or_default();
         let media = Media {
             kind: MediaKind::Document,
-            mime: m.mimetype.clone().unwrap_or_else(|| "application/octet-stream".into()),
+            mime: m
+                .mimetype
+                .clone()
+                .unwrap_or_else(|| "application/octet-stream".into()),
             file_name: m.file_name.clone().or_else(|| m.title.clone()),
             size: m.file_length.unwrap_or(0),
             width: 0,
@@ -100,7 +120,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: 0,
             thumb,
             local: None,
-            proto: encode(wa::Message { document_message: MessageField::some(m), ..Default::default() }),
+            proto: encode(wa::Message {
+                document_message: MessageField::some(m),
+                ..Default::default()
+            }),
         };
         return Some((media, caption));
     }
@@ -119,7 +142,10 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: 0,
             thumb,
             local: None,
-            proto: encode(wa::Message { sticker_message: MessageField::some(m), ..Default::default() }),
+            proto: encode(wa::Message {
+                sticker_message: MessageField::some(m),
+                ..Default::default()
+            }),
         };
         return Some((media, String::new()));
     }
@@ -130,7 +156,11 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
 pub fn proto_waveform(media: &Media) -> Option<Vec<u8>> {
     let raw = B64.decode(&media.proto).ok()?;
     let msg = codec::message_decode(&raw).ok()?;
-    msg.audio_message.as_option()?.waveform.clone().filter(|w| !w.is_empty())
+    msg.audio_message
+        .as_option()?
+        .waveform
+        .clone()
+        .filter(|w| !w.is_empty())
 }
 
 /// The stored body of a media message with its thumbnail put back, so a reply can quote it.
@@ -212,10 +242,9 @@ pub fn with_direct_path(media: &Media, direct_path: &str) -> Option<String> {
         (m.direct_path, m.url) = (path, None);
     } else if let Some(m) = msg.document_message.as_option_mut() {
         (m.direct_path, m.url) = (path, None);
-    } else if let Some(m) = msg.sticker_message.as_option_mut() {
-        (m.direct_path, m.url) = (path, None);
     } else {
-        return None;
+        let m = msg.sticker_message.as_option_mut()?;
+        (m.direct_path, m.url) = (path, None);
     }
     Some(encode(msg))
 }
@@ -229,7 +258,17 @@ pub fn local_path(msg_id: &str, media: &Media) -> PathBuf {
         .unwrap_or_else(|| ext_for_mime(&media.mime).to_string());
     let stem = match &media.file_name {
         // Keep the original document name so "open with" apps show something sensible.
-        Some(name) => format!("{}-{}", safe_name(msg_id), safe_name(Path::new(name).file_stem().map(|s| s.to_string_lossy()).unwrap_or_default().as_ref())),
+        Some(name) => format!(
+            "{}-{}",
+            safe_name(msg_id),
+            safe_name(
+                Path::new(name)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy())
+                    .unwrap_or_default()
+                    .as_ref()
+            )
+        ),
         None => safe_name(msg_id),
     };
     media_dir().join(format!("{stem}.{ext}"))
@@ -258,7 +297,10 @@ pub fn ext_for_mime(mime: &str) -> &'static str {
 
 /// Decide how to send a file based on its extension.
 pub fn classify(path: &Path) -> (MediaKind, String) {
-    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
     let (kind, mime) = match ext.as_str() {
         "jpg" | "jpeg" => (MediaKind::Image, "image/jpeg"),
         "png" => (MediaKind::Image, "image/png"),
@@ -273,11 +315,20 @@ pub fn classify(path: &Path) -> (MediaKind, String) {
         "zip" => (MediaKind::Document, "application/zip"),
         "txt" => (MediaKind::Document, "text/plain"),
         "doc" => (MediaKind::Document, "application/msword"),
-        "docx" => (MediaKind::Document, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        "docx" => (
+            MediaKind::Document,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
         "xls" => (MediaKind::Document, "application/vnd.ms-excel"),
-        "xlsx" => (MediaKind::Document, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        "xlsx" => (
+            MediaKind::Document,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
         "ppt" => (MediaKind::Document, "application/vnd.ms-powerpoint"),
-        "pptx" => (MediaKind::Document, "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+        "pptx" => (
+            MediaKind::Document,
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
         _ => (MediaKind::Document, "application/octet-stream"),
     };
     (kind, mime.to_string())
@@ -285,6 +336,8 @@ pub fn classify(path: &Path) -> (MediaKind, String) {
 
 /// Prepared outgoing file: bytes to upload plus what we know about it.
 pub struct Outgoing {
+    /// The user's file, shown if the local copy can't be written.
+    pub source: Option<PathBuf>,
     pub kind: MediaKind,
     pub mime: String,
     pub data: Vec<u8>,
@@ -301,13 +354,20 @@ pub struct Outgoing {
 pub fn prepare_file(path: &Path) -> anyhow::Result<Outgoing> {
     let (mut kind, mut mime) = classify(path);
     let mut data = std::fs::read(path)?;
-    let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into());
     let (mut width, mut height, mut thumbnail) = (0, 0, None);
 
     if kind == MediaKind::Image {
         match image::load_from_memory(&data) {
             Ok(img) => {
-                let img = if img.width().max(img.height()) > 2560 { img.resize(2560, 2560, image::imageops::FilterType::Lanczos3) } else { img };
+                let img = if img.width().max(img.height()) > 2560 {
+                    img.resize(2560, 2560, image::imageops::FilterType::Lanczos3)
+                } else {
+                    img
+                };
                 width = img.width();
                 height = img.height();
                 if mime != "image/jpeg" || img.width() != width {
@@ -322,7 +382,18 @@ pub fn prepare_file(path: &Path) -> anyhow::Result<Outgoing> {
     if kind == MediaKind::Video {
         thumbnail = video_thumbnail(path);
     }
-    Ok(Outgoing { kind, mime, data, file_name, width, height, seconds: 0, thumbnail, waveform: None })
+    Ok(Outgoing {
+        source: Some(path.to_path_buf()),
+        kind,
+        mime,
+        data,
+        file_name,
+        width,
+        height,
+        seconds: 0,
+        thumbnail,
+        waveform: None,
+    })
 }
 
 fn to_jpeg(img: &image::DynamicImage, quality: u8) -> anyhow::Result<Vec<u8>> {
@@ -337,7 +408,17 @@ fn video_thumbnail(path: &Path) -> Option<Vec<u8>> {
     let mut cmd = std::process::Command::new("ffmpeg");
     cmd.args(["-loglevel", "error", "-ss", "0.5", "-i"])
         .arg(path)
-        .args(["-frames:v", "1", "-vf", "scale=100:-2", "-f", "image2", "-c:v", "mjpeg", "-"]);
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=100:-2",
+            "-f",
+            "image2",
+            "-c:v",
+            "mjpeg",
+            "-",
+        ]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -454,18 +535,28 @@ mod tests {
     /// After a re-upload only the location changes; the key must survive or it can't be decrypted.
     #[test]
     fn with_direct_path_keeps_the_key() {
-        let mut image = wa::message::ImageMessage::default();
-        image.media_key = Some(vec![7; 32]);
-        image.direct_path = Some("/old".into());
-        image.url = Some("https://mmg.whatsapp.net/old".into());
-        let mut msg = wa::Message::default();
-        msg.image_message = image.into();
-        let media = Media { proto: encode(msg), ..serde_json::from_str(r#"{"kind":"Image","mime":"image/jpeg"}"#).unwrap() };
+        let image = wa::message::ImageMessage {
+            media_key: Some(vec![7; 32]),
+            direct_path: Some("/old".into()),
+            url: Some("https://mmg.whatsapp.net/old".into()),
+            ..Default::default()
+        };
+        let msg = wa::Message {
+            image_message: image.into(),
+            ..Default::default()
+        };
+        let media = Media {
+            proto: encode(msg),
+            ..serde_json::from_str(r#"{"kind":"Image","mime":"image/jpeg"}"#).unwrap()
+        };
 
         let proto = with_direct_path(&media, "/new").unwrap();
         let fresh = codec::message_decode(&B64.decode(&proto).unwrap()).unwrap();
         let image = fresh.image_message.as_option().unwrap();
-        assert_eq!((image.direct_path.as_deref(), image.url.as_deref()), (Some("/new"), None));
+        assert_eq!(
+            (image.direct_path.as_deref(), image.url.as_deref()),
+            (Some("/new"), None)
+        );
         assert_eq!(media_key(&Media { proto, ..media }), Some(vec![7; 32]));
     }
 }

@@ -4,7 +4,10 @@
 use crate::media::{self, Outgoing};
 use crate::preview::{Fetched, Preview};
 use crate::reupload::{self, Expired};
-use crate::store::{AppState, Avatar, LinkPreview, Media, MediaKind, Msg, Quote, Status, avatar_dir, is_group, is_masked_number, media_dir, safe_name, strip_device};
+use crate::store::{
+    AppState, Avatar, LinkPreview, Media, MediaKind, Msg, Quote, Status, avatar_dir, is_group,
+    is_masked_number, media_dir, safe_name, strip_device,
+};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -19,20 +22,64 @@ pub type Notify = Arc<dyn Fn() + Send + Sync>;
 pub enum Command {
     /// `reply_to` is the id of the message being answered, if any; `preview` attaches the
     /// preview card of the first link in the text.
-    Send { chat: String, text: String, reply_to: Option<String>, preview: bool },
+    Send {
+        chat: String,
+        text: String,
+        reply_to: Option<String>,
+        preview: bool,
+    },
     /// Build the preview of a link typed in the composer (already marked as loading).
-    FetchPreview { link: String },
-    SendFile { chat: String, path: PathBuf, caption: String, reply_to: Option<String> },
-    SendVoice { chat: String, samples: Vec<f32>, rate: u32, reply_to: Option<String> },
-    Download { chat: String, id: String },
-    FetchAvatar { jid: String },
-    Edit { chat: String, id: String, text: String },
-    DeleteForEveryone { chat: String, id: String },
-    DeleteForMe { chat: String, id: String, from_me: bool, sender: Option<String>, ts: i64 },
+    FetchPreview {
+        link: String,
+    },
+    SendFile {
+        chat: String,
+        path: PathBuf,
+        caption: String,
+        reply_to: Option<String>,
+    },
+    SendVoice {
+        chat: String,
+        samples: Vec<f32>,
+        rate: u32,
+        reply_to: Option<String>,
+    },
+    Download {
+        chat: String,
+        id: String,
+    },
+    FetchAvatar {
+        jid: String,
+    },
+    Edit {
+        chat: String,
+        id: String,
+        text: String,
+    },
+    DeleteForEveryone {
+        chat: String,
+        id: String,
+    },
+    DeleteForMe {
+        chat: String,
+        id: String,
+        from_me: bool,
+        sender: Option<String>,
+        ts: i64,
+    },
     /// Ask the phone to resend `count` messages older than the anchor message.
-    FetchHistory { chat: String, anchor_id: String, anchor_from_me: bool, anchor_ts: i64, count: i32 },
+    FetchHistory {
+        chat: String,
+        anchor_id: String,
+        anchor_from_me: bool,
+        anchor_ts: i64,
+        count: i32,
+    },
     /// (message id, sender jid for group messages)
-    MarkRead { chat: String, ids: Vec<(String, Option<String>)> },
+    MarkRead {
+        chat: String,
+        ids: Vec<(String, Option<String>)>,
+    },
 }
 
 pub fn spawn(state: Shared, repaint: Notify) -> mpsc::UnboundedSender<Command> {
@@ -85,10 +132,15 @@ async fn run(state: Shared, repaint: Notify, mut rx: mpsc::UnboundedReceiver<Com
 /// The protocol store (device keys, sessions). Chats live separately in chats.json.
 fn session_files() -> Vec<PathBuf> {
     let dir = crate::store::data_dir();
-    ["whatsapp.db", "whatsapp.db-wal", "whatsapp.db-shm", "whatsapp.db-journal"]
-        .iter()
-        .map(|f| dir.join(f))
-        .collect()
+    [
+        "whatsapp.db",
+        "whatsapp.db-wal",
+        "whatsapp.db-shm",
+        "whatsapp.db-journal",
+    ]
+    .iter()
+    .map(|f| dir.join(f))
+    .collect()
 }
 
 fn wipe_session() {
@@ -158,76 +210,106 @@ async fn session(
             }
         };
         let Some(cmd) = cmd else { return false };
-                let client = client.clone();
-                let state = state.clone();
-                let repaint = repaint.clone();
-                let avatar_limit = avatar_limit.clone();
-                let download_limit = download_limit.clone();
-                tokio::spawn(async move {
-                    match cmd {
-                        Command::Send { chat, text, reply_to, preview } => {
-                            send_text(&client, &state, &repaint, chat, text, reply_to, preview).await
-                        }
-                        Command::FetchPreview { link } => fetch_preview(&state, link).await,
-                        Command::SendFile { chat, path, caption, reply_to } => {
-                            let prepared = tokio::task::spawn_blocking(move || {
-                                let r = media::prepare_file(&path);
-                                (r, path)
-                            })
-                            .await;
-                            match prepared {
-                                Ok((Ok(o), path)) => {
-                                    send_media(&client, &state, &repaint, chat, o, caption, Some(path), reply_to).await
-                                }
-                                Ok((Err(e), _)) => toast(&state, format!("Could not read file: {e}")),
-                                Err(e) => toast(&state, format!("Could not read file: {e}")),
-                            }
-                        }
-                        Command::SendVoice { chat, samples, rate, reply_to } => {
-                            match tokio::task::spawn_blocking(move || crate::audio::encode_voice(&samples, rate)).await {
-                                Ok(Ok((data, seconds, waveform))) => {
-                                    let o = Outgoing {
-                                        kind: MediaKind::Voice,
-                                        mime: "audio/ogg; codecs=opus".into(),
-                                        data,
-                                        file_name: "voice.ogg".into(),
-                                        width: 0,
-                                        height: 0,
-                                        seconds,
-                                        thumbnail: None,
-                                        waveform: Some(waveform),
-                                    };
-                                    send_media(&client, &state, &repaint, chat, o, String::new(), None, reply_to).await
-                                }
-                                Ok(Err(e)) => toast(&state, format!("Could not encode audio: {e}")),
-                                Err(e) => toast(&state, format!("Could not encode audio: {e}")),
-                            }
-                        }
-                        Command::Download { chat, id } => {
-                            download(&client, &state, &repaint, &download_limit, chat, id).await
-                        }
-                        Command::FetchAvatar { jid } => {
-                            let _permit = avatar_limit.acquire().await;
-                            fetch_avatar(&client, &state, jid).await
-                        }
-                        Command::MarkRead { chat, ids } => mark_read(&client, chat, ids).await,
-                        Command::FetchHistory { chat, anchor_id, anchor_from_me, anchor_ts, count } => {
-                            let Ok(jid) = chat.parse::<Jid>() else { return };
-                            if let Err(e) = client
-                                .fetch_message_history(&jid, &anchor_id, anchor_from_me, anchor_ts * 1000, count)
-                                .await
-                            {
-                                log::warn!("history request failed: {e}");
-                            }
-                        }
-                        Command::Edit { chat, id, text } => edit(&client, &state, chat, id, text).await,
-                        Command::DeleteForEveryone { chat, id } => delete_for_everyone(&client, &state, chat, id).await,
-                        Command::DeleteForMe { chat, id, from_me, sender, ts } => {
-                            delete_for_me(&client, &state, chat, id, from_me, sender, ts).await
-                        }
+        let client = client.clone();
+        let state = state.clone();
+        let repaint = repaint.clone();
+        let avatar_limit = avatar_limit.clone();
+        let download_limit = download_limit.clone();
+        tokio::spawn(async move {
+            match cmd {
+                Command::Send {
+                    chat,
+                    text,
+                    reply_to,
+                    preview,
+                } => send_text(&client, &state, &repaint, chat, text, reply_to, preview).await,
+                Command::FetchPreview { link } => fetch_preview(&state, link).await,
+                Command::SendFile {
+                    chat,
+                    path,
+                    caption,
+                    reply_to,
+                } => match tokio::task::spawn_blocking(move || media::prepare_file(&path)).await {
+                    Ok(Ok(o)) => {
+                        send_media(&client, &state, &repaint, chat, o, caption, reply_to).await
                     }
-                    repaint();
-                });
+                    Ok(Err(e)) => toast(&state, format!("Could not read file: {e}")),
+                    Err(e) => toast(&state, format!("Could not read file: {e}")),
+                },
+                Command::SendVoice {
+                    chat,
+                    samples,
+                    rate,
+                    reply_to,
+                } => {
+                    match tokio::task::spawn_blocking(move || {
+                        crate::audio::encode_voice(&samples, rate)
+                    })
+                    .await
+                    {
+                        Ok(Ok((data, seconds, waveform))) => {
+                            let o = Outgoing {
+                                source: None,
+                                kind: MediaKind::Voice,
+                                mime: "audio/ogg; codecs=opus".into(),
+                                data,
+                                file_name: "voice.ogg".into(),
+                                width: 0,
+                                height: 0,
+                                seconds,
+                                thumbnail: None,
+                                waveform: Some(waveform),
+                            };
+                            send_media(&client, &state, &repaint, chat, o, String::new(), reply_to)
+                                .await
+                        }
+                        Ok(Err(e)) => toast(&state, format!("Could not encode audio: {e}")),
+                        Err(e) => toast(&state, format!("Could not encode audio: {e}")),
+                    }
+                }
+                Command::Download { chat, id } => {
+                    download(&client, &state, &repaint, &download_limit, chat, id).await
+                }
+                Command::FetchAvatar { jid } => {
+                    let _permit = avatar_limit.acquire().await;
+                    fetch_avatar(&client, &state, jid).await
+                }
+                Command::MarkRead { chat, ids } => mark_read(&client, chat, ids).await,
+                Command::FetchHistory {
+                    chat,
+                    anchor_id,
+                    anchor_from_me,
+                    anchor_ts,
+                    count,
+                } => {
+                    let Ok(jid) = chat.parse::<Jid>() else { return };
+                    if let Err(e) = client
+                        .fetch_message_history(
+                            &jid,
+                            &anchor_id,
+                            anchor_from_me,
+                            anchor_ts * 1000,
+                            count,
+                        )
+                        .await
+                    {
+                        log::warn!("history request failed: {e}");
+                    }
+                }
+                Command::Edit { chat, id, text } => edit(&client, &state, chat, id, text).await,
+                Command::DeleteForEveryone { chat, id } => {
+                    delete_for_everyone(&client, &state, chat, id).await
+                }
+                Command::DeleteForMe {
+                    chat,
+                    id,
+                    from_me,
+                    sender,
+                    ts,
+                } => delete_for_me(&client, &state, chat, id, from_me, sender, ts).await,
+            }
+            repaint();
+        });
     }
 }
 
@@ -236,7 +318,10 @@ fn now_ts() -> i64 {
 }
 
 fn local_id() -> String {
-    format!("local-{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0))
+    format!(
+        "local-{}",
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    )
 }
 
 /// Replace the optimistic local id with the server id (or mark as failed).
@@ -255,7 +340,14 @@ fn finish_send(state: &Shared, chat: &str, local_id: &str, result: Result<String
 /// (quoting the original like WhatsApp Web does) and the quote for the local echo.
 fn reply_context(st: &AppState, chat: &str, id: &str) -> Option<(wa::ContextInfo, Quote)> {
     let chat = st.canonical(chat);
-    let orig = st.data.chats.get(&chat)?.messages.iter().rev().find(|m| m.id == id)?;
+    let orig = st
+        .data
+        .chats
+        .get(&chat)?
+        .messages
+        .iter()
+        .rev()
+        .find(|m| m.id == id)?;
     if orig.id.starts_with("local-") || orig.deleted {
         return None;
     }
@@ -264,7 +356,12 @@ fn reply_context(st: &AppState, chat: &str, id: &str) -> Option<(wa::ContextInfo
         _ => wa::Message::text(&orig.text),
     };
     let participant = if orig.from_me {
-        st.data.me.iter().find(|j| j.ends_with("@s.whatsapp.net")).or(st.data.me.first()).cloned()
+        st.data
+            .me
+            .iter()
+            .find(|j| j.ends_with("@s.whatsapp.net"))
+            .or(st.data.me.first())
+            .cloned()
     } else if is_group(&chat) {
         orig.sender_jid.clone()
     } else {
@@ -273,7 +370,9 @@ fn reply_context(st: &AppState, chat: &str, id: &str) -> Option<(wa::ContextInfo
     let context = wa::ContextInfo {
         stanza_id: Some(id.to_string()),
         participant: participant.clone(),
-        quoted_message: whatsapp_rust::waproto::buffa::MessageField::from_box(body.prepare_for_quote()),
+        quoted_message: whatsapp_rust::waproto::buffa::MessageField::from_box(
+            body.prepare_for_quote(),
+        ),
         ..Default::default()
     };
     let quote = Quote {
@@ -307,10 +406,26 @@ async fn send_text(
     let id = local_id();
     state.lock().unwrap().push_message(
         &chat,
-        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: text.clone(), ts: now_ts(), media: None, edited: false, deleted: false, quote, link: None },
+        Msg {
+            id: id.clone(),
+            from_me: true,
+            sender_jid: None,
+            sender: None,
+            text: text.clone(),
+            ts: now_ts(),
+            media: None,
+            edited: false,
+            deleted: false,
+            quote,
+            link: None,
+        },
         false,
     );
-    let link = if preview { crate::preview::first_link(&text).map(str::to_string) } else { None };
+    let link = if preview {
+        crate::preview::first_link(&text).map(str::to_string)
+    } else {
+        None
+    };
     let fetched = match link {
         Some(l) => wait_preview(state, &l).await,
         None => None,
@@ -321,7 +436,12 @@ async fn send_text(
             None => wa::Message::text(&text),
         };
         let res = client.send_message(jid, body).await;
-        return finish_send(state, &chat, &id, res.map(|r| r.message_id).map_err(|e| e.to_string()));
+        return finish_send(
+            state,
+            &chat,
+            &id,
+            res.map(|r| r.message_id).map_err(|e| e.to_string()),
+        );
     };
 
     // Show the card on our copy right away, while the thumbnail uploads.
@@ -346,13 +466,20 @@ async fn send_text(
         title: Some(f.title.clone()).filter(|s| !s.is_empty()),
         description: Some(f.description.clone()).filter(|s| !s.is_empty()),
         jpeg_thumbnail: f.thumb.clone(),
-        preview_type: Some(wa::message::extended_text_message::PreviewType::NONE.into()),
+        preview_type: Some(wa::message::extended_text_message::PreviewType::NONE),
         context_info: context.map(MessageField::some).unwrap_or_default(),
         ..Default::default()
     };
     // The large thumbnail goes up like media, encrypted; phones show it as a big card.
     if let Some((hq, w, h)) = &f.hq {
-        match client.upload(hq.clone(), whatsapp_rust::download::MediaType::LinkThumbnail, UploadOptions::default()).await {
+        match client
+            .upload(
+                hq.clone(),
+                whatsapp_rust::download::MediaType::LinkThumbnail,
+                UploadOptions::default(),
+            )
+            .await
+        {
             Ok(up) => {
                 ext.thumbnail_direct_path = Some(up.direct_path);
                 ext.thumbnail_sha256 = Some(up.file_sha256.to_vec());
@@ -365,9 +492,17 @@ async fn send_text(
             Err(e) => log::warn!("link thumbnail upload failed, sending the small one only: {e}"),
         }
     }
-    let body = wa::Message { extended_text_message: MessageField::some(ext), ..Default::default() };
+    let body = wa::Message {
+        extended_text_message: MessageField::some(ext),
+        ..Default::default()
+    };
     let res = client.send_message(jid, body).await;
-    finish_send(state, &chat, &id, res.map(|r| r.message_id).map_err(|e| e.to_string()));
+    finish_send(
+        state,
+        &chat,
+        &id,
+        res.map(|r| r.message_id).map_err(|e| e.to_string()),
+    );
 }
 
 /// Mark `link` as loading and build its preview, unless it is already known.
@@ -423,7 +558,6 @@ async fn send_media(
     chat: String,
     o: Outgoing,
     caption: String,
-    source: Option<PathBuf>,
     reply_to: Option<String>,
 ) {
     let jid: Jid = match chat.parse() {
@@ -451,7 +585,7 @@ async fn send_media(
     let local = if std::fs::write(&local, &o.data).is_ok() {
         Some(local.to_string_lossy().into_owned())
     } else {
-        source.map(|p| p.to_string_lossy().into_owned())
+        o.source.as_ref().map(|p| p.to_string_lossy().into_owned())
     };
     media.local = local;
     if let Some(t) = &o.thumbnail {
@@ -462,7 +596,19 @@ async fn send_media(
     }
     state.lock().unwrap().push_message(
         &chat,
-        Msg { id: id.clone(), from_me: true, sender_jid: None, sender: None, text: caption.clone(), ts: now_ts(), media: Some(media), edited: false, deleted: false, quote, link: None },
+        Msg {
+            id: id.clone(),
+            from_me: true,
+            sender_jid: None,
+            sender: None,
+            text: caption.clone(),
+            ts: now_ts(),
+            media: Some(media),
+            edited: false,
+            deleted: false,
+            quote,
+            link: None,
+        },
         false,
     );
     {
@@ -473,7 +619,11 @@ async fn send_media(
 
     let result = async {
         let up = client
-            .upload(o.data.clone(), media::media_type(o.kind), UploadOptions::default())
+            .upload(
+                o.data.clone(),
+                media::media_type(o.kind),
+                UploadOptions::default(),
+            )
             .await
             .map_err(|e| format!("upload failed: {e}"))?;
         let mut msg = media::build_message(&o, &up, &caption);
@@ -481,7 +631,10 @@ async fn send_media(
         if let Some(c) = context {
             msg.set_context_info(c);
         }
-        let sent = client.send_message(jid, msg).await.map_err(|e| e.to_string())?;
+        let sent = client
+            .send_message(jid, msg)
+            .await
+            .map_err(|e| e.to_string())?;
         Ok::<_, String>((sent.message_id, proto))
     }
     .await;
@@ -498,14 +651,23 @@ async fn send_media(
     finish_send(state, &chat, &id, result.map(|r| r.0));
 }
 
-async fn download(client: &Client, state: &Shared, repaint: &Notify, limit: &Semaphore, chat: String, id: String) {
+async fn download(
+    client: &Client,
+    state: &Shared,
+    repaint: &Notify,
+    limit: &Semaphore,
+    chat: String,
+    id: String,
+) {
     let permit = limit.acquire().await;
     let (media, from_me, sender) = {
         let mut st = state.lock().unwrap();
         if st.downloading.contains(&id) {
             return;
         }
-        let Some(m) = st.find_msg_mut(&chat, &id) else { return };
+        let Some(m) = st.find_msg_mut(&chat, &id) else {
+            return;
+        };
         let Some(media) = m.media.clone() else { return };
         let (from_me, sender) = (m.from_me, m.sender_jid.clone());
         if media.proto.is_empty() {
@@ -518,18 +680,31 @@ async fn download(client: &Client, state: &Shared, repaint: &Notify, limit: &Sem
         Ok(path) => Ok(path),
         // Only an expired reference is worth a re-upload; other errors (network) are shown as is.
         Err(e) if media::is_expired(&e) => {
-            log::info!("media of {id} expired on the CDN ({e}), asking the phone to upload it again");
+            log::info!(
+                "media of {id} expired on the CDN ({e}), asking the phone to upload it again"
+            );
             // The phone can take a while: let other downloads through and tell the user.
             drop(permit);
             state.lock().unwrap().asking_phone.insert(id.clone());
             repaint();
-            let fresh = reupload(client, state, &chat, &id, &media, from_me, sender.as_deref()).await;
+            let fresh = reupload(
+                client,
+                state,
+                &chat,
+                &id,
+                &media,
+                from_me,
+                sender.as_deref(),
+            )
+            .await;
             state.lock().unwrap().asking_phone.remove(&id);
             repaint();
             match fresh {
                 Ok(fresh) => {
                     let _permit = limit.acquire().await;
-                    media::download(client, &id, &fresh).await.map_err(|e| format!("Download failed: {e}"))
+                    media::download(client, &id, &fresh)
+                        .await
+                        .map_err(|e| format!("Download failed: {e}"))
                 }
                 Err(msg) => Err(msg),
             }
@@ -566,9 +741,18 @@ async fn reupload(
     from_me: bool,
     sender: Option<&str>,
 ) -> Result<Media, String> {
-    let Some(media_key) = media::media_key(media) else { return Err("Download failed: the media has no key".into()) };
+    let Some(media_key) = media::media_key(media) else {
+        return Err("Download failed: the media has no key".into());
+    };
     let chat_lid = state.lock().unwrap().lid_of(chat);
-    let expired = Expired { id, chat, chat_lid: chat_lid.as_deref(), from_me, sender, media_key: &media_key };
+    let expired = Expired {
+        id,
+        chat,
+        chat_lid: chat_lid.as_deref(),
+        from_me,
+        sender,
+        media_key: &media_key,
+    };
     let direct_path = reupload::request(client, &expired).await?;
     log::info!("phone uploaded the media of {id} again");
     let Some(proto) = media::with_direct_path(media, &direct_path) else {
@@ -581,7 +765,10 @@ async fn reupload(
         stored.proto = proto.clone();
     }
     st.dirty = true;
-    Ok(Media { proto, ..media.clone() })
+    Ok(Media {
+        proto,
+        ..media.clone()
+    })
 }
 
 async fn fetch_avatar(client: &Client, state: &Shared, jid: String) {
@@ -602,7 +789,9 @@ async fn fetch_avatar(client: &Client, state: &Shared, jid: String) {
     if fresh(&none_marker) {
         return set(Avatar::None);
     }
-    let Ok(j) = jid.parse::<Jid>() else { return set(Avatar::None) };
+    let Ok(j) = jid.parse::<Jid>() else {
+        return set(Avatar::None);
+    };
     match client.contacts().get_profile_picture(&j, true).await {
         Ok(Some(pic)) if !pic.url.is_empty() => {
             let url = pic.url.clone();
@@ -638,11 +827,16 @@ async fn edit(client: &Client, state: &Shared, chat: String, id: String, text: S
     let Ok(jid) = chat.parse::<Jid>() else { return };
     let old = {
         let mut st = state.lock().unwrap();
-        let old = st.find_msg_mut(&chat, &id).map(|m| (m.text.clone(), m.edited));
+        let old = st
+            .find_msg_mut(&chat, &id)
+            .map(|m| (m.text.clone(), m.edited));
         st.apply_edit(&chat, &id, &text);
         old
     };
-    if let Err(e) = client.edit_message(jid, id.clone(), wa::Message::text(&text)).await {
+    if let Err(e) = client
+        .edit_message(jid, id.clone(), wa::Message::text(&text))
+        .await
+    {
         // Roll back the optimistic edit.
         let mut st = state.lock().unwrap();
         if let (Some(m), Some((t, edited))) = (st.find_msg_mut(&chat, &id), old) {
@@ -655,13 +849,24 @@ async fn edit(client: &Client, state: &Shared, chat: String, id: String, text: S
 
 async fn delete_for_everyone(client: &Client, state: &Shared, chat: String, id: String) {
     let Ok(jid) = chat.parse::<Jid>() else { return };
-    match client.revoke_message(jid, id.clone(), whatsapp_rust::send::RevokeType::Sender).await {
+    match client
+        .revoke_message(jid, id.clone(), whatsapp_rust::send::RevokeType::Sender)
+        .await
+    {
         Ok(()) => state.lock().unwrap().apply_revoke(&chat, &id),
         Err(e) => toast(state, format!("Could not delete message: {e}")),
     }
 }
 
-async fn delete_for_me(client: &Client, state: &Shared, chat: String, id: String, from_me: bool, sender: Option<String>, ts: i64) {
+async fn delete_for_me(
+    client: &Client,
+    state: &Shared,
+    chat: String,
+    id: String,
+    from_me: bool,
+    sender: Option<String>,
+    ts: i64,
+) {
     // Remove locally right away; also sync the deletion to your other devices.
     state.lock().unwrap().remove_message(&chat, &id);
     if id.starts_with("local-") {
@@ -669,13 +874,19 @@ async fn delete_for_me(client: &Client, state: &Shared, chat: String, id: String
     }
     let Ok(jid) = chat.parse::<Jid>() else { return };
     let sender = sender.and_then(|s| s.parse::<Jid>().ok());
-    if let Err(e) = client.chat_actions().delete_message_for_me(&jid, sender.as_ref(), &id, from_me, true, Some(ts)).await {
+    if let Err(e) = client
+        .chat_actions()
+        .delete_message_for_me(&jid, sender.as_ref(), &id, from_me, true, Some(ts))
+        .await
+    {
         log::warn!("delete for me sync failed: {e}");
     }
 }
 
 async fn mark_read(client: &Client, chat: String, ids: Vec<(String, Option<String>)>) {
-    let Ok(chat_jid) = chat.parse::<Jid>() else { return };
+    let Ok(chat_jid) = chat.parse::<Jid>() else {
+        return;
+    };
     // Read receipts are grouped per sender (required for groups).
     let mut by_sender: std::collections::HashMap<Option<String>, Vec<String>> = Default::default();
     for (id, sender) in ids {
@@ -684,7 +895,10 @@ async fn mark_read(client: &Client, chat: String, ids: Vec<(String, Option<Strin
     for (sender, ids) in by_sender {
         let sender_jid = sender.and_then(|s| s.parse::<Jid>().ok());
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
-        if let Err(e) = client.mark_as_read(&chat_jid, sender_jid.as_ref(), &refs).await {
+        if let Err(e) = client
+            .mark_as_read(&chat_jid, sender_jid.as_ref(), &refs)
+            .await
+        {
             log::warn!("mark_as_read failed: {e}");
         }
     }
@@ -713,7 +927,11 @@ async fn handle_event(state: &Shared, event: &Event, client: &Arc<Client>) {
         Event::Connected(_) => {
             {
                 let mut st = state.lock().unwrap();
-                let me: Vec<String> = [client.pn(), client.lid()].into_iter().flatten().map(|j| strip_device(&j.to_string())).collect();
+                let me: Vec<String> = [client.pn(), client.lid()]
+                    .into_iter()
+                    .flatten()
+                    .map(|j| strip_device(&j.to_string()))
+                    .collect();
                 if !me.is_empty() && st.data.me != me {
                     st.data.me = me;
                     st.dirty = true;
@@ -775,11 +993,18 @@ async fn handle_event(state: &Shared, event: &Event, client: &Arc<Client>) {
             if let (Some(lid), Some(pn)) = (&a.lid_jid, &a.pn_jid) {
                 st.add_lid_mapping(lid, pn);
             }
-            let name = a.full_name.as_deref().or(a.first_name.as_deref()).unwrap_or("");
+            let name = a
+                .full_name
+                .as_deref()
+                .or(a.first_name.as_deref())
+                .unwrap_or("");
             st.set_name(&c.jid.to_string(), name, true);
         }
         Event::PushNameUpdate(p) => {
-            state.lock().unwrap().set_name(&p.jid.to_string(), &p.new_push_name, false);
+            state
+                .lock()
+                .unwrap()
+                .set_name(&p.jid.to_string(), &p.new_push_name, false);
         }
         _ => {}
     }
@@ -799,7 +1024,10 @@ fn content(message: &wa::Message, id: &str) -> Option<(String, Option<Media>)> {
         return Some(("📍 Location".into(), None));
     }
     if let Some(m) = base.contact_message.as_option() {
-        return Some((format!("👤 {}", m.display_name.as_deref().unwrap_or("Contact")), None));
+        return Some((
+            format!("👤 {}", m.display_name.as_deref().unwrap_or("Contact")),
+            None,
+        ));
     }
     None
 }
@@ -840,7 +1068,11 @@ fn quote_of(message: &wa::Message, id: &str) -> Option<Quote> {
     let (text, media) = content(quoted, &format!("{id}.quote")).unwrap_or_default();
     Some(Quote {
         id: quoted_id,
-        sender_jid: ctx.participant.as_deref().filter(|s| !s.is_empty()).map(strip_device),
+        sender_jid: ctx
+            .participant
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .map(strip_device),
         text,
         kind: media.as_ref().map(|m| m.kind),
         seconds: media.as_ref().map_or(0, |m| m.seconds),
@@ -851,7 +1083,10 @@ fn quote_of(message: &wa::Message, id: &str) -> Option<Quote> {
 
 /// The link preview card the sender attached to a text message, if any.
 fn link_of(message: &wa::Message, id: &str) -> Option<LinkPreview> {
-    let m = message.get_base_message().extended_text_message.as_option()?;
+    let m = message
+        .get_base_message()
+        .extended_text_message
+        .as_option()?;
     let clean = |s: &Option<String>| s.as_deref().unwrap_or_default().trim().to_string();
     let url = clean(&m.matched_text);
     let (title, description) = (clean(&m.title), clean(&m.description));
@@ -860,20 +1095,37 @@ fn link_of(message: &wa::Message, id: &str) -> Option<LinkPreview> {
         return None;
     }
     let thumb = media::write_thumb(&format!("{id}.link"), &m.jpeg_thumbnail, "jpg");
-    let wide = thumb.as_ref().and_then(|p| image::image_dimensions(p).ok()).is_some_and(|(w, h)| w * 10 >= h * 13);
-    Some(LinkPreview { url, title, description, thumb, wide })
+    let wide = thumb
+        .as_ref()
+        .and_then(|p| image::image_dimensions(p).ok())
+        .is_some_and(|(w, h)| w * 10 >= h * 13);
+    Some(LinkPreview {
+        url,
+        title,
+        description,
+        thumb,
+        wide,
+    })
 }
 
 /// Handles edits and "deleted for everyone". Returns true if the message was one.
 fn apply_protocol(st: &mut AppState, chat: &str, message: &wa::Message) -> bool {
     use wa::message::protocol_message::Type;
-    let Some(p) = message.get_base_message().protocol_message.as_option() else { return false };
-    let Some(target) = p.key.as_option().and_then(|k| k.id.clone()) else { return true };
+    let Some(p) = message.get_base_message().protocol_message.as_option() else {
+        return false;
+    };
+    let Some(target) = p.key.as_option().and_then(|k| k.id.clone()) else {
+        return true;
+    };
     match p.r#type {
         Some(Type::REVOKE) => st.apply_revoke(chat, &target),
         Some(Type::MESSAGE_EDIT) => {
             if let Some(new) = p.edited_message.as_option() {
-                let text = new.text_content().or_else(|| new.get_caption()).unwrap_or_default().to_string();
+                let text = new
+                    .text_content()
+                    .or_else(|| new.get_caption())
+                    .unwrap_or_default()
+                    .to_string();
                 st.apply_edit(chat, &target, &text);
                 // The edited text carries its own preview (or none if the link was removed).
                 let link = link_of(new, &format!("{target}.edit"));
@@ -893,14 +1145,20 @@ fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo) {
         return;
     }
     let id = info.id.to_string();
-    let Some((text, media)) = content(message, &id) else { return };
+    let Some((text, media)) = content(message, &id) else {
+        return;
+    };
     let src = &info.source;
     let chat = src.chat.to_string();
     let sender = strip_device(&src.sender.to_string());
 
     // Learn LID <-> phone number pairs so DMs don't split into two chats.
     if !src.is_group {
-        let alt = if src.is_from_me { &src.recipient_alt } else { &src.sender_alt };
+        let alt = if src.is_from_me {
+            &src.recipient_alt
+        } else {
+            &src.sender_alt
+        };
         if let Some(alt) = alt {
             let (a, b) = (chat.clone(), alt.to_string());
             if a.ends_with("@lid") {
@@ -950,23 +1208,37 @@ fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
         }
         let group = is_group(&chat_jid);
         for hm in &conv.messages {
-            let Some(wmi) = hm.message.as_option() else { continue };
-            let Some(key) = wmi.key.as_option() else { continue };
-            let Some(inner) = wmi.message.as_option() else { continue };
+            let Some(wmi) = hm.message.as_option() else {
+                continue;
+            };
+            let Some(key) = wmi.key.as_option() else {
+                continue;
+            };
+            let Some(inner) = wmi.message.as_option() else {
+                continue;
+            };
             if apply_protocol(st, &chat_jid, inner) {
                 continue;
             }
             let id = key.id.clone().unwrap_or_default();
-            let Some((text, media)) = content(inner, &id) else { continue };
+            let Some((text, media)) = content(inner, &id) else {
+                continue;
+            };
             let from_me = key.from_me.unwrap_or(false);
             let sender_jid = if group {
-                key.participant.clone().or_else(|| wmi.participant.clone()).map(|s| strip_device(&s))
+                key.participant
+                    .clone()
+                    .or_else(|| wmi.participant.clone())
+                    .map(|s| strip_device(&s))
             } else {
                 None
             };
             if let (Some(s), Some(n)) = (&sender_jid, &wmi.push_name) {
                 st.set_name(s, n, false);
-            } else if !group && !from_me && let Some(n) = &wmi.push_name {
+            } else if !group
+                && !from_me
+                && let Some(n) = &wmi.push_name
+            {
                 // In 1:1 chats the sender is the chat itself.
                 st.set_name(&chat_jid, n, false);
             }
@@ -985,7 +1257,10 @@ fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
             };
             st.push_message(&chat_jid, msg, false);
         }
-        let ts = conv.conversation_timestamp.or(conv.last_msg_timestamp).unwrap_or(0) as i64;
+        let ts = conv
+            .conversation_timestamp
+            .or(conv.last_msg_timestamp)
+            .unwrap_or(0) as i64;
         let chat = st.chat_mut(&chat_jid);
         chat.last_ts = chat.last_ts.max(ts);
         chat.unread = conv.unread_count.unwrap_or(chat.unread);

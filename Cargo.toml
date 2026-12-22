@@ -41,3 +41,11 @@ lto = "thin"
 codegen-units = 1
 strip = true
 panic = "abort"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
