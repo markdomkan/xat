@@ -17,6 +17,22 @@ Requires stable Rust (`rustup`).
 
 On first launch, scan the QR code from your phone: WhatsApp → Settings → Linked devices → Link a device.
 
+## Releases and updates
+
+`version` in `Cargo.toml` is the version of both apps. The **Release** workflow (manual, from `main`) builds that version, and publishes it in GitHub Releases. Installed apps look there: Sparkle on macOS, [Velopack](https://velopack.io) on Windows. The **Windows** workflow only makes a test build, and publishes nothing.
+
+macOS only accepts updates signed with our Sparkle key. To set it up once, on the Mac:
+
+1. Run `./macos/build.sh --no-install`, then `macos/.build/artifacts/sparkle/Sparkle/bin/generate_keys`. It keeps the private key in the login keychain and prints the public key.
+2. Save the public key in `macos/sparkle-public-key.txt` and commit it.
+3. Export the private key with `generate_keys -x <file>`, save its content as the `SPARKLE_PRIVATE_KEY` secret of the repository, and delete the file. Keep the keychain copy: without the key, installed apps cannot update.
+
+Without the public key, the macOS app is built without updates.
+
+The apps have no paid certificate, so the first install shows a warning on both systems. On macOS, permissions such as the microphone can be asked for again after an update.
+
+To test a Windows update without publishing it, set `XAT_UPDATE_FEED` to a folder with the output of `vpk pack`. `windows/test-update.ps1` does the whole cycle.
+
 ## App icon
 
 `assets/icon.svg` is the flat master. macOS uses the layered `macos/AppIcon.icon` (open it with Icon Composer), with its own dark variant; Windows uses `windows/Xat/Xat.ico` (16 to 24 px have a simplified drawing) and `TitleIcon.png` in the title bar. After changing the drawing, update all of them.
