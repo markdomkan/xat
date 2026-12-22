@@ -75,9 +75,10 @@ struct ConversationView: View {
         }
         .quickLookPreview($model.preview)
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            let composer = model.composer
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
-                    if let url { Task { @MainActor in model.composer.attachments.append(url) } }
+                    if let url { Task { @MainActor in composer.attachments.append(url) } }
                 }
             }
             return true
