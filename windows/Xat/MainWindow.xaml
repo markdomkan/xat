@@ -58,8 +58,15 @@
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <AutoSuggestBox Text="{x:Bind Model.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Search" QueryIcon="Find" Margin="4,0" />
-        <InfoBar Grid.Row="1" IsClosable="False" IsOpen="{x:Bind Model.HasStatusMessage, Mode=OneWay}" Message="{x:Bind Model.StatusMessage, Mode=OneWay}"
-                 Severity="{x:Bind local:Ui.StatusSeverity(Model.IsDisconnected), Mode=OneWay}" Margin="4,0" />
+        <StackPanel Grid.Row="1" Spacing="8">
+          <InfoBar IsClosable="False" IsOpen="{x:Bind Model.HasStatusMessage, Mode=OneWay}" Message="{x:Bind Model.StatusMessage, Mode=OneWay}"
+                   Severity="{x:Bind local:Ui.StatusSeverity(Model.IsDisconnected), Mode=OneWay}" Margin="4,0" />
+          <InfoBar x:Name="UpdateBar" IsOpen="False" Severity="Success" Margin="4,0">
+            <InfoBar.ActionButton>
+              <Button Content="Restart" Click="OnRestartToUpdate" />
+            </InfoBar.ActionButton>
+          </InfoBar>
+        </StackPanel>
         <ListView x:Name="ChatList" Grid.Row="2" ItemsSource="{x:Bind Model.Chats}" SelectionMode="Single"
                   SelectionChanged="OnChatSelected" ContainerContentChanging="OnChatContainerChanging">
           <ListView.ItemTemplate>

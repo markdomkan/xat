@@ -44,6 +44,7 @@ sealed class Listener(DispatcherQueue queue) : CoreListener
 /// dialogs, menus, focus, scrolling and drag and drop.
 public sealed partial class MainWindow : Window
 {
+    readonly Updates updates = new();
     string? shownQr;
 
     public MainViewModel Model { get; }
@@ -74,6 +75,19 @@ public sealed partial class MainWindow : Window
 
         listener.Refresh = Model.Refresh;
         Model.Refresh();
+
+        updates.Ready += version => DispatcherQueue.TryEnqueue(() =>
+        {
+            UpdateBar.Message = $"Xat {version} is ready to install.";
+            UpdateBar.IsOpen = true;
+        });
+        updates.Start();
+    }
+
+    void OnRestartToUpdate(object sender, RoutedEventArgs e)
+    {
+        Model.Save();
+        updates.Restart();
     }
 
     void OnModelChanged(string? property)

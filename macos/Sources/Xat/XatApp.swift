@@ -1,10 +1,12 @@
 import AppKit
+import Sparkle
 import SwiftUI
 
 @main
 struct XatApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @State private var model = AppModel.live { NSWorkspace.shared.open($0) }
+    private let updater = Updates.controller
 
     var body: some Scene {
         // A single main window: closing it keeps Xat running (connected, receiving
@@ -16,6 +18,11 @@ struct XatApp: App {
         }
         .defaultSize(width: 1100, height: 720)
         .commands {
+            CommandGroup(after: .appInfo) {
+                if let updater {
+                    Button("Check for Updates…") { updater.checkForUpdates(nil) }
+                }
+            }
             // Same commands WhatsApp (Chat menu) and Messages (Edit menu) offer.
             CommandMenu("Chat") {
                 Button("Reply to Last Message") { model.replyToLast() }
