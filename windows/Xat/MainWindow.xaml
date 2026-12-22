@@ -12,11 +12,27 @@
     </Grid.RowDefinitions>
 
     <!-- Title bar (content extends into it, Mica behind) -->
-    <Grid x:Name="AppTitleBar" Padding="16,0,0,0">
-      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-        <Image Source="ms-appx:///TitleIcon.png" Width="16" Height="16" />
-        <TextBlock Text="Xat" Style="{StaticResource CaptionTextBlockStyle}" />
-      </StackPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <!-- Outside AppTitleBar: that part only drags the window and gets no clicks. It never takes the focus from the text box. -->
+      <Button Visibility="{x:Bind Model.IsReady, Mode=OneWay}" Click="{x:Bind Model.ToggleSidebar}" AllowFocusOnInteraction="False"
+              Width="40" Height="32" Margin="8,0,0,0" Padding="0" VerticalAlignment="Center" Background="Transparent" BorderThickness="0"
+              AutomationProperties.Name="{x:Bind local:Ui.SidebarTip(Model.IsSidebarVisible), Mode=OneWay}"
+              ToolTipService.ToolTip="{x:Bind local:Ui.SidebarTip(Model.IsSidebarVisible), Mode=OneWay}">
+        <Button.KeyboardAccelerators>
+          <KeyboardAccelerator Key="B" Modifiers="Control" />
+        </Button.KeyboardAccelerators>
+        <FontIcon Glyph="&#xE700;" FontSize="16" />
+      </Button>
+      <Grid x:Name="AppTitleBar" Grid.Column="1" Padding="12,0,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <Image Source="ms-appx:///TitleIcon.png" Width="16" Height="16" />
+          <TextBlock Text="Xat" Style="{StaticResource CaptionTextBlockStyle}" />
+        </StackPanel>
+      </Grid>
     </Grid>
 
     <!-- Starting / logged out -->
@@ -46,12 +62,12 @@
     <!-- Main split view -->
     <Grid Grid.Row="1" Visibility="{x:Bind Model.IsReady, Mode=OneWay}">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="340" MinWidth="260" />
+        <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
 
       <!-- Sidebar -->
-      <Grid Padding="8,0,4,8" RowSpacing="8">
+      <Grid Width="340" Visibility="{x:Bind Model.IsSidebarVisible, Mode=OneWay}" Padding="8,0,4,8" RowSpacing="8">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />

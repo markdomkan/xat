@@ -51,6 +51,7 @@ public static class Ui
     public static InfoBarSeverity StatusSeverity(bool disconnected) =>
         disconnected ? InfoBarSeverity.Warning : InfoBarSeverity.Informational;
 
+    public static string SidebarTip(bool visible) => (visible ? "Hide chats" : "Show chats") + " (Ctrl+B)";
     public static string PlayGlyph(bool playing) => playing ? "\uE769" : "\uE768";
     public static string SendGlyph(bool editing) => editing ? "\uE73E" : "\uE724";
     /// Microphone to go on with a paused note, pause otherwise.
