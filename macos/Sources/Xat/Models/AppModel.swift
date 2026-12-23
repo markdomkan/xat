@@ -28,11 +28,13 @@ final class AppModel {
     var preview: URL?
 
     private let core: any WaCoreProtocol
+    private let notifier: (any Notifier)?
     /// Opens a document with its app.
     private let openDocument: (URL) -> Void
 
-    init(core: any WaCoreProtocol, openDocument: @escaping (URL) -> Void) {
+    init(core: any WaCoreProtocol, notifier: (any Notifier)? = nil, openDocument: @escaping (URL) -> Void) {
         self.core = core
+        self.notifier = notifier
         self.openDocument = openDocument
         quickReactions = core.quickReactions()
         composer = ComposerModel(core: core)
@@ -41,9 +43,9 @@ final class AppModel {
     }
 
     /// The model of the real account.
-    static func live(openDocument: @escaping (URL) -> Void) -> AppModel {
+    static func live(notifier: (any Notifier)?, openDocument: @escaping (URL) -> Void) -> AppModel {
         let listener = ChangeListener()
-        let model = AppModel(core: WaCore(listener: listener), openDocument: openDocument)
+        let model = AppModel(core: WaCore(listener: listener), notifier: notifier, openDocument: openDocument)
         listener.connect { [weak model] in model?.refresh() }
         // Whatever changed before connecting.
         model.refresh()
@@ -77,6 +79,7 @@ final class AppModel {
         composer.refreshLink()
         playback = core.playback()
         voice.refresh()
+        notifier?.apply(core.takeNotifications())
         if let text = core.takeToast() { show(text) }
     }
 

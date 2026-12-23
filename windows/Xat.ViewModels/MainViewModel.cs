@@ -15,8 +15,15 @@ public interface IRowFactory
     MessageRow Message(MessageItem item, bool firstOfDay, bool isGroup);
 }
 
+/// Shows messages outside the window of Xat.
+public interface INotifier
+{
+    void Remove(string jid);
+    void Show(NotificationItem item);
+}
+
 /// What the window shows: the connection, the chats and the open conversation.
-public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, Action<string> openFile) : ObservableObject
+public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotifier notifier, Action<string> openFile) : ObservableObject
 {
     static readonly TimeSpan ToastTime = TimeSpan.FromSeconds(4);
 
@@ -100,6 +107,9 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, Action
         foreach (var row in Messages) row.UpdatePlayback(playback);
         Composer.RefreshLink();
         Voice.Refresh(playback);
+        var notifications = core.TakeNotifications();
+        foreach (var jid in notifications.Remove) notifier.Remove(jid);
+        foreach (var item in notifications.Show) notifier.Show(item);
         if (core.TakeToast() is string text) ShowToast(text);
     }
 

@@ -11,10 +11,11 @@ namespace Xat.Tests;
 public class MainViewModelTests
 {
     readonly FakeCore core = new();
+    readonly FakeNotifier notifier = new();
     readonly List<string> opened = [];
     readonly MainViewModel model;
 
-    public MainViewModelTests() => model = new(core, new PlainRows(), opened.Add);
+    public MainViewModelTests() => model = new(core, new PlainRows(), notifier, opened.Add);
 
     [TestMethod]
     public void EachStatusShowsItsScreen()
@@ -47,6 +48,15 @@ public class MainViewModelTests
         Assert.AreSame(ana, model.Chats[0]);
         Assert.AreNotSame(berta, model.Chats[1]);
         Assert.AreEqual("99+", model.Chats[1].Unread);
+    }
+
+    [TestMethod]
+    public void NotificationsAreShownOnceAfterRemovingTheOldOnes()
+    {
+        core.Notifications = new(["Berta"], [new(Ana, "a", "Ana", null, "hi")]);
+        model.Refresh();
+        model.Refresh();
+        CollectionAssert.AreEqual(new[] { "remove Berta", "show hi" }, notifier.Calls);
     }
 
     [TestMethod]

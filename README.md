@@ -105,8 +105,9 @@ Delete the folder (or unlink the device from your phone) to log out.
 - Emoji reactions: add, change or remove yours, and see who reacted. They show the ones made on other devices too.
 - The header of a 1:1 chat shows when the other person is online, while Xat is in front. WhatsApp hides it from whoever hides their own.
 - The chat list can be hidden to give the conversation the whole window (on Windows, the button in the title bar or Ctrl+B).
+- Notifications of new messages while Xat is not in front, except for muted chats. On Windows, only while its window is open or minimized.
 
-Not yet: inline video playback, delivery ticks, notifications.
+Not yet: inline video playback, delivery ticks.
 
 ## Propose an idea
 

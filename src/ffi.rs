@@ -140,6 +140,27 @@ pub struct EmojiItem {
     pub name: String,
 }
 
+/// A message to tell the user about.
+#[derive(uniffi::Record, Clone, PartialEq)]
+pub struct NotificationItem {
+    /// The chat to open when the user clicks it.
+    pub jid: String,
+    /// Id of the message.
+    pub id: String,
+    pub chat_name: String,
+    /// Who wrote it, in groups.
+    pub sender: Option<String>,
+    pub text: String,
+}
+
+/// What to change in the notifications of the system: first remove, then show.
+#[derive(uniffi::Record, Clone, Default)]
+pub struct NotificationChanges {
+    /// Chats that were read.
+    pub remove: Vec<String>,
+    pub show: Vec<NotificationItem>,
+}
+
 /// A downloaded file the app has to open.
 #[derive(uniffi::Record, Clone)]
 pub struct FileItem {
@@ -585,14 +606,7 @@ impl WaCore {
                 let sender_jid = (is_group(&jid) && !m.from_me)
                     .then(|| m.sender_jid.as_deref().map(|s| st.data.canonical(s)))
                     .flatten();
-                let sender_name = (is_group(&jid) && !m.from_me).then(|| {
-                    m.sender_jid
-                        .as_ref()
-                        .and_then(|s| st.data.names.get(&st.data.canonical(s)).cloned())
-                        .or_else(|| m.sender.clone())
-                        .or_else(|| m.sender_jid.as_deref().map(pretty_jid))
-                        .unwrap_or_default()
-                });
+                let sender_name = (is_group(&jid) && !m.from_me).then(|| st.data.sender_name(m));
                 let color_key = sender_jid.as_deref().or(sender_name.as_deref());
                 MessageItem {
                     sender_color: person_color(color_key.unwrap_or(&jid)),
@@ -837,6 +851,26 @@ impl WaCore {
                 sender,
                 ts,
             });
+        }
+    }
+
+    /// Messages to tell the user about, and chats whose notifications are no longer needed, once.
+    /// The core decides which: only new ones, while Xat is not in front, of chats not muted.
+    pub fn take_notifications(&self) -> NotificationChanges {
+        let pending = std::mem::take(&mut self.state.lock().unwrap().notifications);
+        NotificationChanges {
+            remove: pending.read,
+            show: pending
+                .show
+                .into_iter()
+                .map(|n| NotificationItem {
+                    jid: n.chat,
+                    id: n.id,
+                    chat_name: n.chat_name,
+                    sender: n.sender,
+                    text: n.text,
+                })
+                .collect(),
         }
     }
 

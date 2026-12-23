@@ -10,7 +10,12 @@ struct XatApp: App {
     private let updater = Updates.controller
 
     init() {
-        let model = AppModel.live { NSWorkspace.shared.open($0) }
+        let notifier = SystemNotifier.make()
+        let model = AppModel.live(notifier: notifier) { NSWorkspace.shared.open($0) }
+        notifier?.open = { jid in
+            model.selected = jid
+            AppDelegate.showMainWindow()
+        }
         _model = State(initialValue: model)
         foreground = ForegroundMonitor { model.setForeground($0) }
     }
@@ -51,10 +56,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Dock click with no window showing: bring the main window back.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag, let window = sender.windows.first(where: { $0.canBecomeMain }) {
-            window.makeKeyAndOrderFront(nil)
-            return false
-        }
+        flag || !Self.showMainWindow()
+    }
+
+    /// Bring the main window to the front, even if it was closed. Returns false if there is none yet.
+    @MainActor @discardableResult
+    static func showMainWindow() -> Bool {
+        guard let window = NSApp.windows.first(where: { $0.canBecomeMain || $0.isMiniaturized }) else { return false }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
         return true
     }
 }

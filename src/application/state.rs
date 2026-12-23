@@ -1,5 +1,6 @@
 //! What the apps show: the chats plus what only matters while Xat runs.
 
+use super::notifications::{self, Pending};
 use super::opening::{AfterDownload, FileToOpen};
 use super::ports::{ChatRepository, LoadError};
 use super::previews::Preview;
@@ -54,6 +55,8 @@ pub struct AppState {
     open_chat: Option<String>,
     /// The person in the open chat is online, as far as WhatsApp tells us.
     contact_online: bool,
+    /// Notifications the app has to show or remove.
+    pub notifications: Pending,
     /// Transient error/info shown in the UI.
     pub toast: Option<String>,
     /// Seconds that WhatsApp's clock is ahead of this computer's, which may be wrong.
@@ -186,6 +189,7 @@ impl AppState {
             .collect();
         chat.unread = 0;
         self.data.dirty = true;
+        notifications::read(self, jid);
         Some(ids)
     }
 
@@ -197,6 +201,7 @@ impl AppState {
         };
         self.save_blocked = false;
         self.contact_online = false;
+        self.notifications = Pending::default();
     }
 }
 

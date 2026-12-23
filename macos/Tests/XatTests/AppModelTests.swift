@@ -25,6 +25,23 @@ struct AppModelTests {
         #expect(model().badge == "99+")
     }
 
+    private final class FakeNotifier: Notifier {
+        var changes: [NotificationChanges] = []
+        func apply(_ new: NotificationChanges) { changes.append(new) }
+    }
+
+    @Test func notificationsAreShownOnce() {
+        let notifier = FakeNotifier()
+        let model = AppModel(core: core, notifier: notifier) { _ in }
+        let item = NotificationItem(jid: ana, id: "a", chatName: "Ana", sender: nil, text: "hi")
+        core.notifications = NotificationChanges(remove: ["other"], show: [item])
+        notifier.changes = []
+        model.refresh()
+        model.refresh()
+        #expect(notifier.changes.map(\.show) == [[item], []])
+        #expect(notifier.changes.map(\.remove) == [["other"], []])
+    }
+
     @Test func searchingFiltersTheChats() {
         core.chatList = [chat("Ana"), chat("Berta")]
         let model = model()

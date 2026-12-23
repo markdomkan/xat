@@ -25,6 +25,11 @@ sealed class ForegroundMonitor
         window.Closed += (_, _) => timer.Stop();
     }
 
+    public static void BringToFront(Window window) => SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(window));
+
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(nint window);
+
     [DllImport("user32.dll")]
     static extern nint GetForegroundWindow();
 }

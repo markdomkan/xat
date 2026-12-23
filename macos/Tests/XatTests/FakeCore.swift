@@ -11,6 +11,7 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
     var messageList: [MessageItem] = []
     var link: DraftLink?
     var files: [FileItem] = []
+    var notifications = NotificationChanges(remove: [], show: [])
     var voiceError: String?
     var recording = RecordingState(active: false, paused: false, seconds: 0, level: 0)
     var calls: [String] = []
@@ -26,6 +27,10 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
     func openChat(jid: String) { calls.append("open \(jid)") }
     func setForeground(foreground: Bool) { calls.append("foreground \(foreground)") }
     func requestAvatar(jid: String) { calls.append("avatar \(jid)") }
+    func takeNotifications() -> NotificationChanges {
+        defer { notifications = NotificationChanges(remove: [], show: []) }
+        return notifications
+    }
     func takeToast() -> String? { nil }
     func save() {}
 
