@@ -183,6 +183,14 @@ pub trait WhatsApp: Send + Sync {
     /// Whether others see the user as online. Lasts until the connection ends.
     fn set_online(&self, online: bool) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
 
+    /// Whether WhatsApp tells us when this person comes online or leaves. It only does while the
+    /// user is online too. Asking again gets their current state again.
+    fn set_following(
+        &self,
+        jid: &str,
+        following: bool,
+    ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
+
     fn profile_picture(
         &self,
         jid: &str,

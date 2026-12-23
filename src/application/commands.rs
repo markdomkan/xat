@@ -76,6 +76,8 @@ pub enum Command {
     },
     /// Xat came to the front or left it (already in the state).
     AnnouncePresence,
+    /// Another chat was opened (already in the state): know when its contact is online.
+    FollowContact,
 }
 
 /// What every command works with.
@@ -89,8 +91,9 @@ pub struct Context {
     // Limits so scrolling a long chat list doesn't fire hundreds of requests at once.
     pub pictures: Arc<Semaphore>,
     pub downloads: Arc<Semaphore>,
-    /// Announcements go one by one, so an old one never arrives after a newer one.
-    pub announcing: Arc<tokio::sync::Mutex<()>>,
+    /// Who we asked WhatsApp to tell us about. Whoever tells WhatsApp something about presence
+    /// holds it, so an old announcement never arrives after a newer one.
+    pub following: Arc<tokio::sync::Mutex<Option<String>>>,
     /// Reactions go out one by one, so the last choice is also the last to arrive.
     pub reactions: Arc<Semaphore>,
 }
@@ -111,7 +114,7 @@ impl Context {
             repaint,
             pictures: Arc::new(Semaphore::new(4)),
             downloads: Arc::new(Semaphore::new(3)),
-            announcing: Arc::default(),
+            following: Arc::default(),
             reactions: Arc::new(Semaphore::new(1)),
         }
     }
@@ -164,6 +167,7 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
         Command::FetchAvatar { jid } => media::fetch_picture(cx, whatsapp, &jid).await,
         Command::MarkRead { chat, ids } => messages::mark_read(whatsapp, &chat, ids).await,
         Command::AnnouncePresence => presence::announce(cx, whatsapp).await,
+        Command::FollowContact => presence::follow_contact(cx, whatsapp).await,
         Command::FetchHistory {
             chat,
             anchor,

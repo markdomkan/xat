@@ -251,6 +251,19 @@ impl WhatsApp for Account {
         set.map_err(error)
     }
 
+    async fn set_following(&self, jid: &str, following: bool) -> Result<(), WhatsAppError> {
+        if !self.0.is_logged_in() {
+            return Err(WhatsAppError("not logged in".into()));
+        }
+        let (jid, presence) = (parse(jid)?, self.0.presence());
+        let set = if following {
+            presence.subscribe(jid).await
+        } else {
+            presence.unsubscribe(&jid).await
+        };
+        set.map_err(error)
+    }
+
     async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, WhatsAppError> {
         let found = self
             .0

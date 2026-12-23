@@ -11,7 +11,7 @@ mod reaction;
 
 pub use chats::Chats;
 pub use color::person_color;
-pub use jid::{is_broadcast, is_group, is_masked_number, pretty_jid, strip_device};
+pub use jid::{is_broadcast, is_group, is_masked_number, is_person, pretty_jid, strip_device};
 pub use link::{absolute, first_link};
 pub use message::{LinkPreview, Media, MediaKind, Msg, Quote, is_media_placeholder, media_label};
 pub use mute::Mute;

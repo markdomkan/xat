@@ -25,6 +25,11 @@ pub fn is_group(jid: &str) -> bool {
     jid.ends_with("@g.us")
 }
 
+/// Not a group, a channel or a broadcast list.
+pub fn is_person(jid: &str) -> bool {
+    jid.ends_with("@s.whatsapp.net") || jid.ends_with("@lid")
+}
+
 /// Statuses, broadcast lists and channels: Xat does not show them.
 pub fn is_broadcast(jid: &str) -> bool {
     jid.ends_with("@broadcast") || jid.ends_with("@newsletter")

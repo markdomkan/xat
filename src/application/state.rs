@@ -4,7 +4,7 @@ use super::notifications::{self, Pending};
 use super::opening::{AfterDownload, FileToOpen};
 use super::ports::{ChatRepository, LoadError};
 use super::previews::Preview;
-use crate::domain::{Chats, Reaction};
+use crate::domain::{Chats, Reaction, is_person};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -51,6 +51,10 @@ pub struct AppState {
     pub to_open: Vec<FileToOpen>,
     /// The user has Xat in front. The app says it; until then nobody is looking.
     pub foreground: bool,
+    /// The chat on screen.
+    open_chat: Option<String>,
+    /// The person in the open chat is online, as far as WhatsApp tells us.
+    contact_online: bool,
     /// Notifications the app has to show or remove.
     pub notifications: Pending,
     /// Transient error/info shown in the UI.
@@ -130,6 +134,44 @@ impl AppState {
         }
     }
 
+    /// The user opened this chat. Returns whether it is another one than before.
+    pub fn open_chat(&mut self, jid: &str) -> bool {
+        if self.open_chat.as_deref() == Some(jid) {
+            return false;
+        }
+        self.open_chat = Some(jid.to_string());
+        self.contact_online = false;
+        true
+    }
+
+    /// Who we want to know about: the other person in the open chat. Only in front, because
+    /// WhatsApp tells nothing about others to who is not online.
+    pub fn contact_to_follow(&self) -> Option<String> {
+        self.open_chat
+            .clone()
+            .filter(|jid| self.foreground && is_person(jid) && !self.data.me.contains(jid))
+    }
+
+    /// WhatsApp says that someone came online or left.
+    pub fn set_contact_online(&mut self, jid: &str, online: bool) {
+        // The same person can come with or without the number.
+        let contact = self.contact_to_follow();
+        if contact.is_some_and(|c| self.data.canonical(&c) == self.data.canonical(jid)) {
+            self.contact_online = online;
+        }
+    }
+
+    /// WhatsApp stops telling us about others, so what we knew is no longer true.
+    pub fn forget_contact_online(&mut self) {
+        self.contact_online = false;
+    }
+
+    pub fn is_online(&self, jid: &str) -> bool {
+        self.contact_online
+            && self.status == Status::Connected
+            && self.open_chat.as_deref() == Some(jid)
+    }
+
     /// The user has this chat open. Returns the messages that are now read, with their sender, if
     /// there was something to read and Xat is in front: behind other windows nobody sees them.
     pub fn read_chat(&mut self, jid: &str) -> Option<Vec<(String, Option<String>)>> {
@@ -158,6 +200,7 @@ impl AppState {
             ..Default::default()
         };
         self.save_blocked = false;
+        self.contact_online = false;
         self.notifications = Pending::default();
     }
 }
@@ -167,6 +210,9 @@ mod tests {
     use super::super::ports::SaveError;
     use super::*;
     use std::sync::Mutex;
+
+    const ANA: &str = "34600000001@s.whatsapp.net";
+    const BERTA: &str = "34600000002@s.whatsapp.net";
 
     /// Answers `load` with an error, and fails the first `failures` saves.
     #[derive(Default)]
@@ -255,9 +301,77 @@ mod tests {
         assert_eq!(*repository.saves.lock().unwrap(), 1);
     }
 
+    /// In front and connected, with this chat open.
+    fn viewing(jid: &str) -> AppState {
+        let mut st = AppState {
+            status: Status::Connected,
+            foreground: true,
+            ..Default::default()
+        };
+        assert!(st.open_chat(jid));
+        st
+    }
+
+    #[test]
+    fn the_open_contact_comes_and_goes() {
+        let mut st = viewing(ANA);
+        assert!(!st.is_online(ANA));
+        st.set_contact_online(ANA, true);
+        assert!(st.is_online(ANA));
+        // Opened again to read a new message.
+        assert!(!st.open_chat(ANA));
+        assert!(st.is_online(ANA));
+        st.set_contact_online(ANA, false);
+        assert!(!st.is_online(ANA));
+    }
+
+    #[test]
+    fn only_the_open_contact_counts() {
+        let mut st = viewing(ANA);
+        st.set_contact_online(BERTA, true);
+        assert!(!st.is_online(ANA) && !st.is_online(BERTA));
+        st.set_contact_online(ANA, true);
+        st.open_chat(BERTA);
+        assert!(!st.is_online(ANA) && !st.is_online(BERTA));
+        // Back to the first one: unknown until WhatsApp says it again.
+        st.open_chat(ANA);
+        assert!(!st.is_online(ANA));
+    }
+
+    #[test]
+    fn a_contact_is_known_without_the_number_too() {
+        let mut st = viewing(ANA);
+        st.data.add_lid_mapping("111@lid", ANA);
+        st.set_contact_online("111@lid", true);
+        assert!(st.is_online(ANA));
+    }
+
+    #[test]
+    fn nobody_is_online_without_connection() {
+        let mut st = viewing(ANA);
+        st.set_contact_online(ANA, true);
+        st.status = Status::Disconnected(String::new());
+        assert!(!st.is_online(ANA));
+        st.forget_contact_online();
+        st.status = Status::Connected;
+        assert!(!st.is_online(ANA));
+    }
+
+    #[test]
+    fn only_people_are_followed_and_only_in_front() {
+        assert_eq!(viewing(ANA).contact_to_follow().as_deref(), Some(ANA));
+        assert_eq!(viewing("123@g.us").contact_to_follow(), None);
+        assert_eq!(viewing("123@newsletter").contact_to_follow(), None);
+        let mut st = viewing(ANA);
+        st.data.me = vec![ANA.into()];
+        assert_eq!(st.contact_to_follow(), None);
+        let mut st = viewing(ANA);
+        st.foreground = false;
+        assert_eq!(st.contact_to_follow(), None);
+    }
+
     #[test]
     fn messages_are_read_only_in_front() {
-        const ANA: &str = "34600000001@s.whatsapp.net";
         let mut st = AppState::default();
         for id in ["old", "new"] {
             let message = serde_json::json!({

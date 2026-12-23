@@ -50,7 +50,15 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
             presence::announce(cx, &Account(client.clone())).await;
         }
         Event::OfflineSyncCompleted(_) => set_status(state, Status::Connected),
-        Event::Disconnected(_) => set_status(state, Status::Disconnected("Reconnecting…".into())),
+        Event::Disconnected(_) => {
+            let mut st = state.lock().unwrap();
+            st.status = Status::Disconnected("Reconnecting…".into());
+            st.forget_contact_online();
+        }
+        Event::Presence(p) => {
+            let mut st = state.lock().unwrap();
+            st.set_contact_online(&p.from.to_string(), !p.unavailable);
+        }
         Event::LoggedOut(_) => {
             let mut st = state.lock().unwrap();
             st.clear();
