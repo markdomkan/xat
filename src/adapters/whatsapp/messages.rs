@@ -1,9 +1,10 @@
 //! WhatsApp's messages turned into ours.
 
 use super::media;
-use crate::application::AppState;
+use crate::application::{AppState, notifications};
 use crate::domain::{
-    LinkPreview, Media, Msg, Quote, Reaction, is_group, is_masked_number, strip_device,
+    LinkPreview, Media, Msg, Quote, Reaction, is_broadcast, is_group, is_masked_number,
+    strip_device,
 };
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::events::{DecryptFailMode, UndecryptableMessage};
@@ -202,7 +203,11 @@ pub fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo)
     msg.media = media;
     msg.quote = quote_of(message, &id);
     msg.link = link_of(message, &id);
-    st.data.push_message(&chat, msg, true);
+    let canonical = st.data.canonical(&chat);
+    let was_waiting = st.data.find_msg(&canonical, &id).is_some_and(|m| m.waiting);
+    if st.data.push_message(&chat, msg, true) || was_waiting {
+        notifications::received(st, &chat, &id, info.is_offline || was_waiting);
+    }
 }
 
 /// A message that could not be decrypted: say so in the chat instead of losing it silently.
@@ -212,21 +217,22 @@ pub fn ingest_undecryptable(st: &mut AppState, event: &UndecryptableMessage) {
     let chat = info.source.chat.to_string();
     log::warn!("could not decrypt message {}", info.id);
     // The sender marks as hidden what is not a bubble, such as reactions.
-    if event.decrypt_fail_mode == DecryptFailMode::Hide
-        || chat.ends_with("@broadcast")
-        || chat.ends_with("@newsletter")
-    {
+    if event.decrypt_fail_mode == DecryptFailMode::Hide || is_broadcast(&chat) {
         return;
     }
     learn_contact(st, info);
-    let text = if event.unavailable_type.is_unrecoverable_fanout() {
+    let only_on_phone = event.unavailable_type.is_unrecoverable_fanout();
+    let text = if only_on_phone {
         OPEN_ON_PHONE
     } else {
         WAITING
     };
     let mut msg = message_of(info, text.into());
     msg.waiting = true;
-    st.data.push_message(&chat, msg, true);
+    // The other ones are worth a notification when their copy arrives.
+    if st.data.push_message(&chat, msg, true) && only_on_phone {
+        notifications::received(st, &chat, &info.id.to_string(), info.is_offline);
+    }
 }
 
 /// Learn the name of the sender and the two forms of their jid.
@@ -290,7 +296,7 @@ pub fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
             st.data.add_lid_mapping(lid, pn);
         }
         let chat_jid = st.data.canonical(&conv.id);
-        if chat_jid.ends_with("@broadcast") || chat_jid.ends_with("@newsletter") {
+        if is_broadcast(&chat_jid) {
             continue;
         }
         let group = is_group(&chat_jid);
@@ -425,6 +431,36 @@ mod tests {
     }
 
     #[test]
+    fn only_new_messages_are_notified() {
+        let mut st = AppState::default();
+        let recent = |id: &str| {
+            let mut info = info(id, ANA, ANA);
+            info.timestamp = chrono::Utc::now();
+            info
+        };
+        let hello = wa::Message::text("hello");
+        ingest_live(&mut st, &hello, &recent("a"));
+        ingest_live(&mut st, &hello, &recent("a"));
+        let edit = protocol(Type::MESSAGE_EDIT, "a", Some(wa::Message::text("bye")));
+        ingest_live(&mut st, &edit, &recent("b"));
+        // The notice says nothing; its copy does.
+        let failed = undecryptable(recent("c"), DecryptFailMode::Show);
+        ingest_undecryptable(&mut st, &failed);
+        let shown = |st: &AppState| -> Vec<String> {
+            let show = &st.notifications.show;
+            show.iter().map(|n| n.id.clone()).collect()
+        };
+        assert_eq!(shown(&st), ["a"]);
+        ingest_live(&mut st, &hello, &recent("c"));
+        assert_eq!(shown(&st), ["a", "c"]);
+        // From when Xat was not connected.
+        let mut old = info("d", ANA, ANA);
+        old.is_offline = true;
+        ingest_live(&mut st, &hello, &old);
+        assert_eq!(shown(&st), ["a", "c"]);
+    }
+
+    #[test]
     fn a_direct_message_teaches_the_other_form_of_the_contact() {
         let mut st = AppState::default();
         let mut i = info("a", ANA_LID, ANA_LID);
@@ -548,6 +584,7 @@ mod tests {
         assert_eq!(st.data.chats[ANA].unread, 1);
 
         ingest_live(&mut st, &wa::Message::text("hello"), &info("a", ANA, ANA));
+        assert_eq!(st.notifications.show.len(), 0, "it is from long ago");
         // A late failure of the same message changes nothing.
         ingest_undecryptable(&mut st, &failed);
         assert_eq!(messages(&st, ANA).len(), 1);

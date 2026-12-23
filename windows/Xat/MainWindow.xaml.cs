@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -46,6 +47,7 @@ public sealed partial class MainWindow : Window
 {
     readonly Updates updates = new();
     readonly ForegroundMonitor foreground;
+    readonly Notifier notifier = new();
     string? shownQr;
     ScrollViewer? messageScroller;
 
@@ -54,7 +56,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         var listener = new Listener(DispatcherQueue.GetForCurrentThread());
-        Model = new MainViewModel(new WaCore(listener), new WinUiRows(), OpenFile);
+        Model = new MainViewModel(new WaCore(listener), new WinUiRows(), notifier, OpenFile);
         InitializeComponent();
 
         ExtendsContentIntoTitleBar = true;
@@ -74,7 +76,13 @@ public sealed partial class MainWindow : Window
         Model.Composer.PropertyChanged += (_, e) => OnComposerChanged(e.PropertyName);
         Model.Composer.Attachments.CollectionChanged += (_, _) => RenderAttachments();
         foreground = new ForegroundMonitor(this, Model.SetForeground);
-        Closed += (_, _) => Model.Save();
+        Closed += (_, _) =>
+        {
+            notifier.Stop();
+            Model.Save();
+        };
+        notifier.Opened += jid => DispatcherQueue.TryEnqueue(() => ShowChat(jid));
+        notifier.Start();
 
         listener.Refresh = Model.Refresh;
         Model.Refresh();
@@ -85,6 +93,16 @@ public sealed partial class MainWindow : Window
             UpdateBar.IsOpen = true;
         });
         updates.Start();
+    }
+
+    /// The user clicked a notification.
+    void ShowChat(string jid)
+    {
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } window) window.Restore();
+        Activate();
+        ForegroundMonitor.BringToFront(this);
+        Model.Select(jid);
+        SelectOpenChat();
     }
 
     void OnRestartToUpdate(object sender, RoutedEventArgs e)

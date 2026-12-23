@@ -2,6 +2,7 @@
 
 use super::client::Account;
 use super::messages::{ingest_history, ingest_live, ingest_undecryptable};
+use super::mutes;
 use crate::application::commands::{Context, Shared};
 use crate::application::{Status, presence};
 use crate::domain::strip_device;
@@ -38,6 +39,8 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
             }
             let (groups_client, state) = (client.clone(), state.clone());
             tokio::spawn(async move { refresh_groups(&groups_client, &state).await });
+            let (mutes_client, state) = (client.clone(), cx.state.clone());
+            tokio::spawn(async move { mutes::fetch(&mutes_client, &state).await });
             // The library has just announced us as online, whether Xat is in front or not.
             presence::announce(cx, &Account(client.clone())).await;
         }
@@ -113,6 +116,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
                 .unwrap_or("");
             st.data.set_name(&c.jid.to_string(), name, true);
         }
+        Event::MuteUpdate(update) => mutes::apply(&mut state.lock().unwrap().data, update),
         Event::PushNameUpdate(p) => {
             state
                 .lock()
