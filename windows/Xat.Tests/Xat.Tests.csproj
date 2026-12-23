@@ -11,6 +11,8 @@
   </ItemGroup>
   <ItemGroup>
     <!-- The texts come from the core, so the tests load the one that `cargo build` made. -->
-    <None Include="..\..\target\debug\libxat_core.so;..\..\target\debug\libxat_core.dylib;..\..\target\debug\xat_core.dll" Condition="Exists('%(FullPath)')" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <None Include="..\..\target\debug\libxat_core.so" Condition="Exists('..\..\target\debug\libxat_core.so')" CopyToOutputDirectory="PreserveNewest" Link="libxat_core.so" />
+    <None Include="..\..\target\debug\libxat_core.dylib" Condition="Exists('..\..\target\debug\libxat_core.dylib')" CopyToOutputDirectory="PreserveNewest" Link="libxat_core.dylib" />
+    <None Include="..\..\target\debug\xat_core.dll" Condition="Exists('..\..\target\debug\xat_core.dll')" CopyToOutputDirectory="PreserveNewest" Link="xat_core.dll" />
   </ItemGroup>
 </Project>
