@@ -73,6 +73,9 @@ texts! {
     Today => "Today", "Hoy", "Avui";
     Yesterday => "Yesterday", "Ayer", "Ahir";
 
+    // The icon next to the clock, on Windows.
+    QuitXat => "Quit Xat", "Cerrar Xat", "Tanca Xat";
+
     // Linking the phone and starting.
     LinkTitle => "Link Xat to your phone", "Vincula Xat con tu teléfono", "Vincula Xat amb el telèfon";
     LinkStepOpen => "Open WhatsApp on your phone", "Abre WhatsApp en tu teléfono", "Obre el WhatsApp al telèfon";

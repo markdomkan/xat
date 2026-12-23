@@ -1,6 +1,8 @@
 using System;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using uniffi.xat_core;
+using Xat.ViewModels;
 
 namespace Xat;
 
@@ -83,7 +85,7 @@ sealed class TrayIcon : IDisposable
     void ShowMenu(int x, int y)
     {
         var menu = CreatePopupMenu();
-        AppendMenu(menu, 0, QuitCommand, "Quit Xat");
+        AppendMenu(menu, 0, QuitCommand, Texts.T(TextKey.QuitXat));
         // Without this the menu stays open when the user clicks outside it.
         SetForegroundWindow(window);
         var command = TrackPopupMenuEx(menu, 0x100 | 0x2, x, y, window, 0); // Return the command, right button too.

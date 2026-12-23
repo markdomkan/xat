@@ -85,7 +85,7 @@ public sealed partial class MainWindow : Window
         });
         foreground = new ForegroundMonitor(this, Model.SetForeground);
         tray = new TrayIcon(this, Path.Combine(AppContext.BaseDirectory, "Xat.ico"), Show, Quit, Model.Save);
-        // Closing the window only hides it: Xat stays connected until "Quit Xat" in the tray icon.
+        // Closing the window only hides it: Xat stays connected until the user quits from the tray icon.
         AppWindow.Closing += (_, args) =>
         {
             if (quitting || !tray.IsShown) return;
