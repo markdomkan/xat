@@ -11,10 +11,10 @@ struct PairingView: View {
     var body: some View {
         HStack(spacing: 48) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Link Xat to your phone").font(.largeTitle.bold())
-                Label("Open WhatsApp on your phone", systemImage: "1.circle")
-                Label("Go to Settings → Linked devices → Link a device", systemImage: "2.circle")
-                Label("Scan this code", systemImage: "3.circle")
+                Text(t(.linkTitle)).font(.largeTitle.bold())
+                Label(t(.linkStepOpen), systemImage: "1.circle")
+                Label(t(.linkStepDevices), systemImage: "2.circle")
+                Label(t(.linkStepScan), systemImage: "3.circle")
             }
             .font(.title3)
             if let code {
@@ -27,7 +27,7 @@ struct PairingView: View {
                             .padding(16)
                             .background(.white, in: .rect(cornerRadius: 20))
                         if let expiresAt {
-                            Text("Expires in \(Text(timerInterval: Date.now...max(expiresAt, .now)))")
+                            expiry(at: expiresAt)
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
                         }
@@ -35,8 +35,8 @@ struct PairingView: View {
                 }
             } else {
                 VStack(spacing: 14) {
-                    Text("The code has expired").font(.title3)
-                    Button("Show a new code") { model.newQr() }
+                    Text(t(.codeExpired)).font(.title3)
+                    Button(t(.newCode)) { model.newQr() }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.large)
                 }
@@ -45,6 +45,13 @@ struct PairingView: View {
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// "Expires in 2:40", counting down: the timer goes where the text says `{}`.
+    private func expiry(at expiresAt: Date) -> Text {
+        let parts = t(.expiresIn).components(separatedBy: "{}")
+        let timer = Text(timerInterval: Date.now...max(expiresAt, .now))
+        return Text("\(parts[0])\(timer)\(parts.dropFirst().joined())")
     }
 
     private func qrImage(_ text: String) -> NSImage? {

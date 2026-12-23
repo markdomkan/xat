@@ -92,14 +92,14 @@ struct ConversationView: View {
             }
         }
         .confirmationDialog(
-            "Delete message?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            t(.deleteTitle), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             presenting: deleting
         ) { m in
             if m.canDeleteForEveryone {
-                Button("Delete for Everyone", role: .destructive) { model.delete(m, forEveryone: true) }
+                Button(t(.deleteForEveryone), role: .destructive) { model.delete(m, forEveryone: true) }
             }
-            Button("Delete for Me", role: .destructive) { model.delete(m, forEveryone: false) }
-            Button("Cancel", role: .cancel) {}
+            Button(t(.deleteForMe), role: .destructive) { model.delete(m, forEveryone: false) }
+            Button(t(.cancel), role: .cancel) {}
         }
     }
 }
@@ -117,8 +117,8 @@ struct DayLabel: View {
     private var day: String {
         let d = date(ts)
         let cal = Calendar.current
-        if cal.isDateInToday(d) { return "Today" }
-        if cal.isDateInYesterday(d) { return "Yesterday" }
+        if cal.isDateInToday(d) { return t(.today) }
+        if cal.isDateInYesterday(d) { return t(.yesterday) }
         if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: .now)).day,
             days < 7
         {

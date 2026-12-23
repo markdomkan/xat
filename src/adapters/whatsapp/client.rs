@@ -6,6 +6,7 @@ use crate::application::ports::{
     SentMedia, WhatsApp, WhatsAppError,
 };
 use crate::domain::Media;
+use crate::texts::{TextKey, localized_with};
 use std::sync::Arc;
 use whatsapp_rust::UploadOptions;
 use whatsapp_rust::prelude::*;
@@ -254,7 +255,8 @@ impl WhatsApp for Account {
     }
 
     async fn reupload(&self, expired: &ExpiredMedia<'_>) -> Result<Media, WhatsAppError> {
-        let failed = |e: &str| WhatsAppError(format!("Download failed: {e}"));
+        let failed =
+            |e: &str| WhatsAppError(localized_with(TextKey::DownloadFailed, e.to_string()));
         let key = media::media_key(expired.media).ok_or_else(|| failed("the media has no key"))?;
         let direct_path = reupload::request(&self.0, expired, &key)
             .await

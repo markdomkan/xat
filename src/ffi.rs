@@ -17,6 +17,7 @@ use crate::domain::{
     LinkPreview, Media, MediaKind, Mention, Msg, QUICK_REACTIONS, Quote, emoji_sections, encode,
     group_reactions, is_group, is_media_placeholder, media_label, person_color, pretty_jid,
 };
+use crate::texts::{TextKey, localized, localized_with, shown};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -338,9 +339,9 @@ fn header(st: &AppState, jid: &str) -> ChatHeader {
     let name = st.data.display_name(jid);
     let group = is_group(jid);
     let subtitle = if group {
-        "Group".to_string()
+        localized(TextKey::Group)
     } else if st.is_online(jid) {
-        "Online".to_string()
+        localized(TextKey::Online)
     } else {
         pretty_jid(jid)
     };
@@ -376,7 +377,7 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
         (None, None) => false,
     };
     let (sender_name, sender_key) = if from_me {
-        ("You".to_string(), "me".to_string())
+        (localized(TextKey::You), "me".to_string())
     } else if is_group(chat_jid) {
         let key = sender.clone().or_else(|| {
             original.and_then(|o| o.sender_jid.as_deref().map(|s| st.data.canonical(s)))
@@ -397,7 +398,7 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
     let text = if q.text.is_empty() {
         label.unwrap_or_default()
     } else {
-        st.data.readable(&q.text, &q.mentions)
+        shown(&st.data.readable(&q.text, &q.mentions))
     };
     QuoteItem {
         id: q.id.clone(),
@@ -425,7 +426,7 @@ fn encode_mentions(text: &str, mentions: Vec<MentionItem>) -> (String, Vec<Strin
 fn reaction_items(st: &AppState, m: &Msg) -> Vec<ReactionItem> {
     let name = |person: &Option<&str>| match person {
         Some(jid) => st.data.display_name(&st.data.canonical(jid)),
-        None => "You".to_string(),
+        None => localized(TextKey::You),
     };
     group_reactions(&m.reactions)
         .iter()
@@ -687,7 +688,7 @@ impl WaCore {
                     .flatten();
                 let sender_name = (is_group(&jid) && !m.from_me).then(|| st.data.sender_name(m));
                 let color_key = sender_jid.as_deref().or(sender_name.as_deref());
-                let shown = st.data.named(m);
+                let named = st.data.named(m);
                 let mentions = st.data.mentioned(&m.mentions);
                 MessageItem {
                     sender_color: person_color(color_key.unwrap_or(&jid)),
@@ -696,7 +697,7 @@ impl WaCore {
                     id: m.id.clone(),
                     from_me: m.from_me,
                     sender_name,
-                    text: shown.text.clone(),
+                    text: shown(&named.text),
                     mentions: mentions
                         .into_iter()
                         .map(|m| MentionItem {
@@ -704,7 +705,7 @@ impl WaCore {
                             name: m.name,
                         })
                         .collect(),
-                    summary: shown.headline(),
+                    summary: named.headline(),
                     ts: m.ts,
                     edited: m.edited,
                     deleted: m.deleted,
@@ -1072,7 +1073,7 @@ impl WaCore {
                     *v = Some(Voice::Paused { samples, rate });
                     None
                 }
-                Err(e) => Some(format!("Recording failed: {e}")),
+                Err(e) => Some(localized_with(TextKey::RecordingFailed, e.to_string())),
             },
             other => {
                 *v = other;
@@ -1117,8 +1118,8 @@ impl WaCore {
                 });
                 None
             }
-            Ok(_) => Some("Recording too short".into()),
-            Err(e) => Some(format!("Recording failed: {e}")),
+            Ok(_) => Some(localized(TextKey::RecordingTooShort)),
+            Err(e) => Some(localized_with(TextKey::RecordingFailed, e.to_string())),
         }
     }
 

@@ -5,6 +5,7 @@ use super::opening::{AfterDownload, FileToOpen};
 use super::ports::{ChatRepository, LoadError};
 use super::previews::Preview;
 use crate::domain::{Chats, Reaction, is_person};
+use crate::texts::{TextKey, localized, localized_with};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
@@ -90,11 +91,11 @@ impl AppState {
                 log::error!("{e}");
                 state.toast = Some(match e {
                     LoadError::Damaged { copy } => {
-                        format!("Your saved chats could not be read. A copy was kept as {copy}")
+                        localized_with(TextKey::ChatsDamaged, copy.to_string())
                     }
                     LoadError::Unreadable(_) => {
                         state.save_blocked = true;
-                        "Your saved chats could not be read. New messages will not be saved".into()
+                        localized(TextKey::ChatsUnreadable)
                     }
                 });
             }

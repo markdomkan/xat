@@ -16,6 +16,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        Xat.ViewModels.Texts.UseSystemLanguage();
         window = new MainWindow();
         window.Activate();
         // The user opened Xat again: Program.cs passes it here, from a background thread.

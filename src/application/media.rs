@@ -5,6 +5,7 @@ use super::commands::Context;
 use super::opening;
 use super::ports::{DownloadError, ExpiredMedia, SavedPicture, WhatsApp};
 use crate::domain::Media;
+use crate::texts::{TextKey, localized_with};
 
 pub async fn download(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str) {
     let permit = cx.downloads.acquire().await;
@@ -41,17 +42,17 @@ pub async fn download(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &s
                     whatsapp
                         .download(&fresh)
                         .await
-                        .map_err(|e| format!("Download failed: {e}"))
+                        .map_err(|e| localized_with(TextKey::DownloadFailed, e.to_string()))
                 }
                 Err(e) => Err(e),
             }
         }
-        Err(e) => Err(format!("Download failed: {e}")),
+        Err(e) => Err(localized_with(TextKey::DownloadFailed, e.to_string())),
     };
     let saved = data.and_then(|data| {
         cx.files
             .save(id, &media, &data)
-            .map_err(|e| format!("Download failed: {e}"))
+            .map_err(|e| localized_with(TextKey::DownloadFailed, e.to_string()))
     });
     let mut st = cx.state.lock().unwrap();
     st.downloading.remove(id);

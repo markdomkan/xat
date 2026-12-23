@@ -6,6 +6,7 @@ use super::mutes;
 use crate::application::commands::{Context, Shared};
 use crate::application::{Status, presence};
 use crate::domain::strip_device;
+use crate::texts::{TextKey, localized};
 use std::sync::Arc;
 use std::time::Duration;
 use whatsapp_rust::prelude::*;
@@ -59,7 +60,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
         Event::OfflineSyncCompleted(_) => set_status(state, Status::Connected),
         Event::Disconnected(_) => {
             let mut st = state.lock().unwrap();
-            st.status = Status::Disconnected("Reconnecting…".into());
+            st.status = Status::Disconnected(localized(TextKey::Reconnecting));
             st.forget_contact_online();
         }
         Event::Presence(p) => {

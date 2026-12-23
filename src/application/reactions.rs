@@ -5,6 +5,7 @@ use super::AppState;
 use super::commands::Context;
 use super::ports::{ReactionTarget, WhatsApp};
 use crate::domain::{Reaction, is_group, same_emoji};
+use crate::texts::{TextKey, localized_with};
 
 /// React with an emoji, or remove our reaction if it is already that one. Returns whether it
 /// has to be sent with `send`.
@@ -78,7 +79,7 @@ pub async fn send(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str) 
                 m.set_my_reaction(confirmed);
                 st.data.dirty = true;
             }
-            st.toast = Some(format!("Could not send reaction: {e}"));
+            st.toast = Some(localized_with(TextKey::CouldNotReact, e.to_string()));
         }
         Err(e) => log::warn!("a reaction that changed later could not be sent: {e}"),
     }

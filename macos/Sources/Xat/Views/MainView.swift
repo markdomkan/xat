@@ -13,11 +13,11 @@ struct MainView: View {
                 ConversationView()
             } else {
                 ContentUnavailableView(
-                    "No Conversation Selected", systemImage: "message",
-                    description: Text("Choose a chat from the sidebar."))
+                    t(.noChatTitle), systemImage: "message",
+                    description: Text(t(.noChatDetail)))
             }
         }
-        .searchable(text: $model.search, placement: .sidebar, prompt: "Search")
+        .searchable(text: $model.search, placement: .sidebar, prompt: t(.search))
         .tint(accent)
     }
 }

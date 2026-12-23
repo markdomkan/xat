@@ -1,0 +1,296 @@
+//! Every text Xat shows, in each of its languages. Both apps and the core take them from here.
+//!
+//! To add one, write a line in `texts!` with the three languages: without one of them the core does
+//! not compile. `{}` marks where `localized_with` puts its value.
+
+use std::sync::atomic::{AtomicU8, Ordering};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Language {
+    English,
+    Spanish,
+    Catalan,
+}
+
+impl Language {
+    /// From a locale such as `ca`, `es-ES` or `en_GB`. Any other language gets English.
+    fn of(locale: &str) -> Self {
+        let code = locale.split(['-', '_']).next().unwrap_or_default();
+        match code.to_ascii_lowercase().as_str() {
+            "es" => Self::Spanish,
+            "ca" => Self::Catalan,
+            _ => Self::English,
+        }
+    }
+}
+
+static CURRENT: AtomicU8 = AtomicU8::new(0);
+
+fn current() -> Language {
+    match CURRENT.load(Ordering::Relaxed) {
+        1 => Language::Spanish,
+        2 => Language::Catalan,
+        _ => Language::English,
+    }
+}
+
+macro_rules! texts {
+    ($($key:ident => $en:literal, $es:literal, $ca:literal;)*) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+        pub enum TextKey {
+            $($key),*
+        }
+
+        impl TextKey {
+            #[cfg(test)]
+            const ALL: &[TextKey] = &[$(TextKey::$key),*];
+
+            pub fn in_language(self, language: Language) -> &'static str {
+                match self {
+                    $(TextKey::$key => match language {
+                        Language::English => $en,
+                        Language::Spanish => $es,
+                        Language::Catalan => $ca,
+                    }),*
+                }
+            }
+        }
+    };
+}
+
+texts! {
+    // Words used in several places.
+    You => "You", "Tú", "Tu";
+    Cancel => "Cancel", "Cancelar", "Cancel·la";
+    Remove => "Remove", "Quitar", "Treu";
+    Reply => "Reply", "Responder", "Respon";
+    Copy => "Copy", "Copiar", "Copia";
+    Edit => "Edit", "Editar", "Edita";
+    Open => "Open", "Abrir", "Obre";
+    Download => "Download", "Descargar", "Baixa";
+    Downloading => "Downloading…", "Descargando…", "Baixant…";
+    Search => "Search", "Buscar", "Cerca";
+    Today => "Today", "Hoy", "Avui";
+    Yesterday => "Yesterday", "Ayer", "Ahir";
+
+    // Linking the phone and starting.
+    LinkTitle => "Link Xat to your phone", "Vincula Xat con tu teléfono", "Vincula Xat amb el telèfon";
+    LinkStepOpen => "Open WhatsApp on your phone", "Abre WhatsApp en tu teléfono", "Obre el WhatsApp al telèfon";
+    LinkStepDevices => "Go to Settings → Linked devices → Link a device", "Ve a Ajustes → Dispositivos vinculados → Vincular un dispositivo", "Ves a Configuració → Dispositius vinculats → Vincula un dispositiu";
+    LinkStepScan => "Scan this code", "Escanea este código", "Escaneja aquest codi";
+    ExpiresIn => "Expires in {}", "Caduca en {}", "Caduca d'aquí a {}";
+    CodeExpired => "The code has expired", "El código ha caducado", "El codi ha caducat";
+    NewCode => "Show a new code", "Mostrar un código nuevo", "Mostra un codi nou";
+    Starting => "Starting…", "Iniciando…", "Iniciant…";
+    LoggedOutTitle => "This device was logged out", "Se ha cerrado la sesión en este dispositivo", "S'ha tancat la sessió en aquest dispositiu";
+    LoggedOutDetail => "Preparing a new code to link it again…", "Preparando un código nuevo para volver a vincularlo…", "S'està preparant un codi nou per tornar-lo a vincular…";
+    SyncingChats => "Syncing chats…", "Sincronizando chats…", "Sincronitzant els xats…";
+    Reconnecting => "Reconnecting…", "Reconectando…", "Reconnectant…";
+    DatabaseError => "Database error: {}", "Error de la base de datos: {}", "Error de la base de dades: {}";
+    StartupError => "Startup error: {}", "Error al iniciar: {}", "Error en iniciar: {}";
+
+    // Chat list and header.
+    NoChatTitle => "No Conversation Selected", "Ninguna conversación seleccionada", "Cap conversa seleccionada";
+    NoChatDetail => "Choose a chat from the sidebar.", "Elige un chat en la barra lateral.", "Tria un xat a la barra lateral.";
+    SelectChat => "Select a chat to start messaging", "Selecciona un chat para empezar a escribir", "Selecciona un xat per començar a escriure";
+    Group => "Group", "Grupo", "Grup";
+    Online => "Online", "En línea", "En línia";
+    ShowChats => "Show chats", "Mostrar los chats", "Mostra els xats";
+    HideChats => "Hide chats", "Ocultar los chats", "Amaga els xats";
+    YouPrefix => "You: {}", "Tú: {}", "Tu: {}";
+    MessageDeletedPreview => "🚫 Message deleted", "🚫 Mensaje eliminado", "🚫 Missatge suprimit";
+    Photo => "📷 Photo", "📷 Foto", "📷 Foto";
+    Video => "🎥 Video", "🎥 Vídeo", "🎥 Vídeo";
+    Audio => "🎵 Audio", "🎵 Audio", "🎵 Àudio";
+    VoiceMessage => "🎤 Voice message ({})", "🎤 Mensaje de voz ({})", "🎤 Missatge de veu ({})";
+    Sticker => "Sticker", "Sticker", "Adhesiu";
+    Document => "Document", "Documento", "Document";
+    Location => "📍 Location", "📍 Ubicación", "📍 Ubicació";
+    Contact => "Contact", "Contacto", "Contacte";
+
+    // Messages.
+    YouDeletedMessage => "You deleted this message", "Has eliminado este mensaje", "Has suprimit aquest missatge";
+    MessageWasDeleted => "This message was deleted", "Se ha eliminado este mensaje", "S'ha suprimit aquest missatge";
+    YouDeletedAMessage => "You deleted a message", "Has eliminado un mensaje", "Has suprimit un missatge";
+    SomeoneDeletedAMessage => "{} deleted a message", "{} ha eliminado un mensaje", "{} ha suprimit un missatge";
+    Someone => "Someone", "Alguien", "Algú";
+    Edited => "Edited", "Editado", "Editat";
+    EditedLowercase => "edited", "editado", "editat";
+    Sending => "Sending…", "Enviando…", "Enviant…";
+    SendingLowercase => "sending", "enviando", "enviant";
+    NotSent => "⚠ Not sent: {}", "⚠ No enviado: {}", "⚠ No enviat: {}";
+    WaitingForMessage => "⏳ Waiting for this message. This may take a while.", "⏳ Esperando este mensaje. Puede tardar un poco.", "⏳ S'està esperant aquest missatge. Pot trigar una mica.";
+    OpenOnPhone => "📱 Open WhatsApp on your phone to see this message.", "📱 Abre WhatsApp en tu teléfono para ver este mensaje.", "📱 Obre el WhatsApp al telèfon per veure aquest missatge.";
+    AskingPhone => "Asking your phone…", "Pidiéndolo a tu teléfono…", "Demanant-ho al telèfon…";
+    Failed => "Failed", "Error", "Error";
+    DownloadFailedShort => "Download failed", "No se ha podido descargar", "No s'ha pogut baixar";
+    TapToRetry => "Tap to retry", "Pulsa para reintentar", "Prem per tornar-ho a provar";
+    ShowOriginal => "Show original message", "Mostrar el mensaje original", "Mostra el missatge original";
+    OriginalNotLoaded => "The original message isn't loaded", "El mensaje original no está cargado", "El missatge original no està carregat";
+    ReplyToQuote => "Reply to {}", "Respuesta a {}", "Resposta a {}";
+    LinkLabel => "Link: {}", "Enlace: {}", "Enllaç: {}";
+    OpenLink => "Open Link", "Abrir enlace", "Obre l'enllaç";
+    CopyLink => "Copy Link", "Copiar enlace", "Copia l'enllaç";
+
+    // Deleting.
+    Delete => "Delete…", "Eliminar…", "Suprimeix…";
+    DeleteTitle => "Delete message?", "¿Eliminar el mensaje?", "Vols suprimir el missatge?";
+    DeleteChoice => "You can delete it for everyone in this chat or only on this device.", "Puedes eliminarlo para todos los del chat o solo en este dispositivo.", "Pots suprimir-lo per a tothom del xat o només en aquest dispositiu.";
+    DeleteHereOnly => "It will be deleted on this device.", "Se eliminará en este dispositivo.", "Se suprimirà en aquest dispositiu.";
+    DeleteForEveryone => "Delete for Everyone", "Eliminar para todos", "Suprimeix per a tothom";
+    DeleteForMe => "Delete for Me", "Eliminar para mí", "Suprimeix per a mi";
+
+    // Reactions.
+    React => "React", "Reaccionar", "Reacciona";
+    ReactEllipsis => "React…", "Reaccionar…", "Reacciona…";
+    MoreEmojis => "More emojis", "Más emojis", "Més emojis";
+    SearchEmoji => "Search emoji", "Buscar emoji", "Cerca un emoji";
+    NoEmojiFound => "No emoji found", "No se ha encontrado ningún emoji", "No s'ha trobat cap emoji";
+    SeeWhoReacted => "See who reacted", "Ver quién ha reaccionado", "Mostra qui hi ha reaccionat";
+    EmojiSmileys => "Smileys", "Caritas", "Cares";
+    EmojiPeople => "People", "Personas", "Persones";
+    EmojiAnimals => "Animals & Nature", "Animales y naturaleza", "Animals i natura";
+    EmojiFood => "Food & Drink", "Comida y bebida", "Menjar i beguda";
+    EmojiTravel => "Travel & Places", "Viajes y lugares", "Viatges i llocs";
+    EmojiActivities => "Activities", "Actividades", "Activitats";
+    EmojiObjects => "Objects", "Objetos", "Objectes";
+    EmojiSymbols => "Symbols", "Símbolos", "Símbols";
+    EmojiFlags => "Flags", "Banderas", "Banderes";
+
+    // Writing.
+    MessagePlaceholder => "Message", "Mensaje", "Missatge";
+    AddCaption => "Add a caption", "Añade un comentario", "Afegeix un peu";
+    Editing => "Editing", "Editando", "Editant";
+    EditingMessage => "Editing message", "Editando el mensaje", "Editant el missatge";
+    CancelEsc => "Cancel (Esc)", "Cancelar (Esc)", "Cancel·la (Esc)";
+    ReplyingTo => "Replying to {}", "Respondiendo a {}", "Responent a {}";
+    CancelReply => "Cancel reply", "Cancelar la respuesta", "Cancel·la la resposta";
+    CancelReplyEsc => "Cancel reply (Esc)", "Cancelar la respuesta (Esc)", "Cancel·la la resposta (Esc)";
+    LoadingPreview => "Loading preview…", "Cargando la vista previa…", "Carregant la previsualització…";
+    RemovePreview => "Remove preview", "Quitar la vista previa", "Treu la previsualització";
+    SendWithoutPreview => "Send the link without a preview", "Enviar el enlace sin vista previa", "Envia l'enllaç sense previsualització";
+    Attach => "Attach", "Adjuntar", "Adjunta";
+    AttachHint => "Attach photos, videos or files (or drop them on the chat)", "Adjunta fotos, vídeos o archivos (o suéltalos en el chat)", "Adjunta fotos, vídeos o fitxers (o deixa'ls anar al xat)";
+    ChooseFiles => "Choose photos, videos or files to send", "Elige las fotos, vídeos o archivos que quieras enviar", "Tria les fotos, vídeos o fitxers que vulguis enviar";
+    Send => "Send (Enter)", "Enviar (Intro)", "Envia (Retorn)";
+
+    // Voice notes.
+    RecordVoice => "Record a voice note", "Grabar una nota de voz", "Grava una nota de veu";
+    SendVoice => "Send voice note", "Enviar la nota de voz", "Envia la nota de veu";
+    Discard => "Discard", "Descartar", "Descarta";
+    Listen => "Listen", "Escuchar", "Escolta";
+    ContinueRecording => "Continue recording", "Seguir grabando", "Continua gravant";
+    PauseAndListen => "Pause and listen", "Pausar y escuchar", "Posa en pausa i escolta";
+    RecordingTooShort => "Recording too short", "La grabación es demasiado corta", "La gravació és massa curta";
+    RecordingFailed => "Recording failed: {}", "No se ha podido grabar: {}", "No s'ha pogut gravar: {}";
+    MicrophoneUnavailable => "Microphone unavailable: {}", "Micrófono no disponible: {}", "Micròfon no disponible: {}";
+    MicrophoneFailed => "Microphone thread failed", "El micrófono ha fallado", "El micròfon ha fallat";
+
+    // Errors.
+    CouldNotReadFile => "Could not read file: {}", "No se ha podido leer el archivo: {}", "No s'ha pogut llegir el fitxer: {}";
+    CouldNotEncodeAudio => "Could not encode audio: {}", "No se ha podido codificar el audio: {}", "No s'ha pogut codificar l'àudio: {}";
+    CouldNotEdit => "Could not edit message: {}", "No se ha podido editar el mensaje: {}", "No s'ha pogut editar el missatge: {}";
+    CouldNotDelete => "Could not delete message: {}", "No se ha podido eliminar el mensaje: {}", "No s'ha pogut suprimir el missatge: {}";
+    CouldNotReact => "Could not send reaction: {}", "No se ha podido enviar la reacción: {}", "No s'ha pogut enviar la reacció: {}";
+    DownloadFailed => "Download failed: {}", "No se ha podido descargar: {}", "No s'ha pogut baixar: {}";
+    NotLoggedIn => "not logged in", "no hay ninguna sesión iniciada", "no hi ha cap sessió iniciada";
+    MediaGone => "This media is no longer on your phone. Ask for it to be sent again.", "Este archivo ya no está en tu teléfono. Pide que te lo vuelvan a enviar.", "Aquest fitxer ja no és al telèfon. Demana que te'l tornin a enviar.";
+    PhoneDidNotAnswer => "Your phone did not answer. Open WhatsApp on it and try again.", "Tu teléfono no ha respondido. Abre WhatsApp en él e inténtalo otra vez.", "El telèfon no ha respost. Obre-hi el WhatsApp i torna-ho a provar.";
+    ChatsDamaged => "Your saved chats could not be read. A copy was kept as {}", "No se han podido leer tus chats guardados. Se ha guardado una copia como {}", "No s'han pogut llegir els xats desats. Se n'ha guardat una còpia com a {}";
+    ChatsUnreadable => "Your saved chats could not be read. New messages will not be saved", "No se han podido leer tus chats guardados. Los mensajes nuevos no se guardarán", "No s'han pogut llegir els xats desats. Els missatges nous no es desaran";
+
+    // Menus and updates.
+    ChatMenu => "Chat", "Chat", "Xat";
+    ReplyToLast => "Reply to Last Message", "Responder al último mensaje", "Respon a l'últim missatge";
+    CheckForUpdates => "Check for Updates…", "Buscar actualizaciones…", "Cerca actualitzacions…";
+    UpdateReady => "Xat {} is ready to install.", "Xat {} está listo para instalarse.", "Xat {} està a punt per instal·lar-se.";
+    Restart => "Restart", "Reiniciar", "Reinicia";
+}
+
+/// The apps call it once, before anything else, with the language of the system.
+#[uniffi::export]
+pub fn set_language(locale: String) {
+    CURRENT.store(Language::of(&locale) as u8, Ordering::Relaxed);
+}
+
+/// The text in the language of the app.
+#[uniffi::export]
+pub fn localized(key: TextKey) -> String {
+    key.in_language(current()).to_string()
+}
+
+/// The same, with a value where the text says `{}`.
+#[uniffi::export]
+pub fn localized_with(key: TextKey, value: String) -> String {
+    key.in_language(current()).replacen("{}", &value, 1)
+}
+
+/// Some notices are saved inside the messages, always in English: the text of a message as the user
+/// reads it.
+pub fn shown(text: &str) -> String {
+    shown_in(current(), text)
+}
+
+fn shown_in(language: Language, text: &str) -> String {
+    use TextKey::{Location, NotSent, OpenOnPhone, WaitingForMessage};
+    for notice in [WaitingForMessage, OpenOnPhone, Location] {
+        if text == notice.in_language(Language::English) {
+            return notice.in_language(language).to_string();
+        }
+    }
+    let mark = NotSent.in_language(Language::English).replace("{}", "");
+    let translated = NotSent.in_language(language).replace("{}", "");
+    text.split('\n')
+        .map(|line| match line.strip_prefix(&mark) {
+            Some(error) => format!("{translated}{error}"),
+            None => line.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LANGUAGES: [Language; 3] = [Language::English, Language::Spanish, Language::Catalan];
+
+    #[test]
+    fn every_language_has_each_text_with_its_placeholder() {
+        for &key in TextKey::ALL {
+            let holes = key.in_language(Language::English).matches("{}").count();
+            assert!(holes <= 1, "{key:?}: localized_with fills only one");
+            for language in LANGUAGES {
+                let text = key.in_language(language);
+                assert!(!text.trim().is_empty(), "{key:?} {language:?}");
+                assert_eq!(text.matches("{}").count(), holes, "{key:?} {language:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_language_comes_from_the_locale_and_english_is_the_fallback() {
+        assert_eq!(Language::of("ca-ES"), Language::Catalan);
+        assert_eq!(Language::of("es_419"), Language::Spanish);
+        assert_eq!(Language::of("ES"), Language::Spanish);
+        assert_eq!(Language::of("fr-FR"), Language::English);
+        assert_eq!(Language::of(""), Language::English);
+    }
+
+    #[test]
+    fn saved_notices_are_read_in_the_language_of_the_app() {
+        let waiting = TextKey::WaitingForMessage.in_language(Language::English);
+        assert_eq!(
+            shown_in(Language::Spanish, waiting),
+            "⏳ Esperando este mensaje. Puede tardar un poco."
+        );
+        assert_eq!(
+            shown_in(Language::Catalan, "hello\n⚠ Not sent: offline"),
+            "hello\n⚠ No enviat: offline"
+        );
+        assert_eq!(
+            shown_in(Language::Catalan, "📍 Location here"),
+            "📍 Location here"
+        );
+    }
+}
