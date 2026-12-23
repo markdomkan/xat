@@ -1,6 +1,7 @@
 //! A message and the rules that only depend on it.
 
 use super::reaction::Reaction;
+use crate::texts::{TextKey, localized, localized_with, shown};
 use serde::{Deserialize, Serialize};
 
 /// How long after sending a message its text can be edited, in seconds.
@@ -156,11 +157,11 @@ impl Msg {
     /// One line for the chat list.
     pub fn summary(&self) -> String {
         if self.deleted {
-            return "🚫 Message deleted".into();
+            return localized(TextKey::MessageDeletedPreview);
         }
         let line = self.headline();
         if self.from_me {
-            format!("You: {line}")
+            localized_with(TextKey::YouPrefix, line)
         } else {
             line
         }
@@ -172,7 +173,7 @@ impl Msg {
             Some(media) if self.text.is_empty() => {
                 media_label(media.kind, media.seconds, media.file_name.as_deref())
             }
-            _ => self.text.lines().next().unwrap_or_default().to_string(),
+            _ => shown(self.text.lines().next().unwrap_or_default()),
         }
     }
 }
@@ -187,13 +188,19 @@ impl Media {
 /// What to show for media without a text.
 pub fn media_label(kind: MediaKind, seconds: u32, file_name: Option<&str>) -> String {
     match kind {
-        MediaKind::Image => "📷 Photo".to_string(),
-        MediaKind::Video => "🎥 Video".into(),
+        MediaKind::Image => localized(TextKey::Photo),
+        MediaKind::Video => localized(TextKey::Video),
         MediaKind::Gif => "GIF".into(),
-        MediaKind::Audio => "🎵 Audio".into(),
-        MediaKind::Voice => format!("🎤 Voice message ({}:{:02})", seconds / 60, seconds % 60),
-        MediaKind::Document => format!("📄 {}", file_name.unwrap_or("Document")),
-        MediaKind::Sticker => "Sticker".into(),
+        MediaKind::Audio => localized(TextKey::Audio),
+        MediaKind::Voice => localized_with(
+            TextKey::VoiceMessage,
+            format!("{}:{:02}", seconds / 60, seconds % 60),
+        ),
+        MediaKind::Document => format!(
+            "📄 {}",
+            file_name.map_or_else(|| localized(TextKey::Document), str::to_string)
+        ),
+        MediaKind::Sticker => localized(TextKey::Sticker),
     }
 }
 

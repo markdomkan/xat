@@ -6,6 +6,7 @@ use super::commands::Context;
 use super::ports::{Outgoing, ReplyTo, WhatsApp, WhatsAppError};
 use super::previews;
 use crate::domain::{LinkPreview, Media, MediaKind, Msg, Quote, first_link, is_group};
+use crate::texts::{Language, TextKey, localized_with};
 use std::collections::HashMap;
 
 pub async fn send_text(
@@ -143,7 +144,13 @@ fn finish_send(cx: &Context, chat: &str, local_id: &str, result: Result<String, 
                 m.id = id.clone();
                 st.claim_time(&id);
             }
-            Err(e) => m.text = format!("{}\n⚠ Not sent: {e}", m.text).trim().to_string(),
+            Err(e) => {
+                // Saved in English: `texts::shown` translates it.
+                let notice = TextKey::NotSent
+                    .in_language(Language::English)
+                    .replace("{}", &e.to_string());
+                m.text = format!("{}\n{notice}", m.text).trim().to_string();
+            }
         }
     }
     st.data.dirty = true;
@@ -209,14 +216,14 @@ pub async fn edit(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str, 
             m.text = text;
             m.edited = edited;
         }
-        st.toast = Some(format!("Could not edit message: {e}"));
+        st.toast = Some(localized_with(TextKey::CouldNotEdit, e.to_string()));
     }
 }
 
 pub async fn delete_for_everyone(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str) {
     match whatsapp.delete_for_everyone(chat, id).await {
         Ok(()) => cx.state.lock().unwrap().data.apply_revoke(chat, id),
-        Err(e) => cx.toast(format!("Could not delete message: {e}")),
+        Err(e) => cx.toast(localized_with(TextKey::CouldNotDelete, e.to_string())),
     }
 }
 

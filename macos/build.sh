@@ -40,6 +40,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>Xat</string>
   <key>CFBundleDisplayName</key><string>Xat</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>es</string><string>ca</string></array>
   <key>CFBundleIdentifier</key><string>local.xat.mac</string>
   <key>CFBundleExecutable</key><string>Xat</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -55,6 +57,14 @@ $UPDATE_KEYS
   <key>NSMicrophoneUsageDescription</key><string>Xat needs the microphone to record voice notes.</string>
 </dict></plist>
 PLIST
+# The permission that macOS asks for is the only text that does not come from src/texts.rs.
+microphone() {
+  mkdir -p "$APP/Contents/Resources/$1.lproj"
+  printf '"NSMicrophoneUsageDescription" = "%s";\n' "$2" >"$APP/Contents/Resources/$1.lproj/InfoPlist.strings"
+}
+microphone en "Xat needs the microphone to record voice notes."
+microphone es "Xat necesita el micrófono para grabar notas de voz."
+microphone ca "Xat necessita el micròfon per gravar notes de veu."
 # A stable signing identity keeps macOS permissions (microphone, folders) across rebuilds;
 # ad-hoc signatures change with every build, so macOS treats each build as a new app.
 IDENTITY="Xat Local Signing"

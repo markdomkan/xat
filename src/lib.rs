@@ -5,5 +5,6 @@ mod adapters;
 mod application;
 mod domain;
 pub mod ffi;
+pub mod texts;
 
 uniffi::setup_scaffolding!();

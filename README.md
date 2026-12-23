@@ -63,6 +63,18 @@ flowchart LR
 
 A rule that both apps need goes in the core. The tests of each layer use a fake of the next one: never a real account or your own data folder.
 
+## Languages
+
+Xat speaks English, Spanish and Catalan, and follows the language of the system: any other one gets English.
+
+Every text is in `src/texts.rs`. To add one, write a line there with the three languages (the core does not compile without one of them) and use it:
+
+- Rust: `localized(TextKey::Name)`, or `localized_with` if it says `{}`.
+- Swift: `t(.name)`, or `t(.name, value)`.
+- C#: `Texts.T(TextKey.Name)`. In XAML, add a property to `windows/Xat/L.cs` and bind to it: `{x:Bind local:L.Name}`.
+
+`cargo test` fails on a text written directly in a view.
+
 ## Checks
 
 Every pull request runs these. Run the ones for your change before you push:

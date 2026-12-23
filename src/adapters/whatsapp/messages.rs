@@ -6,10 +6,12 @@ use crate::domain::{
     LinkPreview, Media, Msg, Quote, Reaction, is_broadcast, is_group, is_masked_number,
     strip_device,
 };
+use crate::texts::{TextKey, localized};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::events::{DecryptFailMode, UndecryptableMessage};
 
 /// Shown while another copy of a message that could not be decrypted arrives.
+// Saved as they are, in English: `texts::shown` translates them.
 const WAITING: &str = "⏳ Waiting for this message. This may take a while.";
 /// Shown for messages that WhatsApp only sends to the phone, such as "view once".
 const OPEN_ON_PHONE: &str = "📱 Open WhatsApp on your phone to see this message.";
@@ -29,7 +31,12 @@ fn content(message: &wa::Message, id: &str) -> Option<(String, Option<Media>)> {
     }
     if let Some(m) = base.contact_message.as_option() {
         return Some((
-            format!("👤 {}", m.display_name.as_deref().unwrap_or("Contact")),
+            format!(
+                "👤 {}",
+                m.display_name
+                    .clone()
+                    .unwrap_or_else(|| localized(TextKey::Contact))
+            ),
             None,
         ));
     }

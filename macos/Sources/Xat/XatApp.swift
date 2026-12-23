@@ -1,6 +1,7 @@
 import AppKit
 import Sparkle
 import SwiftUI
+import XatCore
 
 @main
 struct XatApp: App {
@@ -10,6 +11,8 @@ struct XatApp: App {
     private let updater = Updates.controller
 
     init() {
+        // Before anything shows a text. macOS has already chosen among the languages of Info.plist.
+        setLanguage(locale: Bundle.main.preferredLocalizations.first ?? "en")
         let notifier = SystemNotifier.make()
         let model = AppModel.live(notifier: notifier) { NSWorkspace.shared.open($0) }
         notifier?.open = { jid in

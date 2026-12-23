@@ -11,6 +11,7 @@ use self::client::Account;
 use super::storage::data_dir;
 use crate::application::Status;
 use crate::application::commands::{self, Command, Context};
+use crate::texts::{TextKey, localized_with};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -85,7 +86,7 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> boo
     let backend = match SqliteStore::new(db.to_string_lossy().as_ref()).await {
         Ok(b) => b,
         Err(e) => {
-            disconnected(cx, format!("Database error: {e}"));
+            disconnected(cx, localized_with(TextKey::DatabaseError, e.to_string()));
             return false;
         }
     };
@@ -118,7 +119,7 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> boo
     let bot = match bot {
         Ok(b) => b,
         Err(e) => {
-            disconnected(cx, format!("Startup error: {e}"));
+            disconnected(cx, localized_with(TextKey::StartupError, e.to_string()));
             return false;
         }
     };

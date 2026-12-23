@@ -1,5 +1,6 @@
 //! Emoji reactions: who reacted to a message, and the emojis to choose from.
 
+use crate::texts::{TextKey, localized};
 use serde::{Deserialize, Serialize};
 
 /// Within reach without opening the whole list, the same ones as WhatsApp.
@@ -57,7 +58,7 @@ pub fn same_emoji(a: &str, b: &str) -> bool {
 
 /// A section of the list of emojis.
 pub struct EmojiSection {
-    pub name: &'static str,
+    pub name: String,
     pub emojis: Vec<&'static emojis::Emoji>,
 }
 
@@ -87,19 +88,19 @@ pub fn emoji_sections(query: &str) -> Vec<EmojiSection> {
         .collect()
 }
 
-fn section_name(group: emojis::Group) -> &'static str {
+fn section_name(group: emojis::Group) -> String {
     use emojis::Group::*;
-    match group {
-        SmileysAndEmotion => "Smileys",
-        PeopleAndBody => "People",
-        AnimalsAndNature => "Animals & Nature",
-        FoodAndDrink => "Food & Drink",
-        TravelAndPlaces => "Travel & Places",
-        Activities => "Activities",
-        Objects => "Objects",
-        Symbols => "Symbols",
-        Flags => "Flags",
-    }
+    localized(match group {
+        SmileysAndEmotion => TextKey::EmojiSmileys,
+        PeopleAndBody => TextKey::EmojiPeople,
+        AnimalsAndNature => TextKey::EmojiAnimals,
+        FoodAndDrink => TextKey::EmojiFood,
+        TravelAndPlaces => TextKey::EmojiTravel,
+        Activities => TextKey::EmojiActivities,
+        Objects => TextKey::EmojiObjects,
+        Symbols => TextKey::EmojiSymbols,
+        Flags => TextKey::EmojiFlags,
+    })
 }
 
 #[cfg(test)]

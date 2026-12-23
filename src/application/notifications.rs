@@ -2,6 +2,7 @@
 
 use super::AppState;
 use crate::domain::{is_broadcast, is_group};
+use crate::texts::shown;
 
 /// A message that did not arrive at once is only news for this long, in seconds.
 const NEWS: i64 = 2 * 60;
@@ -45,7 +46,7 @@ pub fn received(st: &mut AppState, chat: &str, id: &str, late: bool) {
     let text = if m.text.is_empty() {
         m.headline()
     } else {
-        m.text.clone()
+        shown(&m.text)
     };
     let notification = Notification {
         id: id.to_string(),
