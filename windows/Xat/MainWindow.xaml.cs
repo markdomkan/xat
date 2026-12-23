@@ -75,6 +75,12 @@ public sealed partial class MainWindow : Window
         Model.ScrollRequested += row => MessageList.ScrollIntoView(row, ScrollIntoViewAlignment.Leading);
         Model.Composer.PropertyChanged += (_, e) => OnComposerChanged(e.PropertyName);
         Model.Composer.Attachments.CollectionChanged += (_, _) => RenderAttachments();
+        // After the new text arrives to the box.
+        Model.Composer.CursorMoved += at => DispatcherQueue.TryEnqueue(() =>
+        {
+            Draft.Focus(FocusState.Programmatic);
+            Draft.SelectionStart = at;
+        });
         foreground = new ForegroundMonitor(this, Model.SetForeground);
         Closed += (_, _) =>
         {
@@ -122,6 +128,8 @@ public sealed partial class MainWindow : Window
     void OnComposerChanged(string? property)
     {
         var composer = Model.Composer;
+        // A new list shows nothing selected until it is told again.
+        if (property is nameof(composer.SelectedSuggestion) or nameof(composer.Suggestions)) DispatcherQueue.TryEnqueue(ShowSelectedMention);
         if (property == nameof(composer.ReplyingTo) && composer.IsReplying) Draft.Focus(FocusState.Programmatic);
         if (property == nameof(composer.Editing) && composer.IsEditing)
         {
@@ -352,12 +360,41 @@ public sealed partial class MainWindow : Window
 
     void OnSend(object sender, RoutedEventArgs e) => Model.Composer.Send();
 
+    void ShowSelectedMention()
+    {
+        var composer = Model.Composer;
+        if (!composer.HasSuggestions || composer.SelectedSuggestion < 0) return;
+        Mentions.SelectedIndex = composer.SelectedSuggestion;
+        Mentions.ScrollIntoView(Mentions.SelectedItem);
+    }
+
+    void OnMentionClicked(object sender, ItemClickEventArgs e) => Model.Composer.Mention((MentionCandidate)e.ClickedItem);
+
+    void OnDraftSelectionChanged(object sender, RoutedEventArgs e) => Model.Composer.Cursor = Draft.SelectionStart + Draft.SelectionLength;
+
+    /// The keys that drive the list of people to mention, while it is shown.
+    bool MentionKey(VirtualKey key)
+    {
+        var composer = Model.Composer;
+        if (!composer.HasSuggestions) return false;
+        switch (key)
+        {
+            case VirtualKey.Up: composer.MoveSuggestion(-1); break;
+            case VirtualKey.Down: composer.MoveSuggestion(1); break;
+            case VirtualKey.Enter or VirtualKey.Tab: composer.Mention(); break;
+            case VirtualKey.Escape: composer.DismissSuggestions(); break;
+            default: return false;
+        }
+        return true;
+    }
+
     void OnDraftKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var composer = Model.Composer;
         var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-        if (e.Key == VirtualKey.Enter && !shift) composer.Send();
+        if (!shift && MentionKey(e.Key)) { }
+        else if (e.Key == VirtualKey.Enter && !shift) composer.Send();
         else if (e.Key == VirtualKey.Escape && composer.IsEditing) composer.CancelEdit();
         else if (e.Key == VirtualKey.Escape && composer.IsReplying) composer.CancelReply();
         else return;
