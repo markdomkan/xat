@@ -8,6 +8,7 @@
 
 use crate::application::ports::ExpiredMedia;
 use crate::domain::is_group;
+use crate::texts::{TextKey, localized, localized_with};
 use std::time::Duration;
 use tokio::time::{Instant, timeout_at};
 use whatsapp_rust::prelude::*;
@@ -53,7 +54,7 @@ pub async fn request(
     m: &ExpiredMedia<'_>,
     media_key: &[u8],
 ) -> Result<String, String> {
-    let failed = |e: &dyn std::fmt::Display| format!("Download failed: {e}");
+    let failed = |e: &dyn std::fmt::Display| localized_with(TextKey::DownloadFailed, e.to_string());
     let chat: Jid = m.chat.parse().map_err(|e| failed(&e))?;
     let chat_lid = m.chat_lid.and_then(|j| j.parse::<Jid>().ok());
     let participant = m
@@ -62,7 +63,10 @@ pub async fn request(
         .and_then(|s| s.parse::<Jid>().ok());
     let targets = targets(client.lid(), client.pn(), &chat, chat_lid.as_ref());
     if targets.is_empty() {
-        return Err("Download failed: not logged in".into());
+        return Err(localized_with(
+            TextKey::DownloadFailed,
+            localized(TextKey::NotLoggedIn),
+        ));
     }
 
     let listen = || {
@@ -115,9 +119,9 @@ pub async fn request(
         }
     }
     Err(if refusals > 0 {
-        "This media is no longer on your phone. Ask for it to be sent again.".into()
+        localized(TextKey::MediaGone)
     } else {
-        "Your phone did not answer. Open WhatsApp on it and try again.".into()
+        localized(TextKey::PhoneDidNotAnswer)
     })
 }
 

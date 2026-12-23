@@ -2,6 +2,7 @@
 
 use super::ports::{HistoryAnchor, LinkPreviews, MediaFiles, Player, WhatsApp};
 use super::{AppState, media, messages, presence, previews, reactions};
+use crate::texts::{TextKey, localized_with};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Semaphore;
@@ -146,8 +147,8 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
                 Ok(Ok(file)) => {
                     messages::send_file(cx, whatsapp, &chat, file, caption, reply_to).await
                 }
-                Ok(Err(e)) => cx.toast(format!("Could not read file: {e}")),
-                Err(e) => cx.toast(format!("Could not read file: {e}")),
+                Ok(Err(e)) => cx.toast(localized_with(TextKey::CouldNotReadFile, e.to_string())),
+                Err(e) => cx.toast(localized_with(TextKey::CouldNotReadFile, e.to_string())),
             }
         }
         Command::SendVoice {
@@ -161,8 +162,8 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
                 Ok(Ok(file)) => {
                     messages::send_file(cx, whatsapp, &chat, file, String::new(), reply_to).await
                 }
-                Ok(Err(e)) => cx.toast(format!("Could not encode audio: {e}")),
-                Err(e) => cx.toast(format!("Could not encode audio: {e}")),
+                Ok(Err(e)) => cx.toast(localized_with(TextKey::CouldNotEncodeAudio, e.to_string())),
+                Err(e) => cx.toast(localized_with(TextKey::CouldNotEncodeAudio, e.to_string())),
             }
         }
         Command::Download { chat, id } => media::download(cx, whatsapp, &chat, &id).await,

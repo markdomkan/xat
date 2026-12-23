@@ -1,6 +1,7 @@
 //! Voice notes: microphone recording, Ogg/Opus encoding (what WhatsApp uses for
 //! voice notes) and playback. Pure Rust, so it builds the same on macOS and Windows.
 
+use crate::texts::{TextKey, localized, localized_with};
 use opus_pure::{
     Application, MAX_PACKET_BYTES, MAX_PACKET_SAMPLES, OggOpusReader, OggOpusWriter, OpusEncoder,
     OpusHead, Trim,
@@ -88,8 +89,11 @@ impl Recorder {
                 started: Instant::now(),
                 handle: Some(handle),
             }),
-            Ok(Err(e)) => Err(anyhow::anyhow!("Microphone unavailable: {e}")),
-            Err(_) => Err(anyhow::anyhow!("Microphone thread failed")),
+            Ok(Err(e)) => Err(anyhow::anyhow!(localized_with(
+                TextKey::MicrophoneUnavailable,
+                e.to_string()
+            ))),
+            Err(_) => Err(anyhow::anyhow!(localized(TextKey::MicrophoneFailed))),
         }
     }
 
