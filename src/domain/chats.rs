@@ -8,10 +8,12 @@ use super::reaction::Reaction;
 use crate::texts::{TextKey, localized};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 /// Maximum messages kept per chat (keeps memory and the JSON file small).
 const MAX_MESSAGES_PER_CHAT: usize = 500;
+/// Read receipts remembered in each direction, to keep the JSON file small.
+const MAX_READS: usize = 1000;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Chat {
@@ -37,6 +39,27 @@ pub struct Chat {
     /// Same, for mentions.
     #[serde(default)]
     pub mentions_synced: bool,
+    /// Another device marked the chat as read up to this time (Unix seconds).
+    #[serde(default)]
+    pub read_until: i64,
+}
+
+/// A message read here that WhatsApp has not been told about yet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnsentRead {
+    pub chat: String,
+    pub id: String,
+    /// Who wrote it, in groups.
+    pub sender: Option<String>,
+}
+
+impl Chat {
+    /// The message at `index` was read, and with it everything before it: only what came after
+    /// can still be unread.
+    fn read_through(&mut self, index: usize) {
+        let after = self.messages[index + 1..].iter().filter(|m| !m.from_me);
+        self.unread = self.unread.min(after.count() as u32);
+    }
 }
 
 impl Chat {
@@ -74,6 +97,12 @@ pub struct Chats {
     /// `mutes` has the ones from before this device was linked, or before Xat stored them.
     #[serde(default)]
     pub mutes_synced: bool,
+    /// Ids of the messages read on another device. A receipt can arrive before its message.
+    #[serde(default)]
+    pub read_elsewhere: VecDeque<String>,
+    /// Read here while WhatsApp could not be told. Sent on the next connection.
+    #[serde(default)]
+    pub unsent_reads: Vec<UnsentRead>,
     /// Changed since the last save.
     #[serde(skip)]
     pub dirty: bool,
@@ -142,11 +171,13 @@ impl Chats {
         let chat_jid = self.canonical(chat_jid);
         self.dirty = true;
         let chat = chat_entry(&mut self.chats, &chat_jid);
+        let receipt = self.read_elsewhere.contains(&msg.id);
+        let read = receipt || msg.ts < chat.read_until;
         if let Some(existing) = chat.messages.iter_mut().rev().find(|m| m.id == msg.id) {
             if existing.waiting && !msg.waiting {
                 // The readable copy of a message that could not be decrypted. If the chat was
                 // opened in the meantime, it is unread again.
-                if count_unread && !msg.from_me && chat.unread == 0 {
+                if count_unread && !msg.from_me && !read && chat.unread == 0 {
                     chat.unread = 1;
                 }
                 let reactions = std::mem::take(&mut existing.reactions);
@@ -196,15 +227,88 @@ impl Chats {
             return false;
         }
         chat.last_ts = chat.last_ts.max(msg.ts);
-        if count_unread && !msg.from_me {
+        if count_unread && !msg.from_me && !read {
             chat.unread += 1;
         }
+        let id = (receipt && !msg.from_me).then(|| msg.id.clone());
         insert_sorted(&mut chat.messages, msg);
+        if let Some(id) = id
+            && let Some(index) = chat.messages.iter().rposition(|m| m.id == id)
+        {
+            chat.read_through(index);
+        }
         if chat.messages.len() > MAX_MESSAGES_PER_CHAT {
             let excess = chat.messages.len() - MAX_MESSAGES_PER_CHAT;
             chat.messages.drain(..excess);
         }
         true
+    }
+
+    /// Another device of the account has read these messages. Returns the chats where that
+    /// leaves nothing unread.
+    pub fn read_on_another_device(&mut self, ids: &[String]) -> Vec<String> {
+        for id in ids {
+            if !self.read_elsewhere.contains(id) {
+                self.read_elsewhere.push_back(id.clone());
+                self.dirty = true;
+            }
+        }
+        while self.read_elsewhere.len() > MAX_READS {
+            self.read_elsewhere.pop_front();
+        }
+        let mut done = Vec::new();
+        for (jid, chat) in &mut self.chats {
+            let newest = chat
+                .messages
+                .iter()
+                .rposition(|m| !m.from_me && ids.contains(&m.id));
+            let Some(index) = newest else {
+                continue;
+            };
+            let before = chat.unread;
+            chat.read_through(index);
+            if chat.unread != before {
+                self.dirty = true;
+                if chat.unread == 0 {
+                    done.push(jid.clone());
+                }
+            }
+        }
+        done
+    }
+
+    /// Another device marked the chat as read, up to the message of the time `until`.
+    /// Returns whether that leaves nothing unread.
+    pub fn marked_read_on_another_device(&mut self, jid: &str, until: i64) -> bool {
+        let jid = self.canonical(jid);
+        let Some(chat) = self.chats.get_mut(&jid) else {
+            return false;
+        };
+        if until > chat.read_until {
+            chat.read_until = until;
+            self.dirty = true;
+        }
+        let before = chat.unread;
+        if let Some(index) = chat.messages.iter().rposition(|m| m.ts <= until) {
+            chat.read_through(index);
+        }
+        self.dirty |= chat.unread != before;
+        before > 0 && chat.unread == 0
+    }
+
+    /// Keep the messages whose read receipt could not be sent.
+    pub fn keep_unsent_reads(&mut self, reads: Vec<UnsentRead>) {
+        if reads.is_empty() {
+            return;
+        }
+        for read in reads {
+            if !self.unsent_reads.contains(&read) {
+                self.unsent_reads.push(read);
+            }
+        }
+        let excess = self.unsent_reads.len().saturating_sub(MAX_READS);
+        self.unsent_reads.drain(..excess);
+        self.dirty = true;
     }
 
     /// Time of the last message of a chat.
@@ -718,5 +822,56 @@ mod tests {
         }
         let jids: Vec<_> = st.sorted_chats().iter().map(|c| c.jid.as_str()).collect();
         assert_eq!(jids, [GROUP, ANA]);
+    }
+
+    /// A message of the other person, sent at `ts`.
+    fn received(st: &mut Chats, id: &str, ts: i64) {
+        let message = serde_json::json!({
+            "id": id, "from_me": false, "sender": null, "sender_jid": null, "text": id, "ts": ts
+        });
+        st.push_message(ANA, serde_json::from_value(message).unwrap(), true);
+    }
+
+    #[test]
+    fn what_another_device_read_is_read_here_but_not_what_came_after() {
+        let mut st = Chats::default();
+        for (ts, id) in ["a", "b", "c"].iter().enumerate() {
+            received(&mut st, id, ts as i64);
+        }
+        assert!(st.read_on_another_device(&["b".into()]).is_empty());
+        assert_eq!(st.chats[ANA].unread, 1);
+        // An older receipt that comes late does not bring anything back.
+        st.read_on_another_device(&["a".into()]);
+        assert_eq!(st.chats[ANA].unread, 1);
+        assert_eq!(st.read_on_another_device(&["c".into()]), [ANA]);
+        assert_eq!(st.chats[ANA].unread, 0);
+        received(&mut st, "d", 3);
+        assert_eq!(st.chats[ANA].unread, 1);
+    }
+
+    #[test]
+    fn a_receipt_can_arrive_before_its_message() {
+        let mut st = Chats::default();
+        received(&mut st, "a", 1);
+        st.read_on_another_device(&["b".into()]);
+        assert_eq!(st.chats[ANA].unread, 1);
+        received(&mut st, "b", 2);
+        assert_eq!(st.chats[ANA].unread, 0);
+        received(&mut st, "c", 3);
+        assert_eq!(st.chats[ANA].unread, 1);
+    }
+
+    #[test]
+    fn a_chat_marked_as_read_keeps_the_newer_messages_unread() {
+        let mut st = Chats::default();
+        received(&mut st, "a", 10);
+        received(&mut st, "c", 30);
+        assert!(!st.marked_read_on_another_device(ANA, 20));
+        assert_eq!(st.chats[ANA].unread, 1);
+        // Downloaded later, but older than what was read.
+        received(&mut st, "b", 15);
+        assert_eq!(st.chats[ANA].unread, 1);
+        assert!(st.marked_read_on_another_device(ANA, 30));
+        assert_eq!(st.chats[ANA].unread, 0);
     }
 }

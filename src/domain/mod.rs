@@ -10,7 +10,7 @@ mod message;
 mod mute;
 mod reaction;
 
-pub use chats::Chats;
+pub use chats::{Chats, UnsentRead};
 pub use color::person_color;
 pub use jid::{is_broadcast, is_group, is_masked_number, is_person, pretty_jid, strip_device};
 pub use link::{absolute, first_link};

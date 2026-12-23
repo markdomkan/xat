@@ -13,6 +13,7 @@ pub mod ports;
 pub mod presence;
 pub mod previews;
 pub mod reactions;
+pub mod reads;
 mod state;
 
 pub use state::{AppState, Avatar, Status};

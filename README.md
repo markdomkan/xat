@@ -104,7 +104,8 @@ Log out in Settings to delete the session, the chats and the files from this fol
 
 ## Features
 
-- Text chats (1:1 and groups): history sync, live receive, send, read receipts.
+- Text chats (1:1 and groups): history sync, live receive, send, read receipts,
+  and read chats kept the same on every device.
 - Profile pictures for chats and groups, group names, contact names.
 - Photos and stickers shown inline (click a photo for full screen); videos and documents download on click and open in your default app.
 - Link previews (title, description, thumbnail) on received messages, as the sender's app built them; links in text are clickable on macOS.
