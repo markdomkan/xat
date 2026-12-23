@@ -9,8 +9,10 @@ struct RootView: View {
             switch model.status {
             case .starting:
                 ProgressView("Starting…").frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .qr(let code):
-                PairingView(code: code)
+            case .qr(let code, let expiresAt):
+                PairingView(code: code, expiresAt: Date(timeIntervalSince1970: TimeInterval(expiresAt)))
+            case .qrExpired:
+                PairingView(code: nil, expiresAt: nil)
             case .loggedOut:
                 ContentUnavailableView(
                     "This device was logged out", systemImage: "iphone.slash",

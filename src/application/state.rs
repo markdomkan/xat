@@ -7,15 +7,25 @@ use super::previews::Preview;
 use crate::domain::{Chats, Reaction, is_person};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 const MAX_EARLY_TIMES: usize = 32;
+/// WhatsApp hands out six pairing codes: the first lasts what it says, and the other five 20
+/// seconds each. They replace one another on screen, so the user only sees one deadline.
+const LATER_QR_CODES: Duration = Duration::from_secs(5 * 20);
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum Status {
     #[default]
     Starting,
-    /// Waiting for the user to scan this QR payload with their phone.
-    Qr(String),
+    /// Waiting for the user to scan this QR payload with their phone. `expires_at` is the
+    /// Unix time, by this computer's clock, when no more codes will come.
+    Qr {
+        code: String,
+        expires_at: i64,
+    },
+    /// Nobody scanned in time and WhatsApp closed the connection.
+    QrExpired,
     Syncing,
     Connected,
     Disconnected(String),
@@ -105,6 +115,24 @@ impl AppState {
             Ok(()) => self.data.dirty = false,
             Err(e) => log::error!("{e}"),
         }
+    }
+
+    /// Show a pairing code that stays on screen for `lasts`.
+    pub fn show_qr(&mut self, code: String, lasts: Duration, now: i64) {
+        let expires_at = match self.status {
+            Status::Qr { expires_at, .. } => expires_at,
+            _ => now + (lasts + LATER_QR_CODES).as_secs() as i64,
+        };
+        self.status = Status::Qr { code, expires_at };
+    }
+
+    /// Whether to connect again for new pairing codes: only once the last ones have expired.
+    pub fn restart_pairing(&mut self) -> bool {
+        let expired = self.status == Status::QrExpired;
+        if expired {
+            self.status = Status::Starting;
+        }
+        expired
     }
 
     /// The time (Unix seconds) by WhatsApp's clock, as far as we know it.
@@ -391,5 +419,38 @@ mod tests {
         assert_eq!(st.read_chat(ANA), Some(vec![("new".to_string(), None)]));
         assert_eq!(st.data.chats[ANA].unread, 0);
         assert_eq!(st.read_chat(ANA), None);
+    }
+
+    #[test]
+    fn the_codes_of_one_connection_share_a_deadline() {
+        let mut st = AppState::default();
+        let qr = |code: &str, expires_at| Status::Qr {
+            code: code.into(),
+            expires_at,
+        };
+        st.show_qr("first".into(), Duration::from_secs(60), 1_000);
+        assert_eq!(st.status, qr("first", 1_160));
+        st.show_qr("second".into(), Duration::from_secs(20), 1_060);
+        assert_eq!(st.status, qr("second", 1_160));
+
+        // A new connection starts its own.
+        st.status = Status::Disconnected("Reconnecting…".into());
+        st.show_qr("again".into(), Duration::from_secs(60), 2_000);
+        assert_eq!(st.status, qr("again", 2_160));
+    }
+
+    #[test]
+    fn pairing_restarts_only_after_the_codes_expire() {
+        let mut st = AppState {
+            status: Status::Connected,
+            ..Default::default()
+        };
+        assert!(!st.restart_pairing());
+        assert_eq!(st.status, Status::Connected);
+
+        st.status = Status::QrExpired;
+        assert!(st.restart_pairing());
+        assert_eq!(st.status, Status::Starting);
+        assert!(!st.restart_pairing());
     }
 }

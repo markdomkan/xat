@@ -89,6 +89,10 @@ public sealed partial class MainWindow : Window
         };
         notifier.Opened += jid => DispatcherQueue.TryEnqueue(() => ShowChat(jid));
         notifier.Start();
+        var qrClock = DispatcherQueue.CreateTimer();
+        qrClock.Interval = TimeSpan.FromSeconds(1);
+        qrClock.Tick += (_, _) => Model.UpdateQrCountdown(DateTimeOffset.UtcNow);
+        qrClock.Start();
 
         listener.Refresh = Model.Refresh;
         Model.Refresh();
@@ -110,6 +114,8 @@ public sealed partial class MainWindow : Window
         Model.Select(jid);
         SelectOpenChat();
     }
+
+    void OnNewQr(object sender, RoutedEventArgs e) => Model.NewQr();
 
     void OnRestartToUpdate(object sender, RoutedEventArgs e)
     {

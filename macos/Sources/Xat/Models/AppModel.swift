@@ -52,6 +52,9 @@ final class AppModel {
         return model
     }
 
+    /// New pairing codes, after the last ones expired.
+    func newQr() { core.newQr() }
+
     /// Unread total for the Dock icon, like Messages.
     var badge: String {
         let unread = chats.reduce(0) { $0 + Int($1.unread) }
