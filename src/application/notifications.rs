@@ -5,6 +5,8 @@ use crate::domain::{is_broadcast, is_group};
 
 /// A message that did not arrive at once is only news for this long, in seconds.
 const NEWS: i64 = 2 * 60;
+/// Being mentioned or not is what decides for a muted chat: with `true` a mention is shown anyway.
+const MENTIONS_BREAK_MUTE: bool = true;
 /// Characters of the text. The systems show a few lines, and Windows refuses big notifications.
 const MAX_TEXT: usize = 300;
 
@@ -33,7 +35,7 @@ pub struct Pending {
 pub fn received(st: &mut AppState, chat: &str, id: &str, late: bool) {
     let chat = st.data.canonical(chat);
     let now = st.now();
-    if st.foreground || is_broadcast(&chat) || st.data.is_muted(&chat, now) {
+    if st.foreground || is_broadcast(&chat) {
         return;
     }
     let Some(m) = st.data.find_msg(&chat, id) else {
@@ -42,6 +44,11 @@ pub fn received(st: &mut AppState, chat: &str, id: &str, late: bool) {
     if m.from_me || (late && now - m.ts > NEWS) {
         return;
     }
+    let mentions_me = m.mentions.iter().any(|jid| st.data.is_me(jid));
+    if st.data.is_muted(&chat, now) && !(MENTIONS_BREAK_MUTE && mentions_me) {
+        return;
+    }
+    let m = st.data.named(m);
     let text = if m.text.is_empty() {
         m.headline()
     } else {
@@ -50,7 +57,7 @@ pub fn received(st: &mut AppState, chat: &str, id: &str, late: bool) {
     let notification = Notification {
         id: id.to_string(),
         chat_name: st.data.display_name(&chat),
-        sender: is_group(&chat).then(|| st.data.sender_name(m)),
+        sender: is_group(&chat).then(|| st.data.sender_name(&m)),
         text: shorten(text),
         chat,
     };
@@ -124,6 +131,30 @@ mod tests {
         st.foreground = true;
         receive(&mut st, ANA, "hello", 0, false);
         assert_eq!(st.notifications, Pending::default());
+    }
+
+    #[test]
+    fn a_mention_of_me_is_shown_even_when_muted() {
+        let mut st = AppState::default();
+        st.data.me = vec!["34600000009@s.whatsapp.net".into(), "9@lid".into()];
+        st.data.set_name(ANA, "Ana", true);
+        let mute = Mute {
+            until: Mute::FOREVER,
+            changed: 1,
+        };
+        st.data.set_mute(GROUP, mute);
+        for (id, mentioned) in [("other", ANA), ("me", "9@lid")] {
+            let message = serde_json::json!({
+                "id": id, "from_me": false, "sender": null, "sender_jid": ANA,
+                "text": "look @9", "mentions": [mentioned], "ts": st.now()
+            });
+            let message = serde_json::from_value(message).unwrap();
+            st.data.push_message(GROUP, message, true);
+            received(&mut st, GROUP, id, false);
+        }
+        let shown: Vec<_> = st.notifications.show.iter().map(|n| &n.id).collect();
+        assert_eq!(shown, ["me"]);
+        assert_eq!(st.notifications.show[0].text, "look @You");
     }
 
     #[test]

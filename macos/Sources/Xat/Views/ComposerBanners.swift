@@ -67,12 +67,64 @@ struct ReplyBanner: View {
             }
             Button("Cancel reply", systemImage: "xmark.circle.fill") { model.composer.cancelReply() }
                 .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-                .keyboardShortcut(.escape, modifiers: [])
+                // Esc closes the list of people first.
+                .keyboardShortcut(
+                    model.composer.suggestions == nil ? KeyboardShortcut(.escape, modifiers: []) : nil
+                )
                 .help("Cancel reply (Esc)")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .glassEffect(.regular, in: .rect(cornerRadius: 16, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture { model.jump(to: message.id) }
+    }
+}
+
+/// The people of the group that fit the `@` being typed.
+struct MentionList: View {
+    @Environment(AppModel.self) private var model
+    let suggestions: MentionSuggestions
+
+    private let rowHeight: CGFloat = 36
+    /// More people scroll.
+    private let visibleRows = 5
+
+    var body: some View {
+        let selected = model.composer.selectedSuggestion
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(suggestions.people.enumerated()), id: \.element.jid) { index, person in
+                        row(person, selected: index == selected)
+                    }
+                }
+            }
+            .onChange(of: selected) { _, index in proxy.scrollTo(suggestions.people[index].jid) }
+        }
+        .frame(height: rowHeight * CGFloat(min(suggestions.people.count, visibleRows)))
+        .padding(6)
+        .glassEffect(.regular, in: .rect(cornerRadius: 16, style: .continuous))
+    }
+
+    private func row(_ person: MentionCandidate, selected: Bool) -> some View {
+        Button {
+            model.composer.mention(person)
+        } label: {
+            HStack(spacing: 8) {
+                Avatar(jid: person.avatarJid, name: person.name, path: person.avatarPath, size: 26)
+                Text(person.name).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(person.number).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: rowHeight)
+            .background {
+                if selected { RoundedRectangle(cornerRadius: 10).fill(accent.opacity(0.22)) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .id(person.jid)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

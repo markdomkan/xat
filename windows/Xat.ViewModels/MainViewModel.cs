@@ -109,6 +109,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
         var playback = core.Playback();
         foreach (var row in Messages) row.UpdatePlayback(playback);
         Composer.RefreshLink();
+        Composer.RefreshMentions();
         Voice.Refresh(playback);
         var notifications = core.TakeNotifications();
         foreach (var jid in notifications.Remove) notifier.Remove(jid);

@@ -57,6 +57,13 @@ impl FakeWhatsApp {
     }
 }
 
+fn tagged(mentions: &[String]) -> String {
+    if mentions.is_empty() {
+        return String::new();
+    }
+    format!(" @ {}", mentions.join(","))
+}
+
 fn reply(to: Option<&ReplyTo>) -> String {
     to.map_or(String::new(), |r| {
         format!(" > {} of {}", r.id, r.participant.as_deref().unwrap_or("?"))
@@ -68,11 +75,13 @@ impl WhatsApp for FakeWhatsApp {
         &self,
         _chat: &str,
         text: &str,
+        mentions: &[String],
         reply_to: Option<&ReplyTo>,
         card: Option<&Fetched>,
     ) -> Result<String, WhatsAppError> {
         let card = if card.is_some() { " + card" } else { "" };
-        self.call(format!("text {text}{card}{}", reply(reply_to)))?;
+        let to = tagged(mentions);
+        self.call(format!("text {text}{card}{to}{}", reply(reply_to)))?;
         Ok(self.sent())
     }
 
@@ -81,6 +90,7 @@ impl WhatsApp for FakeWhatsApp {
         _chat: &str,
         file: &Outgoing,
         _caption: &str,
+        _mentions: &[String],
         reply_to: Option<&ReplyTo>,
     ) -> Result<SentMedia, WhatsAppError> {
         self.call(format!("media {}{}", file.file_name, reply(reply_to)))?;
@@ -90,8 +100,14 @@ impl WhatsApp for FakeWhatsApp {
         })
     }
 
-    async fn edit(&self, _chat: &str, id: &str, text: &str) -> Result<(), WhatsAppError> {
-        self.call(format!("edit {id} {text}"))
+    async fn edit(
+        &self,
+        _chat: &str,
+        id: &str,
+        text: &str,
+        mentions: &[String],
+    ) -> Result<(), WhatsAppError> {
+        self.call(format!("edit {id} {text}{}", tagged(mentions)))
     }
 
     async fn react(&self, target: &ReactionTarget, emoji: &str) -> Result<(), WhatsAppError> {
