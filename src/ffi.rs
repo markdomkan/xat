@@ -33,10 +33,17 @@ pub trait CoreListener: Send + Sync {
 #[derive(uniffi::Enum, Clone, PartialEq)]
 pub enum CoreStatus {
     Starting,
-    Qr { code: String },
+    /// `expires_at` is a Unix time in seconds.
+    Qr {
+        code: String,
+        expires_at: i64,
+    },
+    QrExpired,
     Syncing,
     Connected,
-    Disconnected { message: String },
+    Disconnected {
+        message: String,
+    },
     LoggedOut,
 }
 
@@ -554,11 +561,23 @@ impl WaCore {
     pub fn status(&self) -> CoreStatus {
         match &self.state.lock().unwrap().status {
             Status::Starting => CoreStatus::Starting,
-            Status::Qr(code) => CoreStatus::Qr { code: code.clone() },
+            Status::Qr { code, expires_at } => CoreStatus::Qr {
+                code: code.clone(),
+                expires_at: *expires_at,
+            },
+            Status::QrExpired => CoreStatus::QrExpired,
             Status::Syncing => CoreStatus::Syncing,
             Status::Connected => CoreStatus::Connected,
             Status::Disconnected(m) => CoreStatus::Disconnected { message: m.clone() },
             Status::LoggedOut => CoreStatus::LoggedOut,
+        }
+    }
+
+    /// Connect again for new pairing codes, after the last ones expired.
+    pub fn new_qr(&self) {
+        if self.state.lock().unwrap().restart_pairing() {
+            let _ = self.tx.send(Command::NewQr);
+            (self.notify)();
         }
     }
 

@@ -3,7 +3,10 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 struct PairingView: View {
-    let code: String
+    @Environment(AppModel.self) private var model
+    /// `nil` once the codes have expired.
+    let code: String?
+    let expiresAt: Date?
 
     var body: some View {
         HStack(spacing: 48) {
@@ -14,13 +17,30 @@ struct PairingView: View {
                 Label("Scan this code", systemImage: "3.circle")
             }
             .font(.title3)
-            if let image = qrImage(code) {
-                Image(nsImage: image)
-                    .interpolation(.none)
-                    .resizable()
-                    .frame(width: 280, height: 280)
-                    .padding(16)
-                    .background(.white, in: .rect(cornerRadius: 20))
+            if let code {
+                if let image = qrImage(code) {
+                    VStack(spacing: 10) {
+                        Image(nsImage: image)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 280, height: 280)
+                            .padding(16)
+                            .background(.white, in: .rect(cornerRadius: 20))
+                        if let expiresAt {
+                            Text("Expires in \(Text(timerInterval: Date.now...max(expiresAt, .now)))")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else {
+                VStack(spacing: 14) {
+                    Text("The code has expired").font(.title3)
+                    Button("Show a new code") { model.newQr() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                }
+                .frame(width: 312, height: 312)
             }
         }
         .padding(40)
