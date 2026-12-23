@@ -108,7 +108,8 @@
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Button Grid.Row="3" Click="{x:Bind Model.OpenSettings}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                Margin="4,0" Background="Transparent" BorderThickness="0">
+                Margin="4,0" Background="Transparent" BorderThickness="0"
+                AutomationProperties.Name="{x:Bind local:L.Settings}">
           <StackPanel Orientation="Horizontal" Spacing="12">
             <FontIcon Glyph="&#xE713;" FontSize="16" />
             <TextBlock Text="{x:Bind local:L.Settings}" />
