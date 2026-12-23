@@ -42,6 +42,7 @@ jobs:
           if [ $kind = final ]; then
             git merge-base --is-ancestor HEAD origin/main || fail "This commit is not in main"
             [ -s macos/sparkle-public-key.txt ] || fail "The Sparkle key is missing. See Releases and updates in README.md"
+            grep -q "^## $version " CHANGELOG.md || fail "CHANGELOG.md has no section for $version"
           fi
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
 
@@ -101,6 +102,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: assets
@@ -115,6 +117,8 @@ jobs:
       - name: Publish the version
         if: needs.check.outputs.kind == 'final'
         run: |
+          # The section of this version, without its title.
+          awk -v title="## ${GITHUB_REF_NAME#v} " '/^## /{found = index($0, title) == 1; next} found' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --draft \
-            --title "Xat ${GITHUB_REF_NAME#v}" --generate-notes
+            --title "Xat ${GITHUB_REF_NAME#v}" --notes-file notes.md
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest

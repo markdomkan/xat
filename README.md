@@ -27,7 +27,7 @@ Pushing a tag builds both apps, with the **Build** workflow. The tag decides wha
 | `v1.2.3` | A new version in GitHub Releases, from a commit in `main`. Installed apps update to it. |
 | Any other, such as `test-installer` | Nothing is published. The files stay in that run of the workflow. |
 
-`version` in `Cargo.toml` is the version of both apps. Raise it before you tag: a version tag must have the same number. Installed apps look for new versions in GitHub Releases: Sparkle on macOS, [Velopack](https://velopack.io) on Windows.
+`version` in `Cargo.toml` is the version of both apps. Raise it before you tag: a version tag must have the same number. A final version also needs its section in `CHANGELOG.md`, which becomes the text of its release. Installed apps look for new versions in GitHub Releases: Sparkle on macOS, [Velopack](https://velopack.io) on Windows.
 
 macOS only accepts updates signed with our Sparkle key. To set it up once, on the Mac:
 
