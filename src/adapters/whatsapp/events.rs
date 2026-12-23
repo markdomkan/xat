@@ -4,12 +4,14 @@ use super::client::Account;
 use super::messages::{ingest_history, ingest_live, ingest_undecryptable};
 use super::mutes;
 use crate::application::commands::{Context, Shared};
-use crate::application::{Status, presence};
-use crate::domain::strip_device;
+use crate::application::{Status, presence, reads};
+use crate::domain::{Chats, strip_device};
 use crate::texts::{TextKey, localized};
 use std::sync::Arc;
 use std::time::Duration;
 use whatsapp_rust::prelude::*;
+use whatsapp_rust::types::events::{MarkChatAsReadUpdate, Receipt};
+use whatsapp_rust::types::presence::ReceiptType;
 
 const AFTER_NAME_CHANGE: Duration = Duration::from_secs(2);
 
@@ -49,6 +51,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
             tokio::spawn(async move { refresh_groups(&groups_client, &state).await });
             let (mutes_client, state) = (client.clone(), cx.state.clone());
             tokio::spawn(async move { mutes::fetch(&mutes_client, &state).await });
+            reads::send_unsent(cx, &Account(client.clone())).await;
             // The library has just announced us as online, whether Xat is in front or not.
             presence::announce(cx, &Account(client.clone())).await;
         }
@@ -89,6 +92,18 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
                 if ack.class.as_deref() == Some("message") && ack.error.is_none() {
                     st.confirm_time(&ack.id, ts);
                 }
+            }
+        }
+        Event::Receipt(receipt) => {
+            let mut st = state.lock().unwrap();
+            if read_by_us(&st.data, receipt) {
+                reads::on_another_device(&mut st, &receipt.message_ids);
+            }
+        }
+        Event::MarkChatAsReadUpdate(update) => {
+            if let Some(until) = marked_read_until(update) {
+                let chat = update.jid.to_string();
+                reads::marked_on_another_device(&mut state.lock().unwrap(), &chat, until);
             }
         }
         Event::UndecryptableMessage(failed) => {
@@ -144,6 +159,26 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
     }
 }
 
+/// Whether the receipt says that another device of this account read messages. The other
+/// receipts say what others did with ours.
+fn read_by_us(chats: &Chats, receipt: &Receipt) -> bool {
+    match receipt.r#type {
+        ReceiptType::ReadSelf => true,
+        ReceiptType::Read => chats.is_me(&receipt.source.sender.to_string()),
+        _ => false,
+    }
+}
+
+/// Up to when a chat was marked as read, if it was not marked as unread.
+fn marked_read_until(update: &MarkChatAsReadUpdate) -> Option<i64> {
+    if update.action.read != Some(true) {
+        return None;
+    }
+    let range = update.action.message_range.as_option();
+    let last = range.and_then(|r| r.last_message_timestamp);
+    Some(last.unwrap_or_else(|| update.timestamp.timestamp()))
+}
+
 /// Load all group names and participants in one request.
 async fn refresh_groups(client: &Client, state: &Shared) {
     match client.groups().get_participating().await {
@@ -169,5 +204,42 @@ async fn refresh_groups(client: &Client, state: &Shared) {
             }
         }
         Err(e) => log::warn!("fetching groups failed: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use whatsapp_rust::types::message::MessageSource;
+
+    const ME: &str = "34600000009@s.whatsapp.net";
+    const ANA: &str = "34600000001@s.whatsapp.net";
+
+    fn receipt(sender: &str, kind: ReceiptType) -> Receipt {
+        Receipt::builder()
+            .source(MessageSource {
+                chat: sender.parse().unwrap(),
+                sender: sender.parse().unwrap(),
+                ..Default::default()
+            })
+            .message_ids(vec!["a".into()])
+            .timestamp(chrono::DateTime::from_timestamp(1, 0).unwrap())
+            .r#type(kind)
+            .offline(false)
+            .build()
+    }
+
+    #[test]
+    fn only_our_own_read_receipts_mean_that_we_read() {
+        let chats = Chats {
+            me: vec![ME.into()],
+            ..Default::default()
+        };
+        let mine = "34600000009:3@s.whatsapp.net";
+        assert!(read_by_us(&chats, &receipt(mine, ReceiptType::Read)));
+        // With read receipts turned off the other person is not told.
+        assert!(read_by_us(&chats, &receipt(ANA, ReceiptType::ReadSelf)));
+        assert!(!read_by_us(&chats, &receipt(ANA, ReceiptType::Read)));
+        assert!(!read_by_us(&chats, &receipt(mine, ReceiptType::Delivered)));
     }
 }

@@ -36,7 +36,7 @@ pub struct Pending {
 pub fn received(st: &mut AppState, chat: &str, id: &str, late: bool) {
     let chat = st.data.canonical(chat);
     let now = st.now();
-    if st.foreground || is_broadcast(&chat) {
+    if st.foreground || is_broadcast(&chat) || st.data.read_elsewhere.iter().any(|r| r == id) {
         return;
     }
     let Some(m) = st.data.find_msg(&chat, id) else {
