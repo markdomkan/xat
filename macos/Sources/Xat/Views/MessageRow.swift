@@ -27,11 +27,14 @@ struct MessageRow: View {
 
     var body: some View {
         if message.deleted {
-            Text(fromMe ? "You deleted a message" : "\(message.senderName ?? "Someone") deleted a message")
-                .font(.caption).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
-                .contextMenu { menu }
+            Text(
+                (fromMe ? "You deleted a message" : "\(message.senderName ?? "Someone") deleted a message")
+                    + " · \(clock(message.ts))"
+            )
+            .font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
+            .contextMenu { menu }
         } else {
             HStack(alignment: .bottom, spacing: 6) {
                 if fromMe { Spacer(minLength: 90) }
@@ -54,7 +57,7 @@ struct MessageRow: View {
                             .padding(.leading, 12)
                     }
                     if let media, isVisual {
-                        BubbleStack(spacing: 3) {
+                        BubbleStack(spacing: 3, trailing: fromMe) {
                             if let quote = message.quote {
                                 QuoteBlock(quote: quote, inOutgoing: fromMe)
                                     .padding(5)
@@ -62,6 +65,9 @@ struct MessageRow: View {
                                     .fillsBubbleWidth()
                             }
                             MediaView(message: message, media: media)
+                                .overlay(alignment: photoMetaAlignment) {
+                                    if !hasBubble { MessageMeta(message: message).overPhoto() }
+                                }
                         }
                         .overlay(alignment: fromMe ? .leading : .trailing) {
                             if !hasBubble { reactButton }
@@ -75,15 +81,8 @@ struct MessageRow: View {
                             .padding(.horizontal, 10)
                             .padding(.top, -8)
                     }
-                    if message.edited || message.sending {
-                        Text(message.sending ? "Sending…" : "Edited")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(message.sending ? AnyShapeStyle(.secondary) : AnyShapeStyle(accent))
-                            .padding(.horizontal, 6)
-                    }
                 }
                 .contextMenu { menu }
-                .help(clock(message.ts))
                 .offset(x: swipe)
                 .background(alignment: .leading) {
                     // Revealed behind the bubble as it slides right.
@@ -141,10 +140,20 @@ struct MessageRow: View {
                     .fillsBubbleWidth()
             }
             if !message.text.isEmpty {
-                Text(Linkified.text(message.text))
+                Text(Linkified.text(message.text) + (metaFitsInText ? MessageMeta.room(for: message) : ""))
                     .foregroundStyle(fromMe ? .white : .primary)
                     .tint(fromMe ? .white : accent)
             }
+            if !metaFitsInText {
+                MessageMeta(message: message).hidden().padding(.top, -4)
+            }
+        }
+        // In the corner of the bubble, over the room left for it above.
+        .overlay(alignment: .bottomTrailing) {
+            MessageMeta(message: message)
+                .foregroundStyle(fromMe ? Color.white.opacity(0.8) : Color.primary.opacity(0.7))
+                // Already read with the text.
+                .accessibilityHidden(metaFitsInText)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
@@ -156,6 +165,14 @@ struct MessageRow: View {
         .frame(maxWidth: 480, alignment: fromMe ? .trailing : .leading)
         .fixedSize(horizontal: false, vertical: true)
     }
+
+    /// At the top while a video is sent: in a narrow one, "Sending…" would cover the duration.
+    private var photoMetaAlignment: Alignment {
+        message.sending && (media?.kind == .video || media?.kind == .gif) ? .topTrailing : .bottomTrailing
+    }
+
+    /// The time goes at the end of the last line. A right-to-left line ends on the other side, so there it goes below.
+    private var metaFitsInText: Bool { !message.text.isEmpty && !hasRightToLeft(message.text) }
 
     /// Just outside the edge of the bubble that faces the middle.
     @ViewBuilder private var reactButton: some View {

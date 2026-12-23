@@ -75,6 +75,17 @@ public class MainViewModelTests
     }
 
     [TestMethod]
+    public void AnAudioPlaysFromTheChosenPoint()
+    {
+        core.ChatList = [Chat("Ana")];
+        core.MessageList = [Message("a", media: Media(MediaType.Voice))];
+        model.Refresh();
+        model.Select("Ana");
+        model.PlayFrom(model.Messages[0], 0.5);
+        Assert.Contains("play a from 0.5", core.Calls);
+    }
+
+    [TestMethod]
     public void OnlyTheMessagesThatChangedGetANewRow()
     {
         var voice = Message("b", media: Media(MediaType.Voice, waveform: [1, 2]));

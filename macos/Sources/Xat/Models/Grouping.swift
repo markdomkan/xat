@@ -2,7 +2,8 @@ import XatCore
 
 /// Where a message sits inside a run of consecutive messages from the same sender.
 struct Grouping {
-    var timestamp: Bool
+    /// The first message of a day, which goes under a label with the day.
+    var newDay: Bool
     var first: Bool
     var last: Bool
 }
@@ -17,8 +18,8 @@ func grouping(_ msgs: [MessageItem], _ i: Int) -> Grouping {
     }
     let prev = i > 0 ? msgs[i - 1] : nil
     let next = i + 1 < msgs.count ? msgs[i + 1] : nil
-    let timestamp = prev.map { breaks($0, m) } ?? true
-    let first = timestamp || prev.map { !sameSender($0, m) } ?? true
+    let newDay = prev.map { !sameDay($0.ts, m.ts) } ?? true
+    let first = prev.map { breaks($0, m) || !sameSender($0, m) } ?? true
     let last = next.map { breaks(m, $0) || !sameSender(m, $0) } ?? true
-    return Grouping(timestamp: timestamp, first: first, last: last)
+    return Grouping(newDay: newDay, first: first, last: last)
 }
