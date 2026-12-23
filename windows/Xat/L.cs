@@ -6,6 +6,8 @@ namespace Xat;
 /// The texts of MainWindow.xaml: `x:Bind` can read a property, but not call `Texts.T` with a key.
 public static class L
 {
+    public static string CodeExpired => Texts.T(TextKey.CodeExpired);
+    public static string NewCode => Texts.T(TextKey.NewCode);
     public static string LinkTitle => Texts.T(TextKey.LinkTitle);
     public static string LinkStepOpen => "1. " + Texts.T(TextKey.LinkStepOpen);
     public static string LinkStepDevices => "2. " + Texts.T(TextKey.LinkStepDevices);

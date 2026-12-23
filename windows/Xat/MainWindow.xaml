@@ -54,9 +54,18 @@
         <TextBlock Text="{x:Bind local:L.LinkStepDevices}" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" TextWrapping="Wrap" />
         <TextBlock Text="{x:Bind local:L.LinkStepScan}" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
       </StackPanel>
-      <Border Grid.Column="1" Background="White" CornerRadius="16" Padding="16">
-        <Image x:Name="QrImage" Width="280" Height="280" />
-      </Border>
+      <Grid Grid.Column="1" Width="312" MinHeight="312" VerticalAlignment="Center">
+        <StackPanel Visibility="{x:Bind Model.HasQr, Mode=OneWay}" Spacing="10">
+          <Border Background="White" CornerRadius="16" Padding="16">
+            <Image x:Name="QrImage" Width="280" Height="280" />
+          </Border>
+          <TextBlock Text="{x:Bind Model.QrCountdown, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Visibility="{x:Bind Model.IsQrExpired, Mode=OneWay}" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Text="{x:Bind local:L.CodeExpired}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+          <Button Content="{x:Bind local:L.NewCode}" Style="{StaticResource AccentButtonStyle}" Click="OnNewQr" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Grid>
     </Grid>
 
     <!-- Main split view -->

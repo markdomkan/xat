@@ -42,7 +42,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     public event Action<MessageRow>? ScrollRequested;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsStarting), nameof(IsPairing), nameof(IsReady), nameof(IsLoggedOut), nameof(IsWorking),
+    [NotifyPropertyChangedFor(nameof(IsStarting), nameof(IsPairing), nameof(HasQr), nameof(IsQrExpired), nameof(IsReady), nameof(IsLoggedOut), nameof(IsWorking),
         nameof(StartingTitle), nameof(StartingDetail), nameof(StatusMessage), nameof(HasStatusMessage), nameof(IsDisconnected))]
     public partial CoreStatus Status { get; private set; } = new CoreStatus.Starting();
 
@@ -66,7 +66,9 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     [NotifyPropertyChangedFor(nameof(HasToast))]
     public partial string Toast { get; private set; } = "";
 
-    public bool IsPairing => Status is CoreStatus.Qr;
+    public bool IsPairing => Status is CoreStatus.Qr or CoreStatus.QrExpired;
+    public bool HasQr => Status is CoreStatus.Qr;
+    public bool IsQrExpired => Status is CoreStatus.QrExpired;
     public bool IsLoggedOut => Status is CoreStatus.LoggedOut;
     public bool IsStarting => Status is CoreStatus.Starting or CoreStatus.LoggedOut;
     public bool IsWorking => !IsLoggedOut;
@@ -94,6 +96,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     public void Refresh()
     {
         Status = core.Status();
+        UpdateQrCountdown(DateTimeOffset.UtcNow);
         SyncChats();
         if (Selected != null)
         {
@@ -114,6 +117,20 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     }
 
     public void Save() => core.Save();
+
+    /// How long the pairing code on screen has left. The window calls `UpdateQrCountdown` every second.
+    [ObservableProperty]
+    public partial string QrCountdown { get; private set; } = "";
+
+    public void UpdateQrCountdown(DateTimeOffset now)
+    {
+        if (Status is not CoreStatus.Qr qr) return;
+        var left = Math.Max(0, qr.ExpiresAt - now.ToUnixTimeSeconds());
+        QrCountdown = Texts.T(TextKey.ExpiresIn, $"{left / 60}:{left % 60:00}");
+    }
+
+    /// New pairing codes, after the last ones expired.
+    public void NewQr() => core.NewQr();
 
     /// Others see the user online only while Xat is in front.
     public void SetForeground(bool foreground) => core.SetForeground(foreground);

@@ -45,13 +45,28 @@ async fn run(cx: Context, mut rx: mpsc::UnboundedReceiver<Command>) {
         }
     });
 
-    // A session ends when the device is unlinked from the phone: its credentials are
-    // dead, so wipe them and start over with a fresh QR code.
-    while session(&cx, &mut rx).await {
-        wipe_session();
-        cx.state.lock().unwrap().status = Status::Starting;
-        (cx.repaint)();
+    loop {
+        match session(&cx, &mut rx).await {
+            // The device was unlinked from the phone: its credentials are dead, so wipe
+            // them and start over with a fresh QR code.
+            End::LoggedOut => {
+                wipe_session();
+                cx.state.lock().unwrap().status = Status::Starting;
+                (cx.repaint)();
+            }
+            End::NewQr => {}
+            End::Stop => break,
+        }
     }
+}
+
+/// Why a session ended.
+enum End {
+    LoggedOut,
+    /// The pairing codes expired and the user asked for new ones.
+    NewQr,
+    /// The UI went away or startup failed.
+    Stop,
 }
 
 fn disconnected(cx: &Context, reason: String) {
@@ -79,15 +94,14 @@ fn wipe_session() {
     }
 }
 
-/// Runs one linked-device session. Returns true if it ended because the device was
-/// logged out (and should restart), false if the UI went away or startup failed.
-async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> bool {
+/// Runs one linked-device session.
+async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> End {
     let db = data_dir().join("whatsapp.db");
     let backend = match SqliteStore::new(db.to_string_lossy().as_ref()).await {
         Ok(b) => b,
         Err(e) => {
             disconnected(cx, localized_with(TextKey::DatabaseError, e.to_string()));
-            return false;
+            return End::Stop;
         }
     };
 
@@ -120,22 +134,26 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> boo
         Ok(b) => b,
         Err(e) => {
             disconnected(cx, localized_with(TextKey::StartupError, e.to_string()));
-            return false;
+            return End::Stop;
         }
     };
     let handle = bot.spawn();
     let account = Account(handle.client());
 
-    loop {
+    let end = loop {
         let cmd = tokio::select! {
             cmd = rx.recv() => cmd,
-            _ = logged_out.notified() => {
-                let _ = tokio::time::timeout(Duration::from_secs(5), handle.shutdown()).await;
-                return true;
-            }
+            _ = logged_out.notified() => break End::LoggedOut,
         };
-        let Some(cmd) = cmd else { return false };
-        let (cx, account) = (cx.clone(), account.clone());
-        tokio::spawn(async move { commands::run(&cx, &account, cmd).await });
-    }
+        match cmd {
+            None => return End::Stop,
+            Some(Command::NewQr) => break End::NewQr,
+            Some(cmd) => {
+                let (cx, account) = (cx.clone(), account.clone());
+                tokio::spawn(async move { commands::run(&cx, &account, cmd).await });
+            }
+        }
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(5), handle.shutdown()).await;
+    end
 }
