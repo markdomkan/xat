@@ -14,6 +14,8 @@ use std::collections::{HashMap, VecDeque};
 const MAX_MESSAGES_PER_CHAT: usize = 500;
 /// Read receipts remembered in each direction, to keep the JSON file small.
 const MAX_READS: usize = 1000;
+/// Reactions kept for messages that are not here yet.
+const MAX_EARLY_REACTIONS: usize = 1000;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Chat {
@@ -80,6 +82,14 @@ impl Chat {
     }
 }
 
+/// A reaction to a message that has not arrived yet.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EarlyReaction {
+    chat: String,
+    id: String,
+    reaction: Reaction,
+}
+
 /// Every chat and the names of the people in them.
 #[derive(Default, Serialize, Deserialize)]
 pub struct Chats {
@@ -103,6 +113,9 @@ pub struct Chats {
     /// Read here while WhatsApp could not be told. Sent on the next connection.
     #[serde(default)]
     pub unsent_reads: Vec<UnsentRead>,
+    /// A reaction can arrive before its message, for one when the history is still on its way.
+    #[serde(default)]
+    pub early_reactions: VecDeque<EarlyReaction>,
     /// Changed since the last save.
     #[serde(skip)]
     pub dirty: bool,
@@ -144,6 +157,7 @@ impl Chats {
         if let Some(mute) = self.mutes.remove(&lid) {
             self.set_mute(&pn, mute);
         }
+        self.apply_early_reactions();
         if let Some(name) = self.names.get(&lid).cloned() {
             self.names.entry(pn).or_insert(name);
         }
@@ -167,7 +181,7 @@ impl Chats {
     }
 
     /// Adds a message (deduplicated by id). Returns true if it was new.
-    pub fn push_message(&mut self, chat_jid: &str, msg: Msg, count_unread: bool) -> bool {
+    pub fn push_message(&mut self, chat_jid: &str, mut msg: Msg, count_unread: bool) -> bool {
         let chat_jid = self.canonical(chat_jid);
         self.dirty = true;
         let chat = chat_entry(&mut self.chats, &chat_jid);
@@ -226,6 +240,14 @@ impl Chats {
             }
             return false;
         }
+        let lid_to_pn = &self.lid_to_pn;
+        self.early_reactions.retain(|early| {
+            let for_this = early.id == msg.id && canonical(lid_to_pn, &early.chat) == chat_jid;
+            if for_this {
+                add_reaction(&mut msg, early.reaction.clone(), lid_to_pn);
+            }
+            !for_this
+        });
         chat.last_ts = chat.last_ts.max(msg.ts);
         if count_unread && !msg.from_me && !read {
             chat.unread += 1;
@@ -358,16 +380,32 @@ impl Chats {
     }
 
     /// Someone reacted to a message, or removed their reaction (empty emoji). Returns whether
-    /// that changed anything.
+    /// that changed a message: a reaction to one that is not here yet waits for it.
     pub fn react(&mut self, chat: &str, id: &str, reaction: Reaction) -> bool {
         let chat = self.canonical(chat);
         let messages = self.chats.get_mut(&chat).map(|c| &mut c.messages);
         let Some(m) = messages.and_then(|all| all.iter_mut().rev().find(|m| m.id == id)) else {
+            self.early_reactions.push_back(EarlyReaction {
+                chat,
+                id: id.to_string(),
+                reaction,
+            });
+            if self.early_reactions.len() > MAX_EARLY_REACTIONS {
+                self.early_reactions.pop_front();
+            }
+            self.dirty = true;
             return false;
         };
         let changed = add_reaction(m, reaction, &self.lid_to_pn);
         self.dirty |= changed;
         changed
+    }
+
+    /// For reactions whose message was here under the other form of its chat.
+    fn apply_early_reactions(&mut self) {
+        for early in std::mem::take(&mut self.early_reactions) {
+            self.react(&early.chat, &early.id, early.reaction);
+        }
     }
 
     /// Mark a message as deleted for everyone.
@@ -718,6 +756,29 @@ mod tests {
         assert!(!st.react(ANA, "a", reaction(Some(ANA), "👍", 15)));
         assert_eq!(emojis(&st), ["👍", "😂"]);
         assert!(!st.react(ANA, "unknown", reaction(None, "👍", 1)));
+    }
+
+    #[test]
+    fn a_reaction_waits_for_its_message() {
+        let mut st = Chats::default();
+        assert!(!st.react(ANA_LID, "a", reaction(Some(ANA_LID), "👍", 10)));
+        st.add_lid_mapping(ANA_LID, ANA);
+        // The same id in another chat is another message.
+        st.push_message("123@g.us", msg("a", 1), false);
+        st.push_message(ANA, msg("a", 1), false);
+        assert_eq!(emojis(&st), ["👍"]);
+        assert!(st.chats["123@g.us"].messages[0].reactions.is_empty());
+        assert!(st.early_reactions.is_empty());
+    }
+
+    #[test]
+    fn a_reaction_finds_its_message_when_the_two_forms_of_a_contact_meet() {
+        let mut st = Chats::default();
+        st.push_message(ANA, msg("a", 1), false);
+        st.react(ANA_LID, "a", reaction(Some(ANA_LID), "👍", 10));
+        st.add_lid_mapping(ANA_LID, ANA);
+        assert_eq!(emojis(&st), ["👍"]);
+        assert!(st.early_reactions.is_empty());
     }
 
     #[test]
