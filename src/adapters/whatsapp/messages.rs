@@ -36,8 +36,8 @@ fn content(message: &wa::Message, id: &str) -> Option<(String, Option<Media>)> {
     None
 }
 
-/// The message a reply quotes, read from the `ContextInfo` of its body.
-fn quote_of(message: &wa::Message, id: &str) -> Option<Quote> {
+/// What goes beside the body of a message: what it answers and who it mentions.
+fn context_of(message: &wa::Message) -> Option<&wa::ContextInfo> {
     let base = message.get_base_message();
     macro_rules! ctx {
         ($($field:ident),+) => {{
@@ -53,7 +53,7 @@ fn quote_of(message: &wa::Message, id: &str) -> Option<Quote> {
             found
         }};
     }
-    let ctx = ctx!(
+    ctx!(
         extended_text_message,
         image_message,
         video_message,
@@ -65,7 +65,20 @@ fn quote_of(message: &wa::Message, id: &str) -> Option<Quote> {
         live_location_message,
         contact_message,
         contacts_array_message
-    )?;
+    )
+}
+
+fn mentions_of(message: &wa::Message) -> Vec<String> {
+    let jids = context_of(message).map(|c| c.mentioned_jid.as_slice());
+    jids.unwrap_or_default()
+        .iter()
+        .map(|j| strip_device(j))
+        .collect()
+}
+
+/// The message a reply quotes.
+fn quote_of(message: &wa::Message, id: &str) -> Option<Quote> {
+    let ctx = context_of(message)?;
     let quoted_id = ctx.stanza_id.clone().filter(|s| !s.is_empty())?;
     let quoted = ctx.quoted_message.as_option()?;
     // Thumbnails of quoted media are saved under the reply's id.
@@ -78,6 +91,7 @@ fn quote_of(message: &wa::Message, id: &str) -> Option<Quote> {
             .filter(|s| !s.is_empty())
             .map(strip_device),
         text,
+        mentions: mentions_of(quoted),
         kind: media.as_ref().map(|m| m.kind),
         seconds: media.as_ref().map_or(0, |m| m.seconds),
         file_name: media.as_ref().and_then(|m| m.file_name.clone()),
@@ -130,7 +144,7 @@ fn apply_protocol(st: &mut AppState, chat: &str, message: &wa::Message) -> bool 
                     .or_else(|| new.get_caption())
                     .unwrap_or_default()
                     .to_string();
-                st.data.apply_edit(chat, &target, &text);
+                st.data.apply_edit(chat, &target, &text, &mentions_of(new));
                 // The edited text carries its own preview (or none if the link was removed).
                 let link = link_of(new, &format!("{target}.edit"));
                 let chat = st.data.canonical(chat);
@@ -201,6 +215,7 @@ pub fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo)
     learn_contact(st, info);
     let mut msg = message_of(info, text);
     msg.media = media;
+    msg.mentions = mentions_of(message);
     msg.quote = quote_of(message, &id);
     msg.link = link_of(message, &id);
     let canonical = st.data.canonical(&chat);
@@ -269,6 +284,7 @@ fn message_of(info: &MessageInfo, text: String) -> Msg {
         sender_jid: src.is_group.then(|| strip_device(&src.sender.to_string())),
         sender: (src.is_group && !info.push_name.is_empty()).then(|| info.push_name.clone()),
         text,
+        mentions: Vec::new(),
         ts: info.timestamp.timestamp(),
         media: None,
         edited: false,
@@ -341,6 +357,7 @@ pub fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
                 sender_jid,
                 sender: if group { wmi.push_name.clone() } else { None },
                 text,
+                mentions: mentions_of(inner),
                 ts: wmi.message_timestamp.unwrap_or(0) as i64,
                 media,
                 edited: false,
@@ -371,7 +388,7 @@ pub fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adapters::whatsapp::client::context_info;
+    use crate::adapters::whatsapp::client::{context_info, outgoing_context};
     use crate::application::ports::ReplyTo;
     use wa::message::protocol_message::Type;
     use whatsapp_rust::types::events::UnavailableType;
@@ -669,11 +686,22 @@ mod tests {
             id: "a".into(),
             participant: Some(ANA.into()),
             text: "question".into(),
+            mentions: Vec::new(),
             media: None,
         };
         let message = wa::Message::text_with_context("answer", context_info(&reply));
         let quote = quote_of(&message, "b").unwrap();
         assert_eq!((quote.id.as_str(), quote.text.as_str()), ("a", "question"));
         assert_eq!(quote.sender_jid.as_deref(), Some(ANA));
+    }
+
+    #[test]
+    fn mentions_go_out_and_come_back() {
+        let jids = vec![ANA_LID.to_string()];
+        let context = outgoing_context(None, &jids).unwrap();
+        let message = wa::Message::text_with_context("hi @111", context);
+        assert_eq!(mentions_of(&message), jids);
+        assert!(mentions_of(&wa::Message::text("hi")).is_empty());
+        assert!(outgoing_context(None, &[]).is_none());
     }
 }

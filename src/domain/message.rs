@@ -20,6 +20,9 @@ pub struct Msg {
     /// Sender push name as a fallback display name (groups only).
     pub sender: Option<String>,
     pub text: String,
+    /// Jids of the people tagged in `text` with `@` (see `mention`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<String>,
     /// Unix seconds.
     pub ts: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,6 +75,8 @@ pub struct Quote {
     /// Text or caption of the quoted message.
     #[serde(default)]
     pub text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<String>,
     #[serde(default)]
     pub kind: Option<MediaKind>,
     #[serde(default)]

@@ -94,6 +94,25 @@ enum Linkified {
         return out
     }
 
+    /// The text of a bubble, with the people it mentions standing out.
+    static func text(_ s: String, mentions: [MentionItem], color: Color) -> AttributedString {
+        var out = text(s)
+        for mention in mentions {
+            let tag = "@\(mention.name)"
+            var from = s.startIndex
+            while let found = s.range(of: tag, range: from..<s.endIndex) {
+                if let lo = AttributedString.Index(found.lowerBound, within: out),
+                    let hi = AttributedString.Index(found.upperBound, within: out)
+                {
+                    out[lo..<hi].inlinePresentationIntent = .stronglyEmphasized
+                    out[lo..<hi].foregroundColor = color
+                }
+                from = found.upperBound
+            }
+        }
+        return out
+    }
+
     static func firstURL(_ s: String) -> URL? { matches(s).first?.url }
 
     /// Web links only: skip `mailto:` and phone numbers the detector also reports as links.
