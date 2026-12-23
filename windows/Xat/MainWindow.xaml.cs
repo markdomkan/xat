@@ -69,6 +69,8 @@ public sealed partial class MainWindow : Window
         var replyKey = new KeyboardAccelerator { Key = VirtualKey.R, Modifiers = VirtualKeyModifiers.Control };
         replyKey.Invoked += (_, args) => { args.Handled = true; Model.ReplyToLast(); };
         Root.KeyboardAccelerators.Add(replyKey);
+        // Without this WinUI shows a "Ctrl+R" tooltip wherever the pointer rests in the window.
+        Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
 
         Model.PropertyChanged += (_, e) => OnModelChanged(e.PropertyName);
         Model.ChatsSynced += SelectOpenChat;
