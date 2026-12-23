@@ -72,4 +72,24 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      # A runner speaks English: this copy of the code asks for Catalan instead.
+      - shell: pwsh
+        run: |
+          $file = "windows/Xat.ViewModels/Texts.cs"
+          (Get-Content $file -Raw).Replace("var system = CultureInfo.CurrentUICulture;", 'var system = new CultureInfo("ca-ES");') | Set-Content $file
       - run: ./windows/build.ps1 -Arch x64 -Jobs 0
+      - shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist -Recurse -Filter Xat.exe | Select-Object -First 1
+          $app = Start-Process $exe.FullName -PassThru
+          Start-Sleep 40
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen(0, 0, 0, 0, $bitmap.Size)
+          $bitmap.Save("$PWD/screen.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          "SCREEN:" + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD/screen.jpg"))
+          $log = "$env:LOCALAPPDATA/Xat/crash.log"
+          if (Test-Path $log) { Get-Content $log; throw "crash.log" }
+          if ($app.HasExited) { throw "Xat closed with code $($app.ExitCode)" }
+          Stop-Process $app
