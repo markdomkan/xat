@@ -8,15 +8,15 @@ struct RootView: View {
         Group {
             switch model.status {
             case .starting:
-                ProgressView("Starting…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView(t(.starting)).frame(maxWidth: .infinity, maxHeight: .infinity)
             case .qr(let code, let expiresAt):
                 PairingView(code: code, expiresAt: Date(timeIntervalSince1970: TimeInterval(expiresAt)))
             case .qrExpired:
                 PairingView(code: nil, expiresAt: nil)
             case .loggedOut:
                 ContentUnavailableView(
-                    "This device was logged out", systemImage: "iphone.slash",
-                    description: Text("Preparing a new code to link it again…"))
+                    t(.loggedOutTitle), systemImage: "iphone.slash",
+                    description: Text(t(.loggedOutDetail)))
             default:
                 MainView()
             }

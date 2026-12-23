@@ -15,6 +15,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        Xat.ViewModels.Texts.UseSystemLanguage();
         window = new MainWindow();
         window.Activate();
     }

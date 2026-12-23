@@ -1,6 +1,7 @@
 import AppKit
 import Sparkle
 import SwiftUI
+import XatCore
 
 @main
 struct XatApp: App {
@@ -10,6 +11,8 @@ struct XatApp: App {
     private let updater = Updates.controller
 
     init() {
+        // Before anything shows a text. macOS has already chosen among the languages of Info.plist.
+        setLanguage(locale: Bundle.main.preferredLocalizations.first ?? "en")
         let notifier = SystemNotifier.make()
         let model = AppModel.live(notifier: notifier) { NSWorkspace.shared.open($0) }
         notifier?.open = { jid in
@@ -32,12 +35,12 @@ struct XatApp: App {
         .commands {
             CommandGroup(after: .appInfo) {
                 if let updater {
-                    Button("Check for Updates…") { updater.checkForUpdates(nil) }
+                    Button(t(.checkForUpdates)) { updater.checkForUpdates(nil) }
                 }
             }
             // Same commands WhatsApp (Chat menu) and Messages (Edit menu) offer.
-            CommandMenu("Chat") {
-                Button("Reply to Last Message") { model.replyToLast() }
+            CommandMenu(t(.chatMenu)) {
+                Button(t(.replyToLast)) { model.replyToLast() }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(model.selected == nil)
             }

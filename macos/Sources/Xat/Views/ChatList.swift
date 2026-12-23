@@ -20,7 +20,7 @@ struct StatusBanner: View {
     var body: some View {
         switch model.status {
         case .syncing:
-            Label("Syncing chats…", systemImage: "arrow.triangle.2.circlepath")
+            Label(t(.syncingChats), systemImage: "arrow.triangle.2.circlepath")
                 .font(.callout).foregroundStyle(.secondary).padding(.vertical, 4)
         case .disconnected(let message):
             Label(message, systemImage: "wifi.exclamationmark")

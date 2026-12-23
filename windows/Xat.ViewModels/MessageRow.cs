@@ -61,7 +61,7 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
     public string LinkUrl => Link?.Url ?? "";
 
     // Text
-    public string Text => !Item.Deleted ? Item.Text : Item.FromMe ? "You deleted this message" : "This message was deleted";
+    public string Text => !Item.Deleted ? Item.Text : Item.FromMe ? Texts.T(TextKey.YouDeletedMessage) : Texts.T(TextKey.MessageWasDeleted);
     public bool HasText => Text.Length > 0;
 
     /// The text in pieces, to make the mentions stand out.
@@ -87,7 +87,8 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
             return parts;
         }
     }
-    public string Meta => (Item.Edited ? "edited · " : "") + Format.Clock(Item.Ts) + (Item.Sending ? " · sending" : "");
+    public string Meta => (Item.Edited ? $"{Texts.T(TextKey.EditedLowercase)} · " : "") + Format.Clock(Item.Ts)
+        + (Item.Sending ? $" · {Texts.T(TextKey.SendingLowercase)}" : "");
 
     // Reactions
     /// More would not fit under a short message; the list of people has them all.
@@ -129,8 +130,8 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
     /// From 0 to 1.
     public double Progress { get; private set; }
     public bool IsPlaying => started && !paused;
-    public string AudioTime => AskingPhone ? "Asking your phone…"
-        : Failed ? "Download failed"
+    public string AudioTime => AskingPhone ? Texts.T(TextKey.AskingPhone)
+        : Failed ? Texts.T(TextKey.DownloadFailedShort)
         : Format.Duration(started ? position : Media?.Seconds ?? 0);
 
     const int BarCount = 36;
@@ -184,7 +185,7 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
     }
 
     // Document
-    public string FileName => Media?.FileName ?? "Document";
-    public string FileSize => AskingPhone ? "Asking your phone…" : Format.Size(Media?.Size ?? 0);
-    public string DocumentAction => Downloading ? "Downloading…" : IsDownloaded ? "Open" : "Download";
+    public string FileName => Media?.FileName ?? Texts.T(TextKey.Document);
+    public string FileSize => AskingPhone ? Texts.T(TextKey.AskingPhone) : Format.Size(Media?.Size ?? 0);
+    public string DocumentAction => Downloading ? Texts.T(TextKey.Downloading) : IsDownloaded ? Texts.T(TextKey.Open) : Texts.T(TextKey.Download);
 }
