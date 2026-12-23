@@ -19,11 +19,11 @@ struct ConversationView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(msgs.enumerated()), id: \.element.id) { index, m in
                         let g = grouping(msgs, index)
-                        if g.timestamp {
-                            TimestampLabel(ts: m.ts).padding(.top, index == 0 ? 4 : 14).padding(.bottom, 6)
+                        if g.newDay {
+                            DayLabel(ts: m.ts).padding(.top, index == 0 ? 4 : 14).padding(.bottom, 6)
                         }
                         MessageRow(message: m, isGroup: isGroup, grouping: g, deleting: $deleting)
-                            .padding(.top, g.first && !g.timestamp ? 8 : 2)
+                            .padding(.top, g.first && !g.newDay ? 8 : 2)
                             .id(m.id)
                     }
                 }
@@ -104,17 +104,17 @@ struct ConversationView: View {
     }
 }
 
-struct TimestampLabel: View {
+struct DayLabel: View {
     let ts: Int64
 
     var body: some View {
-        Text("\(Text(dayPart).fontWeight(.semibold)) \(clock(ts))")
-            .font(.caption)
+        Text(day)
+            .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
     }
 
-    private var dayPart: String {
+    private var day: String {
         let d = date(ts)
         let cal = Calendar.current
         if cal.isDateInToday(d) { return "Today" }
