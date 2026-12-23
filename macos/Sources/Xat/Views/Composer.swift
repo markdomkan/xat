@@ -95,7 +95,7 @@ struct Composer: View {
                 .onSubmit {
                     if composer.suggestions != nil { composer.mention() } else { composer.send() }
                 }
-                .onChange(of: selection) { _, new in composer.cursor = cursor(of: new) }
+                .onChange(of: selection) { _, _ in composer.cursor = cursorInTextBox() }
                 .onChange(of: composer.cursorMove) { _, new in move(to: new) }
                 .onKeyPress(keys: [.upArrow, .downArrow, .tab, .escape]) { mentionKey($0.key) }
                 if canSend || composer.editing != nil {
@@ -147,12 +147,11 @@ struct Composer: View {
         return .handled
     }
 
-    /// Where the cursor is, in UTF-16 units.
-    private func cursor(of selection: TextSelection?) -> Int? {
-        guard case .selection(let range) = selection?.indices, range.upperBound <= composer.draft.endIndex else {
-            return nil
-        }
-        return range.upperBound.utf16Offset(in: composer.draft)
+    /// Where the cursor is, in UTF-16 units. Asked to the text box: an index of `selection` can belong
+    /// to a newer text than the draft, and reading it against the draft crashes after an accent or emoji.
+    private func cursorInTextBox() -> Int? {
+        let editor = NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first
+        return editor.map { NSMaxRange($0.selectedRange()) }
     }
 
     private func move(to cursor: Int?) {
