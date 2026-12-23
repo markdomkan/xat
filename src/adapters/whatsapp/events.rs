@@ -19,7 +19,14 @@ fn set_status(state: &Shared, status: Status) {
 pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
     let state = &cx.state;
     match event {
-        Event::PairingQrCode(q) => set_status(state, Status::Qr(q.code.clone())),
+        Event::PairingQrCode(q) => {
+            let now = chrono::Utc::now().timestamp();
+            state
+                .lock()
+                .unwrap()
+                .show_qr(q.code.clone(), q.timeout, now);
+        }
+        Event::PairingQrCodesExhausted(_) => set_status(state, Status::QrExpired),
         Event::PairSuccess(_) => set_status(state, Status::Syncing),
         Event::Connected(_) => {
             {

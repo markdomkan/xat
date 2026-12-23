@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -23,7 +24,8 @@ public class MainViewModelTests
         (CoreStatus Status, bool Starting, bool Pairing, bool Ready, string Message)[] cases =
         [
             (new CoreStatus.Starting(), true, false, false, ""),
-            (new CoreStatus.Qr("code"), false, true, false, ""),
+            (new CoreStatus.Qr("code", 0), false, true, false, ""),
+            (new CoreStatus.QrExpired(), false, true, false, ""),
             (new CoreStatus.LoggedOut(), true, false, false, ""),
             (new CoreStatus.Syncing(), false, false, true, "Syncing chats…"),
             (new CoreStatus.Disconnected("offline"), false, false, true, "offline"),
@@ -35,6 +37,23 @@ public class MainViewModelTests
             model.Refresh();
             Assert.AreEqual((starting, pairing, ready, message), (model.IsStarting, model.IsPairing, model.IsReady, model.StatusMessage));
         }
+    }
+
+    [TestMethod]
+    public void ThePairingCodeCountsDownUntilItExpires()
+    {
+        core.CurrentStatus = new CoreStatus.Qr("code", 1_000);
+        model.Refresh();
+        model.UpdateQrCountdown(DateTimeOffset.FromUnixTimeSeconds(840));
+        Assert.AreEqual("Expires in 2:40", model.QrCountdown);
+        model.UpdateQrCountdown(DateTimeOffset.FromUnixTimeSeconds(1_005));
+        Assert.AreEqual("Expires in 0:00", model.QrCountdown);
+
+        core.CurrentStatus = new CoreStatus.QrExpired();
+        model.Refresh();
+        Assert.AreEqual((false, true), (model.HasQr, model.IsQrExpired));
+        model.NewQr();
+        CollectionAssert.Contains(core.Calls, "new qr");
     }
 
     [TestMethod]
