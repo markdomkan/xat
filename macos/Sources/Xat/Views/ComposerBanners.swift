@@ -69,7 +69,8 @@ struct ReplyBanner: View {
                 .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                 // Esc closes the list of people first.
                 .keyboardShortcut(
-                    model.composer.suggestions == nil ? KeyboardShortcut(.escape, modifiers: []) : nil)
+                    model.composer.suggestions == nil ? KeyboardShortcut(.escape, modifiers: []) : nil
+                )
                 .help("Cancel reply (Esc)")
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
