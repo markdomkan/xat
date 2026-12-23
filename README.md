@@ -100,7 +100,7 @@ Stored in the OS data dir (`~/Library/Application Support/xat` on macOS, `%APPDA
 - `whatsapp.db` — session keys (SQLite). Anyone with this file can impersonate this linked device; keep it private.
 - `chats.json` — cached chats and messages (last 500 per chat).
 
-Log out in Settings (or unlink the device from your phone) to delete the session, the chats and the files from this folder.
+Log out in Settings to delete the session, the chats and the files from this folder. Unlinking the device from your phone deletes the session and the chats.
 
 ## Features
 

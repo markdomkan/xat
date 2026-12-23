@@ -47,9 +47,12 @@ async fn run(cx: Context, mut rx: mpsc::UnboundedReceiver<Command>) {
 
     // A session ends when the device is unlinked from the phone: its credentials are
     // dead, so wipe them and start over with a fresh QR code.
-    while session(&cx, &mut rx).await {
+    while let Some(end) = session(&cx, &mut rx).await {
         wipe_session().await;
-        remove_account_files(&data_dir());
+        // Only when the user asked for it: WhatsApp can end a session for other reasons.
+        if end == LogOut::ByUser {
+            remove_account_files(&data_dir());
+        }
         cx.state.lock().unwrap().status = Status::Starting;
         (cx.repaint)();
     }
@@ -89,15 +92,22 @@ async fn wipe_session() {
     }
 }
 
-/// Runs one linked-device session. Returns true if it ended because the device was
-/// logged out (and should restart), false if the UI went away or startup failed.
-async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> bool {
+/// Who ended a session by logging out.
+#[derive(PartialEq)]
+enum LogOut {
+    ByUser,
+    ByWhatsApp,
+}
+
+/// Runs one linked-device session. Returns who logged the device out if that is how it ended
+/// (and it should restart), nothing if the UI went away or startup failed.
+async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> Option<LogOut> {
     let db = data_dir().join("whatsapp.db");
     let backend = match SqliteStore::new(db.to_string_lossy().as_ref()).await {
         Ok(b) => b,
         Err(e) => {
             disconnected(cx, localized_with(TextKey::DatabaseError, e.to_string()));
-            return false;
+            return None;
         }
     };
 
@@ -130,24 +140,26 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> boo
         Ok(b) => b,
         Err(e) => {
             disconnected(cx, localized_with(TextKey::StartupError, e.to_string()));
-            return false;
+            return None;
         }
     };
     let handle = bot.spawn();
     let account = Account(handle.client());
 
+    let mut asked = false;
     loop {
         let cmd = tokio::select! {
             cmd = rx.recv() => cmd,
             _ = logged_out.notified() => {
                 let _ = tokio::time::timeout(Duration::from_secs(5), handle.shutdown()).await;
-                return true;
+                return Some(if asked { LogOut::ByUser } else { LogOut::ByWhatsApp });
             }
         };
-        let Some(cmd) = cmd else { return false };
+        let cmd = cmd?;
         // Not on its own task: the library has to close its database before we delete it.
         if matches!(cmd, Command::LogOut) {
             commands::run(cx, &account, cmd).await;
+            asked = true;
             continue;
         }
         let (cx, account) = (cx.clone(), account.clone());
