@@ -3,6 +3,7 @@
 
 use crate::application::ports::{ChatRepository, LoadError, SaveError};
 use crate::domain::Chats;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 pub fn media_dir() -> PathBuf {
@@ -30,12 +31,18 @@ pub fn safe_name(s: &str) -> String {
         .collect()
 }
 
+/// Xat's folder. `XAT_DATA_DIR` chooses another one, so a test copy never opens the real chats.
 pub fn data_dir() -> PathBuf {
-    let dir = dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("xat");
+    let dir = choose_dir(std::env::var_os("XAT_DATA_DIR"), dirs::data_dir());
     let _ = std::fs::create_dir_all(&dir);
     dir
+}
+
+fn choose_dir(chosen: Option<OsString>, system: Option<PathBuf>) -> PathBuf {
+    match chosen {
+        Some(dir) if !dir.is_empty() => dir.into(),
+        _ => system.unwrap_or_else(|| PathBuf::from(".")).join("xat"),
+    }
 }
 
 /// Delete what an account left in Xat's folder besides its session: pictures, files of the
@@ -194,6 +201,31 @@ mod tests {
         );
         assert!(m.media.is_none() && m.quote.is_none() && m.link.is_none() && !m.deleted);
         assert!(m.reactions.is_empty());
+    }
+
+    /// Invented chats with every kind of message, as 0.6.0 writes them. Do not update the file when
+    /// the format changes: people still have files like this one.
+    #[test]
+    fn nothing_saved_by_0_6_0_is_lost() {
+        let (_dir, repository) = folder();
+        let old = include_str!("testdata/chats-0.6.0.json");
+        std::fs::write(&repository.file, old).unwrap();
+        repository.save(&repository.load().unwrap()).unwrap();
+
+        let saved = std::fs::read_to_string(&repository.file).unwrap();
+        let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        assert_eq!(json(&saved), json(old));
+    }
+
+    #[test]
+    fn another_folder_can_be_chosen() {
+        let system = || Some(PathBuf::from("system"));
+        assert_eq!(choose_dir(None, system()), Path::new("system/xat"));
+        assert_eq!(
+            choose_dir(Some("".into()), system()),
+            Path::new("system/xat")
+        );
+        assert_eq!(choose_dir(Some("test".into()), system()), Path::new("test"));
     }
 
     #[test]

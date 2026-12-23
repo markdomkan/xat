@@ -1,0 +1,320 @@
+{
+  "chats": {
+    "34600000001@s.whatsapp.net": {
+      "jid": "34600000001@s.whatsapp.net",
+      "name": null,
+      "messages": [
+        {
+          "id": "MSG01",
+          "from_me": false,
+          "sender_jid": null,
+          "sender": null,
+          "text": "Hello",
+          "ts": 1700000000
+        },
+        {
+          "id": "MSG02",
+          "from_me": true,
+          "sender_jid": null,
+          "sender": null,
+          "text": "Hi, Ana",
+          "ts": 1700000060,
+          "edited": true
+        },
+        {
+          "id": "MSG03",
+          "from_me": true,
+          "sender_jid": null,
+          "sender": null,
+          "text": "",
+          "ts": 1700000120,
+          "deleted": true
+        },
+        {
+          "id": "MSG04",
+          "from_me": false,
+          "sender_jid": null,
+          "sender": null,
+          "text": "⏳ Waiting for this message",
+          "ts": 1700000180,
+          "waiting": true
+        },
+        {
+          "id": "MSG05",
+          "from_me": false,
+          "sender_jid": null,
+          "sender": null,
+          "text": "A photo",
+          "ts": 1700000240,
+          "media": {
+            "kind": "Image",
+            "mime": "image/jpeg",
+            "file_name": null,
+            "size": 1000,
+            "width": 1200,
+            "height": 900,
+            "seconds": 0,
+            "proto": "CgA=",
+            "thumb": "/data/media/a.thumb.jpg",
+            "local": "/data/media/a.jpg"
+          }
+        },
+        {
+          "id": "MSG06",
+          "from_me": false,
+          "sender_jid": null,
+          "sender": null,
+          "text": "",
+          "ts": 1700000300,
+          "media": {
+            "kind": "Video",
+            "mime": "video/mp4",
+            "file_name": null,
+            "size": 1000,
+            "width": 0,
+            "height": 0,
+            "seconds": 12,
+            "proto": "CgA=",
+            "thumb": null,
+            "local": null
+          }
+        },
+        {
+          "id": "MSG07",
+          "from_me": false,
+          "sender_jid": null,
+          "sender": null,
+          "text": "",
+          "ts": 1700000360,
+          "media": {
+            "kind": "Gif",
+            "mime": "video/mp4",
+            "file_name": null,
+            "size": 1000,
+            "width": 0,
+            "height": 0,
+            "seconds": 3,
+            "proto": "CgA=",
+            "thumb": null,
+            "local": null
+          }
+        },
+        {
+          "id": "MSG08",
+          "from_me": false,
+          "sender_jid": null,
+          "sender": null,
+          "text": "",
+          "ts": 1700000420,
+          "media": {
+            "kind": "Audio",
+            "mime": "audio/mpeg",
+            "file_name": null,
+            "size": 1000,
+            "width": 0,
+            "height": 0,
+            "seconds": 90,
+            "proto": "CgA=",
+            "thumb": null,
+            "local": null
+          }
+        },
+        {
+          "id": "MSG09",
+          "from_me": false,
+          "sender_jid": null,
+          "sender": null,
+          "text": "",
+          "ts": 1700000480,
+          "media": {
+            "kind": "Voice",
+            "mime": "audio/ogg; codecs=opus",
+            "file_name": null,
+            "size": 1000,
+            "width": 0,
+            "height": 0,
+            "seconds": 7,
+            "proto": "CgA=",
+            "thumb": null,
+            "local": "/data/media/b.ogg"
+          }
+        },
+        {
+          "id": "MSG10",
+          "from_me": false,
+          "sender_jid": null,
+          "sender": null,
+          "text": "",
+          "ts": 1700000540,
+          "media": {
+            "kind": "Document",
+            "mime": "application/pdf",
+            "file_name": "plan.pdf",
+            "size": 1000,
+            "width": 0,
+            "height": 0,
+            "seconds": 0,
+            "proto": "CgA=",
+            "thumb": null,
+            "local": null
+          }
+        },
+        {
+          "id": "MSG11",
+          "from_me": false,
+          "sender_jid": null,
+          "sender": null,
+          "text": "",
+          "ts": 1700000600,
+          "media": {
+            "kind": "Sticker",
+            "mime": "image/webp",
+            "file_name": null,
+            "size": 1000,
+            "width": 512,
+            "height": 512,
+            "seconds": 0,
+            "proto": "CgA=",
+            "thumb": null,
+            "local": null
+          }
+        },
+        {
+          "id": "MSG12",
+          "from_me": false,
+          "sender_jid": null,
+          "sender": null,
+          "text": "Look: https://example.com",
+          "ts": 1700000660,
+          "link": {
+            "url": "https://example.com",
+            "title": "Example",
+            "description": "A page",
+            "thumb": "/data/media/c.jpg",
+            "wide": true
+          }
+        }
+      ],
+      "unread": 2,
+      "last_ts": 1700000660,
+      "quotes_synced": true,
+      "links_synced": true,
+      "times_synced": true,
+      "reactions_synced": true,
+      "mentions_synced": true,
+      "read_until": 1700000500
+    },
+    "120363000000000001@g.us": {
+      "jid": "120363000000000001@g.us",
+      "name": "Dinner",
+      "messages": [
+        {
+          "id": "MSG13",
+          "from_me": false,
+          "sender_jid": "34600000001@s.whatsapp.net",
+          "sender": "Ana",
+          "text": "Who comes?",
+          "ts": 1700000000
+        },
+        {
+          "id": "MSG14",
+          "from_me": false,
+          "sender_jid": "34600000002@s.whatsapp.net",
+          "sender": "Blai",
+          "text": "Me! @34600000001",
+          "mentions": [
+            "34600000001@s.whatsapp.net"
+          ],
+          "ts": 1700000060,
+          "quote": {
+            "id": "MSG13",
+            "sender_jid": "34600000001@s.whatsapp.net",
+            "text": "Who comes?",
+            "kind": null,
+            "seconds": 0,
+            "file_name": null,
+            "thumb": null
+          },
+          "reactions": [
+            {
+              "emoji": "👍",
+              "ts": 1700000070000
+            },
+            {
+              "sender_jid": "34600000001@s.whatsapp.net",
+              "emoji": "",
+              "ts": 1700000080000
+            }
+          ]
+        },
+        {
+          "id": "MSG15",
+          "from_me": true,
+          "sender_jid": null,
+          "sender": null,
+          "text": "Nice voice",
+          "ts": 1700000120,
+          "quote": {
+            "id": "GONE",
+            "sender_jid": "34600000002@s.whatsapp.net",
+            "text": "@34600000009",
+            "mentions": [
+              "34600000009@s.whatsapp.net"
+            ],
+            "kind": "Voice",
+            "seconds": 7,
+            "file_name": null,
+            "thumb": null
+          }
+        }
+      ],
+      "unread": 0,
+      "last_ts": 1700000120,
+      "quotes_synced": false,
+      "links_synced": false,
+      "times_synced": false,
+      "reactions_synced": false,
+      "mentions_synced": false,
+      "read_until": 0
+    }
+  },
+  "names": {
+    "34600000001@s.whatsapp.net": "Ana",
+    "34600000002@s.whatsapp.net": "Blai"
+  },
+  "lid_to_pn": {
+    "900000000000001@lid": "34600000001@s.whatsapp.net"
+  },
+  "me": [
+    "34600000009@s.whatsapp.net",
+    "900000000000009@lid"
+  ],
+  "mutes": {
+    "120363000000000001@g.us": {
+      "until": 9223372036854775807,
+      "changed": 1700000000000
+    }
+  },
+  "mutes_synced": true,
+  "read_elsewhere": [
+    "MSG01"
+  ],
+  "unsent_reads": [
+    {
+      "chat": "120363000000000001@g.us",
+      "id": "MSG14",
+      "sender": "34600000002@s.whatsapp.net"
+    }
+  ],
+  "early_reactions": [
+    {
+      "chat": "34600000001@s.whatsapp.net",
+      "id": "LATER",
+      "reaction": {
+        "sender_jid": "34600000001@s.whatsapp.net",
+        "emoji": "❤️",
+        "ts": 1700000090000
+      }
+    }
+  ]
+}
