@@ -110,10 +110,10 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "Log out of Xat?",
+            Title = Texts.T(TextKey.LogOutTitle),
             Content = Model.LogOutWarning,
-            PrimaryButtonText = "Log out",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = Texts.T(TextKey.LogOut),
+            CloseButtonText = Texts.T(TextKey.Cancel),
             DefaultButton = ContentDialogButton.Close,
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary) Model.LogOut();

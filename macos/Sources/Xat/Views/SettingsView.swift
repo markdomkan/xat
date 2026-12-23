@@ -1,4 +1,5 @@
 import SwiftUI
+import XatCore
 
 /// The Settings window (⌘,).
 struct SettingsView: View {
@@ -8,18 +9,18 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Version", value: model.version)
+                LabeledContent(t(.version), value: model.version)
             }
             Section {
-                Button("Log Out…", role: .destructive) { confirmsLogOut = true }
+                Button(t(.logOutEllipsis), role: .destructive) { confirmsLogOut = true }
                     .disabled(!model.canLogOut)
             }
         }
         .formStyle(.grouped)
         .frame(width: 380)
         .fixedSize(horizontal: false, vertical: true)
-        .confirmationDialog("Log out of Xat?", isPresented: $confirmsLogOut) {
-            Button("Log Out", role: .destructive) { model.logOut() }
+        .confirmationDialog(t(.logOutTitle), isPresented: $confirmsLogOut) {
+            Button(t(.logOut), role: .destructive) { model.logOut() }
         } message: {
             Text(model.logOutWarning)
         }

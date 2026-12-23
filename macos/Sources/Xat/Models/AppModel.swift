@@ -137,9 +137,8 @@ final class AppModel {
 
     /// What logging out does, to confirm it. Offline, the phone can't be told.
     var logOutWarning: String {
-        let warning = "Your chats and files will be deleted from this computer. Your phone keeps them."
-        guard case .disconnected = status else { return warning }
-        return warning + " Xat is offline, so also remove this device on your phone, in WhatsApp → Linked devices."
+        guard case .disconnected = status else { return t(.logOutWarning) }
+        return t(.logOutWarning) + " " + t(.logOutOffline)
     }
 
     func logOut() {

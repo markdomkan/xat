@@ -195,6 +195,17 @@ texts! {
     ChatsDamaged => "Your saved chats could not be read. A copy was kept as {}", "No se han podido leer tus chats guardados. Se ha guardado una copia como {}", "No s'han pogut llegir els xats desats. Se n'ha guardat una còpia com a {}";
     ChatsUnreadable => "Your saved chats could not be read. New messages will not be saved", "No se han podido leer tus chats guardados. Los mensajes nuevos no se guardarán", "No s'han pogut llegir els xats desats. Els missatges nous no es desaran";
 
+    // Settings.
+    Settings => "Settings", "Ajustes", "Configuració";
+    SettingsHint => "Settings (⌘,)", "Ajustes (⌘,)", "Configuració (⌘,)";
+    Back => "Back (Esc)", "Atrás (Esc)", "Enrere (Esc)";
+    Version => "Version", "Versión", "Versió";
+    LogOut => "Log Out", "Cerrar sesión", "Tanca la sessió";
+    LogOutEllipsis => "Log Out…", "Cerrar sesión…", "Tanca la sessió…";
+    LogOutTitle => "Log out of Xat?", "¿Cerrar la sesión de Xat?", "Vols tancar la sessió del Xat?";
+    LogOutWarning => "Your chats and files will be deleted from this computer. Your phone keeps them.", "Tus chats y archivos se borrarán de este ordenador. Tu teléfono los conserva.", "Els xats i fitxers s'esborraran d'aquest ordinador. El telèfon els conserva.";
+    LogOutOffline => "Xat is offline, so also remove this device on your phone, in WhatsApp → Linked devices.", "Xat no tiene conexión: quita también este dispositivo en tu teléfono, en WhatsApp → Dispositivos vinculados.", "Xat no té connexió: treu també aquest dispositiu al telèfon, a WhatsApp → Dispositius vinculats.";
+
     // Menus and updates.
     ChatMenu => "Chat", "Chat", "Xat";
     ReplyToLast => "Reply to Last Message", "Responder al último mensaje", "Respon a l'últim missatge";

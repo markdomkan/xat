@@ -238,39 +238,36 @@ public class MainViewModelTests
         CollectionAssert.AreEqual(new[] { $"avatar {Ana}" }, core.Calls);
     }
 
-    [Fact]
+    [TestMethod]
     public void ANewCodeForgetsTheLastAccount()
     {
-        var core = new FakeCore { ChatList = [Sample.Chat(Sample.Ana)] };
-        var model = new MainViewModel(core, new PlainRows(), new FakeNotifier(), _ => { });
+        core.ChatList = [Chat(Ana)];
         model.Refresh();
-        model.Select(Sample.Ana);
+        model.Select(Ana);
         model.Composer.Draft = "hi";
         model.OpenSettings();
-        Assert.True(model.IsSettingsVisible && !model.IsChatVisible);
+        Assert.IsTrue(model.IsSettingsVisible && !model.IsChatVisible);
 
         core.CurrentStatus = new CoreStatus.Qr("code");
         core.ChatList = [];
         model.Refresh();
 
-        Assert.Null(model.Selected);
-        Assert.Equal("", model.Composer.Draft);
-        Assert.False(model.IsSettingsOpen || model.IsSettingsVisible);
+        Assert.IsNull(model.Selected);
+        Assert.AreEqual("", model.Composer.Draft);
+        Assert.IsFalse(model.IsSettingsOpen || model.IsSettingsVisible);
     }
 
-    [Fact]
+    [TestMethod]
     public void LogsOutWarningWhenThePhoneCannotBeTold()
     {
-        var core = new FakeCore();
-        var model = new MainViewModel(core, new PlainRows(), new FakeNotifier(), _ => { });
         model.Refresh();
-        Assert.DoesNotContain("offline", model.LogOutWarning);
+        Assert.DoesNotContain(Texts.T(TextKey.LogOutOffline), model.LogOutWarning);
 
         core.CurrentStatus = new CoreStatus.Disconnected("Reconnecting…");
         model.Refresh();
-        Assert.Contains("offline", model.LogOutWarning);
+        Assert.Contains(Texts.T(TextKey.LogOutOffline), model.LogOutWarning);
         model.LogOut();
-        Assert.Contains("log out", core.Calls);
-        Assert.Equal("1.2.3", model.Version);
+        CollectionAssert.Contains(core.Calls, "log out");
+        Assert.AreEqual("1.2.3", model.Version);
     }
 }

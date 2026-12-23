@@ -150,11 +150,11 @@ struct AppModelTests {
     @Test func logsOutWarningWhenThePhoneCannotBeTold() {
         let core = FakeCore()
         let model = AppModel(core: core) { _ in }
-        #expect(model.canLogOut && !model.logOutWarning.contains("offline"))
+        #expect(model.canLogOut && !model.logOutWarning.contains(t(.logOutOffline)))
 
         core.currentStatus = .disconnected(message: "Reconnecting…")
         model.refresh()
-        #expect(model.canLogOut && model.logOutWarning.contains("offline"))
+        #expect(model.canLogOut && model.logOutWarning.contains(t(.logOutOffline)))
         model.logOut()
         #expect(core.calls.contains("log out") && model.version == "1.2.3")
     }

@@ -92,8 +92,8 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     public bool IsSettingsVisible => IsReady && IsSettingsOpen;
     public string Version => core.Version();
     /// What logging out does, to confirm it. Offline, the phone can't be told.
-    public string LogOutWarning => "Your chats and files will be deleted from this computer. Your phone keeps them."
-        + (IsDisconnected ? " Xat is offline, so also remove this device on your phone, in WhatsApp → Linked devices." : "");
+    public string LogOutWarning => Texts.T(TextKey.LogOutWarning)
+        + (IsDisconnected ? " " + Texts.T(TextKey.LogOutOffline) : "");
 
     public bool HasSelection => Selected != null;
     public bool HasNoSelection => !HasSelection;
