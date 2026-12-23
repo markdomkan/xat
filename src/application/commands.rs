@@ -75,6 +75,8 @@ pub enum Command {
         chat: String,
         ids: Vec<(String, Option<String>)>,
     },
+    /// The pairing codes expired and the user wants new ones (already in the state).
+    NewQr,
     /// Xat came to the front or left it (already in the state).
     AnnouncePresence,
     /// Another chat was opened (already in the state): know when its contact is online.
@@ -169,6 +171,8 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
         Command::Download { chat, id } => media::download(cx, whatsapp, &chat, &id).await,
         Command::FetchAvatar { jid } => media::fetch_picture(cx, whatsapp, &jid).await,
         Command::MarkRead { chat, ids } => messages::mark_read(whatsapp, &chat, ids).await,
+        // Needs a new connection, so whoever holds it handles this one.
+        Command::NewQr => {}
         Command::AnnouncePresence => presence::announce(cx, whatsapp).await,
         Command::FollowContact => presence::follow_contact(cx, whatsapp).await,
         // What this computer keeps goes away when WhatsApp says the session ended.

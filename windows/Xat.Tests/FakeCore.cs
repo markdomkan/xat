@@ -23,6 +23,7 @@ sealed class FakeCore : IWaCore
     public CoreStatus Status() => CurrentStatus;
     public string Version() => "1.2.3";
     public void LogOut() => Calls.Add("log out");
+    public void NewQr() => Calls.Add("new qr");
     public ChatItem[] Chats(string query) => [.. ChatList.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];
     public ChatHeader ChatHeader(string jid) => new(jid, "", null, false);
     public MessageItem[] Messages(string jid) => MessageList;

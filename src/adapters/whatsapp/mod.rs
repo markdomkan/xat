@@ -45,17 +45,32 @@ async fn run(cx: Context, mut rx: mpsc::UnboundedReceiver<Command>) {
         }
     });
 
-    // A session ends when the device is unlinked from the phone: its credentials are
-    // dead, so wipe them and start over with a fresh QR code.
-    while let Some(end) = session(&cx, &mut rx).await {
-        wipe_session().await;
-        // Only when the user asked for it: WhatsApp can end a session for other reasons.
-        if end == LogOut::ByUser {
-            remove_account_files(&data_dir());
+    loop {
+        match session(&cx, &mut rx).await {
+            // The device was unlinked: its credentials are dead, so wipe them and start over
+            // with a fresh QR code.
+            End::LoggedOut(by) => {
+                wipe_session().await;
+                // Only when the user asked for it: WhatsApp can end a session for other reasons.
+                if by == LogOut::ByUser {
+                    remove_account_files(&data_dir());
+                }
+                cx.state.lock().unwrap().status = Status::Starting;
+                (cx.repaint)();
+            }
+            End::NewQr => {}
+            End::Stop => break,
         }
-        cx.state.lock().unwrap().status = Status::Starting;
-        (cx.repaint)();
     }
+}
+
+/// Why a session ended.
+enum End {
+    LoggedOut(LogOut),
+    /// The pairing codes expired and the user asked for new ones.
+    NewQr,
+    /// The UI went away or startup failed.
+    Stop,
 }
 
 fn disconnected(cx: &Context, reason: String) {
@@ -99,15 +114,14 @@ enum LogOut {
     ByWhatsApp,
 }
 
-/// Runs one linked-device session. Returns who logged the device out if that is how it ended
-/// (and it should restart), nothing if the UI went away or startup failed.
-async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> Option<LogOut> {
+/// Runs one linked-device session.
+async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> End {
     let db = data_dir().join("whatsapp.db");
     let backend = match SqliteStore::new(db.to_string_lossy().as_ref()).await {
         Ok(b) => b,
         Err(e) => {
             disconnected(cx, localized_with(TextKey::DatabaseError, e.to_string()));
-            return None;
+            return End::Stop;
         }
     };
 
@@ -140,29 +154,34 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> Opt
         Ok(b) => b,
         Err(e) => {
             disconnected(cx, localized_with(TextKey::StartupError, e.to_string()));
-            return None;
+            return End::Stop;
         }
     };
     let handle = bot.spawn();
     let account = Account(handle.client());
 
     let mut asked = false;
-    loop {
+    let end = loop {
         let cmd = tokio::select! {
             cmd = rx.recv() => cmd,
             _ = logged_out.notified() => {
-                let _ = tokio::time::timeout(Duration::from_secs(5), handle.shutdown()).await;
-                return Some(if asked { LogOut::ByUser } else { LogOut::ByWhatsApp });
+                break End::LoggedOut(if asked { LogOut::ByUser } else { LogOut::ByWhatsApp });
             }
         };
-        let cmd = cmd?;
-        // Not on its own task: the library has to close its database before we delete it.
-        if matches!(cmd, Command::LogOut) {
-            commands::run(cx, &account, cmd).await;
-            asked = true;
-            continue;
+        match cmd {
+            None => return End::Stop,
+            Some(Command::NewQr) => break End::NewQr,
+            // Not on its own task: the library has to close its database before we delete it.
+            Some(Command::LogOut) => {
+                commands::run(cx, &account, Command::LogOut).await;
+                asked = true;
+            }
+            Some(cmd) => {
+                let (cx, account) = (cx.clone(), account.clone());
+                tokio::spawn(async move { commands::run(&cx, &account, cmd).await });
+            }
         }
-        let (cx, account) = (cx.clone(), account.clone());
-        tokio::spawn(async move { commands::run(&cx, &account, cmd).await });
-    }
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(5), handle.shutdown()).await;
+    end
 }

@@ -139,7 +139,7 @@ struct AppModelTests {
         model.search = "ana"
         model.composer.draft = "hi"
 
-        core.currentStatus = .qr(code: "code")
+        core.currentStatus = .qr(code: "code", expiresAt: 0)
         core.chatList = []
         model.refresh()
 

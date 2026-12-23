@@ -54,6 +54,9 @@ final class AppModel {
         return model
     }
 
+    /// New pairing codes, after the last ones expired.
+    func newQr() { core.newQr() }
+
     /// Unread total for the Dock icon, like Messages.
     var badge: String {
         let unread = chats.reduce(0) { $0 + Int($1.unread) }
@@ -131,7 +134,7 @@ final class AppModel {
     var canLogOut: Bool {
         switch status {
         case .syncing, .connected, .disconnected: true
-        case .starting, .qr, .loggedOut: false
+        case .starting, .qr, .qrExpired, .loggedOut: false
         }
     }
 
