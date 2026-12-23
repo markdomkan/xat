@@ -38,6 +38,8 @@ Copy-Item $dll windows\Xat\native\ -Force
 
 Write-Host "== WinUI app ($platform)"
 $out = "dist\Xat-$Arch"
+# dotnet publish does not delete the files of an older build, and one of them can make the new app crash.
+if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 # The dotnet CLI ships without the PRI/MSIX tasks WinUI needs; borrow them from Visual Studio.
 $extra = @()
 $vsMsbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
