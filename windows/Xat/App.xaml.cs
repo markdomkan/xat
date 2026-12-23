@@ -1,10 +1,11 @@
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
 
 namespace Xat;
 
 public partial class App : Application
 {
-    private Window? window;
+    private MainWindow? window;
 
     public App()
     {
@@ -17,6 +18,8 @@ public partial class App : Application
     {
         window = new MainWindow();
         window.Activate();
+        // The user opened Xat again: Program.cs passes it here, from a background thread.
+        AppInstance.GetCurrent().Activated += (_, _) => window.DispatcherQueue.TryEnqueue(window.Show);
     }
 }
 

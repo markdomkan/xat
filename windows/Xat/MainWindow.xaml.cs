@@ -48,6 +48,8 @@ public sealed partial class MainWindow : Window
     readonly Updates updates = new();
     readonly ForegroundMonitor foreground;
     readonly Notifier notifier = new();
+    readonly TrayIcon tray;
+    bool quitting;
     string? shownQr;
     ScrollViewer? messageScroller;
 
@@ -76,8 +78,17 @@ public sealed partial class MainWindow : Window
         Model.Composer.PropertyChanged += (_, e) => OnComposerChanged(e.PropertyName);
         Model.Composer.Attachments.CollectionChanged += (_, _) => RenderAttachments();
         foreground = new ForegroundMonitor(this, Model.SetForeground);
+        tray = new TrayIcon(this, Path.Combine(AppContext.BaseDirectory, "Xat.ico"), Show, Quit, Model.Save);
+        // Closing the window only hides it: Xat stays connected until "Quit Xat" in the tray icon.
+        AppWindow.Closing += (_, args) =>
+        {
+            if (quitting || !tray.IsShown) return;
+            args.Cancel = true;
+            AppWindow.Hide();
+        };
         Closed += (_, _) =>
         {
+            tray.Dispose();
             notifier.Stop();
             Model.Save();
         };
@@ -95,12 +106,25 @@ public sealed partial class MainWindow : Window
         updates.Start();
     }
 
-    /// The user clicked a notification.
-    void ShowChat(string jid)
+    /// Brings the window in front, wherever it is: hidden, minimized or behind others.
+    public void Show()
     {
+        AppWindow.Show();
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } window) window.Restore();
         Activate();
         ForegroundMonitor.BringToFront(this);
+    }
+
+    void Quit()
+    {
+        quitting = true;
+        Close();
+    }
+
+    /// The user clicked a notification.
+    void ShowChat(string jid)
+    {
+        Show();
         Model.Select(jid);
         SelectOpenChat();
     }
@@ -108,6 +132,7 @@ public sealed partial class MainWindow : Window
     void OnRestartToUpdate(object sender, RoutedEventArgs e)
     {
         Model.Save();
+        tray.Dispose();
         updates.Restart();
     }
 
