@@ -5,6 +5,7 @@ use super::mention::{Mention, decode};
 use super::message::{Msg, is_media_placeholder};
 use super::mute::Mute;
 use super::reaction::Reaction;
+use crate::texts::{TextKey, localized};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -329,7 +330,7 @@ impl Chats {
             .map(|jid| {
                 let person = self.canonical(jid);
                 let name = match self.names.get(&person) {
-                    None if self.is_me(&person) => "You".to_string(),
+                    None if self.is_me(&person) => localized(TextKey::You),
                     _ => self.display_name(&person),
                 };
                 Mention {

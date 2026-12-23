@@ -1,4 +1,5 @@
 using System;
+using uniffi.xat_core;
 
 namespace Xat.ViewModels;
 
@@ -16,9 +17,9 @@ public static class Format
     }
 
     public static string DayLabel(long ts) =>
-        Date(ts).Date == DateTime.Today ? "Today" : Yesterday(ts) ?? Date(ts).ToString("D");
+        Date(ts).Date == DateTime.Today ? Texts.T(TextKey.Today) : Yesterday(ts) ?? Date(ts).ToString("D");
 
-    static string? Yesterday(long ts) => Date(ts).Date == DateTime.Today.AddDays(-1) ? "Yesterday" : null;
+    static string? Yesterday(long ts) => Date(ts).Date == DateTime.Today.AddDays(-1) ? Texts.T(TextKey.Yesterday) : null;
 
     public static bool SameDay(long a, long b) => Date(a).Date == Date(b).Date;
 

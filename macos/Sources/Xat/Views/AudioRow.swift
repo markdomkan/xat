@@ -36,8 +36,8 @@ struct AudioRow: View {
             .frame(height: 26)
             Text(
                 media.askingPhone
-                    ? "Asking your phone…"
-                    : media.failed ? "Failed" : duration(playing ? UInt32(model.playback.position) : media.seconds)
+                    ? t(.askingPhone)
+                    : media.failed ? t(.failed) : duration(playing ? UInt32(model.playback.position) : media.seconds)
             )
             .font(.caption.monospacedDigit())
             .foregroundStyle(onBlue ? .white.opacity(0.85) : .secondary)

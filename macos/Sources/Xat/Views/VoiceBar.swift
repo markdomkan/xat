@@ -14,7 +14,7 @@ struct VoiceBar: View {
             }
             .buttonStyle(.plain).foregroundStyle(.red)
             .glassEffect(.regular.interactive(), in: .circle)
-            .help("Discard")
+            .help(t(.discard))
 
             HStack(spacing: 10) {
                 if r.paused {
@@ -40,7 +40,7 @@ struct VoiceBar: View {
                     } label: {
                         Image(systemName: "mic.fill").foregroundStyle(.red).frame(width: 22)
                     }
-                    .buttonStyle(.plain).help("Continue recording")
+                    .buttonStyle(.plain).help(t(.continueRecording))
                 } else {
                     Image(systemName: "record.circle.fill").foregroundStyle(.red).symbolEffect(.pulse)
                     Text(duration(UInt32(r.seconds))).monospacedDigit()
@@ -51,7 +51,7 @@ struct VoiceBar: View {
                     } label: {
                         Image(systemName: "pause.fill").foregroundStyle(.red).frame(width: 22)
                     }
-                    .buttonStyle(.plain).help("Pause and listen")
+                    .buttonStyle(.plain).help(t(.pauseAndListen))
                 }
                 Button {
                     model.sendVoice()
@@ -59,7 +59,7 @@ struct VoiceBar: View {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 26))
                         .symbolRenderingMode(.palette).foregroundStyle(.white, accent)
                 }
-                .buttonStyle(.plain).help("Send voice note")
+                .buttonStyle(.plain).help(t(.sendVoice))
             }
             .padding(.leading, 14).padding(.trailing, 5)
             .frame(minHeight: 34)

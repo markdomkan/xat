@@ -154,7 +154,7 @@ final class AppModel {
     /// Scroll to the quoted message and flash it, like WhatsApp does.
     func jump(to id: String) {
         guard messages.contains(where: { $0.id == id }) else {
-            show("The original message isn't loaded")
+            show(t(.originalNotLoaded))
             return
         }
         jumpTarget = id

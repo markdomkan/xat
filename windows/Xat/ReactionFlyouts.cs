@@ -33,11 +33,11 @@ static class ReactionFlyouts
             quick.Children.Add(choice);
         }
         var content = new StackPanel { Spacing = 10, Children = { quick } };
-        var more = RoundButton(new FontIcon { Glyph = "\uE710", FontSize = 14 }, "More emojis");
+        var more = RoundButton(new FontIcon { Glyph = "\uE710", FontSize = 14 }, Texts.T(TextKey.MoreEmojis));
         more.Click += (_, _) =>
         {
             quick.Children.Remove(more);
-            var search = new TextBox { PlaceholderText = "Search emoji" };
+            var search = new TextBox { PlaceholderText = Texts.T(TextKey.SearchEmoji) };
             var all = new GridView
             {
                 Width = 340,
@@ -50,7 +50,7 @@ static class ReactionFlyouts
             };
             var nothing = new TextBlock
             {
-                Text = "No emoji found",
+                Text = Texts.T(TextKey.NoEmojiFound),
                 Foreground = Ui.Res("TextFillColorSecondaryBrush"),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -85,7 +85,7 @@ static class ReactionFlyouts
             row.Children.Add(new TextBlock { Text = string.Join('\n', reaction.Names), VerticalAlignment = VerticalAlignment.Center });
             if (reaction.Mine)
             {
-                var button = new Button { Content = "Remove", VerticalAlignment = VerticalAlignment.Top };
+                var button = new Button { Content = Texts.T(TextKey.Remove), VerticalAlignment = VerticalAlignment.Top };
                 button.Click += (_, _) =>
                 {
                     flyout.Closed += (_, _) => remove(reaction.Emoji);

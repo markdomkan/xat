@@ -17,8 +17,8 @@ struct ReactButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help("React")
-        .accessibilityLabel("React")
+        .help(t(.react))
+        .accessibilityLabel(t(.react))
         .popover(isPresented: $picking, arrowEdge: .top) {
             ReactionPicker(message: message) { picking = false }
         }
@@ -56,12 +56,12 @@ private struct ReactionPicker: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .help("More emojis")
-                    .accessibilityLabel("More emojis")
+                    .help(t(.moreEmojis))
+                    .accessibilityLabel(t(.moreEmojis))
                 }
             }
             if showsAll {
-                TextField("Search emoji", text: $query)
+                TextField(t(.searchEmoji), text: $query)
                     .textFieldStyle(.roundedBorder)
                     .focused($searching)
                     .onChange(of: query) { _, text in groups = model.emojis(matching: text) }
@@ -89,7 +89,7 @@ private struct ReactionPicker: View {
                 }
             }
             if groups.isEmpty {
-                Text("No emoji found").foregroundStyle(.secondary).padding(.top, 40)
+                Text(t(.noEmojiFound)).foregroundStyle(.secondary).padding(.top, 40)
             }
         }
         .frame(width: 300, height: 260)
@@ -151,7 +151,7 @@ struct ReactionsBadge: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("See who reacted")
+        .help(t(.seeWhoReacted))
         .popover(isPresented: $showsPeople, arrowEdge: .bottom) {
             ReactionPeople(message: message) { showsPeople = false }
         }
@@ -177,7 +177,7 @@ private struct ReactionPeople: View {
                         }
                         Spacer(minLength: 12)
                         if reaction.mine {
-                            Button("Remove") {
+                            Button(t(.remove)) {
                                 model.react(to: message, with: reaction.emoji)
                                 close()
                             }

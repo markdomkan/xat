@@ -79,12 +79,12 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     public bool IsStarting => Status is CoreStatus.Starting or CoreStatus.LoggedOut;
     public bool IsWorking => !IsLoggedOut;
     public bool IsReady => !IsPairing && !IsStarting;
-    public string StartingTitle => IsLoggedOut ? "This device was logged out" : "Starting…";
-    public string StartingDetail => IsLoggedOut ? "Preparing a new code to link it again…" : "";
+    public string StartingTitle => IsLoggedOut ? Texts.T(TextKey.LoggedOutTitle) : Texts.T(TextKey.Starting);
+    public string StartingDetail => IsLoggedOut ? Texts.T(TextKey.LoggedOutDetail) : "";
     public bool IsDisconnected => Status is CoreStatus.Disconnected;
     public string StatusMessage => Status switch
     {
-        CoreStatus.Syncing => "Syncing chats…",
+        CoreStatus.Syncing => Texts.T(TextKey.SyncingChats),
         CoreStatus.Disconnected d => d.Message,
         _ => "",
     };
@@ -163,7 +163,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     {
         if (Status is not CoreStatus.Qr qr) return;
         var left = Math.Max(0, qr.ExpiresAt - now.ToUnixTimeSeconds());
-        QrCountdown = $"Expires in {left / 60}:{left % 60:00}";
+        QrCountdown = Texts.T(TextKey.ExpiresIn, $"{left / 60}:{left % 60:00}");
     }
 
     /// New pairing codes, after the last ones expired.
@@ -274,7 +274,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     public void ShowQuoted(string id)
     {
         if (Messages.FirstOrDefault(m => m.Id == id) is MessageRow original) ScrollRequested?.Invoke(original);
-        else ShowToast("The original message isn't loaded");
+        else ShowToast(Texts.T(TextKey.OriginalNotLoaded));
     }
 
     /// Reply to the newest message that can be answered.

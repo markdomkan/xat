@@ -35,12 +35,12 @@ struct XatApp: App {
         .commands {
             CommandGroup(after: .appInfo) {
                 if let updater {
-                    Button("Check for Updates…") { updater.checkForUpdates(nil) }
+                    Button(t(.checkForUpdates)) { updater.checkForUpdates(nil) }
                 }
             }
             // Same commands WhatsApp (Chat menu) and Messages (Edit menu) offer.
-            CommandMenu("Chat") {
-                Button("Reply to Last Message") { model.replyToLast() }
+            CommandMenu(t(.chatMenu)) {
+                Button(t(.replyToLast)) { model.replyToLast() }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(model.selected == nil)
             }

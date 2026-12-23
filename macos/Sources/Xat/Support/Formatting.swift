@@ -23,7 +23,7 @@ func shortTime(_ ts: Int64) -> String {
     let d = date(ts)
     let cal = Calendar.current
     if cal.isDateInToday(d) { return clockFormatter.string(from: d) }
-    if cal.isDateInYesterday(d) { return "Yesterday" }
+    if cal.isDateInYesterday(d) { return t(.yesterday) }
     if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: .now)).day, days < 7
     {
         return d.formatted(.dateTime.weekday(.wide))

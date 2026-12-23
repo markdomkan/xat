@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using uniffi.xat_core;
 using Windows.UI;
+using Xat.ViewModels;
 
 namespace Xat;
 
@@ -46,15 +47,15 @@ public static class Ui
         message == null || message.FromMe ? Accent : Rgb(message.SenderColor);
 
     public static string ReplyTitle(MessageItem? message, string chat) =>
-        "Replying to " + (message?.FromMe == true ? "You" : message?.SenderName ?? chat);
+        Texts.T(TextKey.ReplyingTo, message?.FromMe == true ? Texts.T(TextKey.You) : message?.SenderName ?? chat);
 
     public static InfoBarSeverity StatusSeverity(bool disconnected) =>
         disconnected ? InfoBarSeverity.Warning : InfoBarSeverity.Informational;
 
-    public static string SidebarTip(bool visible) => (visible ? "Hide chats" : "Show chats") + " (Ctrl+B)";
+    public static string SidebarTip(bool visible) => Texts.T(visible ? TextKey.HideChats : TextKey.ShowChats) + " (Ctrl+B)";
     public static string PlayGlyph(bool playing) => playing ? "\uE769" : "\uE768";
     public static string SendGlyph(bool editing) => editing ? "\uE73E" : "\uE724";
     /// Microphone to go on with a paused note, pause otherwise.
     public static string RecordGlyph(bool paused) => paused ? "\uE720" : "\uE769";
-    public static string RecordTip(bool paused) => paused ? "Continue recording" : "Pause and listen";
+    public static string RecordTip(bool paused) => Texts.T(paused ? TextKey.ContinueRecording : TextKey.PauseAndListen);
 }

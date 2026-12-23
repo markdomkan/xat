@@ -99,7 +99,7 @@ public sealed partial class MainWindow : Window
 
         updates.Ready += version => DispatcherQueue.TryEnqueue(() =>
         {
-            UpdateBar.Message = $"Xat {version} is ready to install.";
+            UpdateBar.Message = Texts.T(TextKey.UpdateReady, version.ToString());
             UpdateBar.IsOpen = true;
         });
         updates.Start();
@@ -303,20 +303,20 @@ public sealed partial class MainWindow : Window
         var menu = new MenuFlyout();
         if (vm.CanReply)
         {
-            var reply = new MenuFlyoutItem { Text = "Reply", Icon = new FontIcon { Glyph = "\uE97A" } };
+            var reply = new MenuFlyoutItem { Text = Texts.T(TextKey.Reply), Icon = new FontIcon { Glyph = "\uE97A" } };
             reply.Click += (_, _) => Model.Composer.StartReply(m);
             menu.Items.Add(reply);
         }
         if (vm.CanReact)
         {
-            var react = new MenuFlyoutItem { Text = "React…", Icon = new FontIcon { Glyph = "\uE76E" } };
+            var react = new MenuFlyoutItem { Text = Texts.T(TextKey.ReactEllipsis), Icon = new FontIcon { Glyph = "\uE76E" } };
             // After the menu closes, or it would take the emojis with it.
             react.Click += (_, _) => DispatcherQueue.TryEnqueue(() => PickReaction(target, vm));
             menu.Items.Add(react);
         }
         if (!m.Deleted && m.Text.Length > 0)
         {
-            var copy = new MenuFlyoutItem { Text = "Copy", Icon = new FontIcon { Glyph = "" } };
+            var copy = new MenuFlyoutItem { Text = Texts.T(TextKey.Copy), Icon = new FontIcon { Glyph = "" } };
             copy.Click += (_, _) =>
             {
                 var pkg = new DataPackage();
@@ -327,12 +327,12 @@ public sealed partial class MainWindow : Window
         }
         if (m.CanEdit)
         {
-            var edit = new MenuFlyoutItem { Text = "Edit", Icon = new FontIcon { Glyph = "" } };
+            var edit = new MenuFlyoutItem { Text = Texts.T(TextKey.Edit), Icon = new FontIcon { Glyph = "" } };
             edit.Click += (_, _) => Model.Composer.StartEdit(m);
             menu.Items.Add(edit);
         }
         if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
-        var del = new MenuFlyoutItem { Text = "Delete…", Icon = new FontIcon { Glyph = "" } };
+        var del = new MenuFlyoutItem { Text = Texts.T(TextKey.Delete), Icon = new FontIcon { Glyph = "" } };
         del.Click += (_, _) => ConfirmDelete(m);
         menu.Items.Add(del);
         menu.ShowAt(target, e.GetPosition(target));
@@ -344,19 +344,19 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "Delete message?",
-            Content = m.CanDeleteForEveryone ? "You can delete it for everyone in this chat or only on this device." : "It will be deleted on this device.",
-            CloseButtonText = "Cancel",
+            Title = Texts.T(TextKey.DeleteTitle),
+            Content = Texts.T(m.CanDeleteForEveryone ? TextKey.DeleteChoice : TextKey.DeleteHereOnly),
+            CloseButtonText = Texts.T(TextKey.Cancel),
             DefaultButton = ContentDialogButton.Close,
         };
         if (m.CanDeleteForEveryone)
         {
-            dialog.PrimaryButtonText = "Delete for everyone";
-            dialog.SecondaryButtonText = "Delete for me";
+            dialog.PrimaryButtonText = Texts.T(TextKey.DeleteForEveryone);
+            dialog.SecondaryButtonText = Texts.T(TextKey.DeleteForMe);
         }
         else
         {
-            dialog.PrimaryButtonText = "Delete for me";
+            dialog.PrimaryButtonText = Texts.T(TextKey.DeleteForMe);
         }
         var result = await dialog.ShowAsync();
         if (result == ContentDialogResult.Primary)
@@ -469,7 +469,7 @@ public sealed partial class MainWindow : Window
     {
         if (!Model.HasSelection || Model.IsSettingsOpen || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Attach";
+        e.DragUIOverride.Caption = Texts.T(TextKey.Attach);
         DropHint.Visibility = Visibility.Visible;
     }
 

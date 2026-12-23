@@ -78,6 +78,9 @@ texts! {
     LinkStepOpen => "Open WhatsApp on your phone", "Abre WhatsApp en tu teléfono", "Obre el WhatsApp al telèfon";
     LinkStepDevices => "Go to Settings → Linked devices → Link a device", "Ve a Ajustes → Dispositivos vinculados → Vincular un dispositivo", "Ves a Configuració → Dispositius vinculats → Vincula un dispositiu";
     LinkStepScan => "Scan this code", "Escanea este código", "Escaneja aquest codi";
+    ExpiresIn => "Expires in {}", "Caduca en {}", "Caduca d'aquí a {}";
+    CodeExpired => "The code has expired", "El código ha caducado", "El codi ha caducat";
+    NewCode => "Show a new code", "Mostrar un código nuevo", "Mostra un codi nou";
     Starting => "Starting…", "Iniciando…", "Iniciant…";
     LoggedOutTitle => "This device was logged out", "Se ha cerrado la sesión en este dispositivo", "S'ha tancat la sessió en aquest dispositiu";
     LoggedOutDetail => "Preparing a new code to link it again…", "Preparando un código nuevo para volver a vincularlo…", "S'està preparant un codi nou per tornar-lo a vincular…";
@@ -110,6 +113,7 @@ texts! {
     MessageWasDeleted => "This message was deleted", "Se ha eliminado este mensaje", "S'ha suprimit aquest missatge";
     YouDeletedAMessage => "You deleted a message", "Has eliminado un mensaje", "Has suprimit un missatge";
     SomeoneDeletedAMessage => "{} deleted a message", "{} ha eliminado un mensaje", "{} ha suprimit un missatge";
+    Someone => "Someone", "Alguien", "Algú";
     Edited => "Edited", "Editado", "Editat";
     EditedLowercase => "edited", "editado", "editat";
     Sending => "Sending…", "Enviando…", "Enviant…";

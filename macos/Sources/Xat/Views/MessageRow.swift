@@ -28,7 +28,8 @@ struct MessageRow: View {
     var body: some View {
         if message.deleted {
             Text(
-                (fromMe ? "You deleted a message" : "\(message.senderName ?? "Someone") deleted a message")
+                (fromMe
+                    ? t(.youDeletedAMessage) : t(.someoneDeletedAMessage, message.senderName ?? t(.someone)))
                     + " · \(clock(message.ts))"
             )
             .font(.caption).foregroundStyle(.secondary)
@@ -187,29 +188,29 @@ struct MessageRow: View {
 
     @ViewBuilder private var menu: some View {
         if message.canReply {
-            Button("Reply", systemImage: "arrowshape.turn.up.left") { model.composer.startReply(message) }
+            Button(t(.reply), systemImage: "arrowshape.turn.up.left") { model.composer.startReply(message) }
         }
         if message.canReact {
-            Button("React…", systemImage: "face.smiling") { picking = true }
+            Button(t(.reactEllipsis), systemImage: "face.smiling") { picking = true }
         }
         if !message.deleted && !message.text.isEmpty {
-            Button("Copy", systemImage: "doc.on.doc") {
+            Button(t(.copy), systemImage: "doc.on.doc") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(message.text, forType: .string)
             }
         }
         if !message.deleted, let url = message.link.flatMap({ URL(string: $0.url) }) ?? Linkified.firstURL(message.text)
         {
-            Button("Open Link", systemImage: "safari") { NSWorkspace.shared.open(url) }
-            Button("Copy Link", systemImage: "link") {
+            Button(t(.openLink), systemImage: "safari") { NSWorkspace.shared.open(url) }
+            Button(t(.copyLink), systemImage: "link") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(url.absoluteString, forType: .string)
             }
         }
         if message.canEdit {
-            Button("Edit", systemImage: "pencil") { model.composer.startEdit(message) }
+            Button(t(.edit), systemImage: "pencil") { model.composer.startEdit(message) }
         }
         Divider()
-        Button("Delete…", systemImage: "trash", role: .destructive) { deleting = message }
+        Button(t(.delete), systemImage: "trash", role: .destructive) { deleting = message }
     }
 }
