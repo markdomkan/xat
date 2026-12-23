@@ -2,7 +2,8 @@
 <Window x:Class="Xat.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:Xat"
+        xmlns:core="using:uniffi.xat_core"
+    xmlns:local="using:Xat"
         Title="Xat">
 
   <Grid x:Name="Root" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
@@ -286,7 +287,7 @@
                         </StackPanel>
 
                         <!-- Text -->
-                        <TextBlock Visibility="{x:Bind HasText}" Text="{x:Bind Text}" TextWrapping="Wrap"
+                        <TextBlock Visibility="{x:Bind HasText}" local:RichText.Message="{x:Bind}" TextWrapping="Wrap"
                                    FontStyle="{x:Bind TextStyle}" Foreground="{x:Bind TextBrush}" />
 
                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
@@ -355,6 +356,25 @@
               </Button>
             </Grid>
 
+            <!-- The people of the group that fit the @ being typed. -->
+            <ListView x:Name="Mentions" Grid.Row="0" MaxHeight="200" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnMentionClicked"
+                      Visibility="{x:Bind Model.Composer.HasSuggestions, Mode=OneWay}" ItemsSource="{x:Bind Model.Composer.Suggestions, Mode=OneWay}">
+              <ListView.ItemTemplate>
+                <DataTemplate x:DataType="core:MentionCandidate">
+                  <Grid ColumnSpacing="8" MinHeight="36">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <PersonPicture Width="26" Height="26" DisplayName="{x:Bind Name}" ProfilePicture="{x:Bind local:Ui.Image(AvatarPath, 52)}" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{x:Bind Number}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+
             <ScrollViewer Grid.Row="1" Visibility="{x:Bind Model.Composer.HasAttachments, Mode=OneWay}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
               <StackPanel x:Name="AttachmentsPanel" Orientation="Horizontal" Spacing="6" />
             </ScrollViewer>
@@ -395,7 +415,7 @@
               </Button>
               <TextBox x:Name="Draft" Grid.Column="1" Text="{x:Bind Model.Composer.Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                        PlaceholderText="{x:Bind Model.Composer.Placeholder, Mode=OneWay}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
-                       VerticalAlignment="Center" PreviewKeyDown="OnDraftKeyDown" />
+                       VerticalAlignment="Center" PreviewKeyDown="OnDraftKeyDown" SelectionChanged="OnDraftSelectionChanged" />
               <Button Grid.Column="2" Click="OnSend" Width="40" Height="40" CornerRadius="20" Padding="0" Visibility="{x:Bind Model.Composer.CanSend, Mode=OneWay}"
                       Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" ToolTipService.ToolTip="{x:Bind local:L.Send}">
                 <FontIcon Glyph="{x:Bind local:Ui.SendGlyph(Model.Composer.IsEditing), Mode=OneWay}" FontSize="16" />

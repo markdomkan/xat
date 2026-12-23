@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct Composer: View {
     @Environment(AppModel.self) private var model
     @FocusState private var focused: Bool
+    @State private var selection: TextSelection?
 
     private var composer: ComposerModel { model.composer }
 
@@ -18,13 +19,17 @@ struct Composer: View {
                     Spacer()
                     Button(t(.cancel), systemImage: "xmark.circle.fill") { composer.cancelEdit() }
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-                        .keyboardShortcut(.escape, modifiers: [])
+                        // Esc closes the list of people first.
+                        .keyboardShortcut(composer.suggestions == nil ? KeyboardShortcut(.escape, modifiers: []) : nil)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .glassEffect(.regular, in: .capsule)
             }
             if let reply = composer.replyingTo {
                 ReplyBanner(message: reply)
+            }
+            if let suggestions = composer.suggestions {
+                MentionList(suggestions: suggestions)
             }
             if let link = composer.draftLink {
                 DraftLinkBanner(draft: link)
@@ -82,13 +87,18 @@ struct Composer: View {
                 TextField(
                     composer.attachments.isEmpty
                         ? (composer.replyingTo == nil ? t(.messagePlaceholder) : t(.reply)) : t(.addCaption),
-                    text: $composer.draft, axis: .vertical
+                    text: $composer.draft, selection: $selection, axis: .vertical
                 )
                 .textFieldStyle(.plain)
                 .lineLimit(1...8)
                 .padding(.vertical, 8)
                 .focused($focused)
-                .onSubmit { composer.send() }
+                .onSubmit {
+                    if composer.suggestions != nil { composer.mention() } else { composer.send() }
+                }
+                .onChange(of: selection) { _, _ in composer.cursor = cursorInTextBox() }
+                .onChange(of: composer.cursorMove) { _, new in move(to: new) }
+                .onKeyPress(keys: [.upArrow, .downArrow, .tab, .escape]) { mentionKey($0.key) }
                 if canSend || composer.editing != nil {
                     Button {
                         composer.send()
@@ -124,6 +134,32 @@ struct Composer: View {
         .onAppear { focused = true }
         .onChange(of: composer.editing?.id) { _, _ in focused = true }
         .onChange(of: composer.replyingTo?.id) { _, _ in focused = true }
+    }
+
+    /// The keys that drive the list of people to mention, while it is shown.
+    private func mentionKey(_ key: KeyEquivalent) -> KeyPress.Result {
+        guard composer.suggestions != nil else { return .ignored }
+        switch key {
+        case .upArrow: composer.moveSuggestion(by: -1)
+        case .downArrow: composer.moveSuggestion(by: 1)
+        case .escape: composer.dismissSuggestions()
+        default: composer.mention()
+        }
+        return .handled
+    }
+
+    /// Where the cursor is, in UTF-16 units. Asked to the text box: an index of `selection` can belong
+    /// to a newer text than the draft, and reading it against the draft crashes after an accent or emoji.
+    private func cursorInTextBox() -> Int? {
+        let editor = NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first
+        return editor.map { NSMaxRange($0.selectedRange()) }
+    }
+
+    private func move(to cursor: Int?) {
+        guard let cursor else { return }
+        focused = true
+        selection = TextSelection(insertionPoint: String.Index(utf16Offset: cursor, in: composer.draft))
+        composer.cursorMoved()
     }
 
     private func pickFiles() {

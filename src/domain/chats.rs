@@ -1,10 +1,13 @@
 //! The chats and the rules to keep them in order.
 
 use super::jid::{is_broadcast, is_group, is_masked_number, pretty_jid, strip_device};
+use super::mention::{Mention, decode};
 use super::message::{Msg, is_media_placeholder};
 use super::mute::Mute;
 use super::reaction::Reaction;
+use crate::texts::{TextKey, localized};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// Maximum messages kept per chat (keeps memory and the JSON file small).
@@ -31,6 +34,9 @@ pub struct Chat {
     /// Same, for reactions.
     #[serde(default)]
     pub reactions_synced: bool,
+    /// Same, for mentions.
+    #[serde(default)]
+    pub mentions_synced: bool,
 }
 
 impl Chat {
@@ -161,6 +167,10 @@ impl Chats {
                 existing.link = msg.link.clone();
                 changed = true;
             }
+            if existing.mentions.is_empty() && !msg.mentions.is_empty() && !existing.edited {
+                existing.mentions = msg.mentions.clone();
+                changed = true;
+            }
             for r in msg.reactions {
                 changed |= add_reaction(existing, r, &self.lid_to_pn);
             }
@@ -233,10 +243,11 @@ impl Chats {
     }
 
     /// Apply an edit received from the network (or made locally).
-    pub fn apply_edit(&mut self, chat: &str, id: &str, text: &str) {
+    pub fn apply_edit(&mut self, chat: &str, id: &str, text: &str, mentions: &[String]) {
         let chat = self.canonical(chat);
         if let Some(m) = self.find_msg_mut(&chat, id) {
             m.text = text.to_string();
+            m.mentions = mentions.to_vec();
             m.edited = true;
             self.dirty = true;
         }
@@ -261,6 +272,7 @@ impl Chats {
         if let Some(m) = self.find_msg_mut(&chat, id) {
             m.deleted = true;
             m.text.clear();
+            m.mentions.clear();
             m.media = None;
             m.reactions.clear();
             self.dirty = true;
@@ -304,6 +316,44 @@ impl Chats {
             contact_name.or(chat_name)
         };
         best.cloned().unwrap_or_else(|| pretty_jid(jid))
+    }
+
+    /// Whether this jid is one of ours, in either of its forms.
+    pub fn is_me(&self, jid: &str) -> bool {
+        let jid = self.canonical(jid);
+        self.me.iter().any(|m| self.canonical(m) == jid)
+    }
+
+    /// The people tagged in a text, with the name to show for each.
+    pub fn mentioned(&self, jids: &[String]) -> Vec<Mention> {
+        jids.iter()
+            .map(|jid| {
+                let person = self.canonical(jid);
+                let name = match self.names.get(&person) {
+                    None if self.is_me(&person) => localized(TextKey::You),
+                    _ => self.display_name(&person),
+                };
+                Mention {
+                    jid: jid.clone(),
+                    name,
+                }
+            })
+            .collect()
+    }
+
+    /// A text with the names of the people it mentions.
+    pub fn readable(&self, text: &str, mentions: &[String]) -> String {
+        decode(text, &self.mentioned(mentions))
+    }
+
+    /// The message as it is shown: with names in place of the numbers of the mentions.
+    pub fn named<'a>(&self, m: &'a Msg) -> Cow<'a, Msg> {
+        if m.mentions.is_empty() {
+            return Cow::Borrowed(m);
+        }
+        let mut named = m.clone();
+        named.text = self.readable(&m.text, &m.mentions);
+        Cow::Owned(named)
     }
 
     /// Who wrote a message of a group.
@@ -527,7 +577,7 @@ mod tests {
             },
             false,
         );
-        st.apply_edit(ANA, "a", "new");
+        st.apply_edit(ANA, "a", "new", &[]);
         let m = st.find_msg_mut(ANA, "a").unwrap();
         assert!(m.edited && m.text == "new");
 

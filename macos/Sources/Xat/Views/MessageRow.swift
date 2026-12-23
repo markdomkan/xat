@@ -141,7 +141,7 @@ struct MessageRow: View {
                     .fillsBubbleWidth()
             }
             if !message.text.isEmpty {
-                Text(Linkified.text(message.text) + (metaFitsInText ? MessageMeta.room(for: message) : ""))
+                Text(bubbleText + (metaFitsInText ? MessageMeta.room(for: message) : ""))
                     .foregroundStyle(fromMe ? .white : .primary)
                     .tint(fromMe ? .white : accent)
             }
@@ -165,6 +165,10 @@ struct MessageRow: View {
         .overlay(alignment: fromMe ? .leading : .trailing) { reactButton }
         .frame(maxWidth: 480, alignment: fromMe ? .trailing : .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var bubbleText: AttributedString {
+        Linkified.text(message.text, mentions: message.mentions, color: fromMe ? .white : accent)
     }
 
     /// At the top while a video is sent: in a narrow one, "Sending…" would cover the duration.

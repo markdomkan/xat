@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using uniffi.xat_core;
@@ -19,7 +20,8 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
     public bool Shows(MessageItem fresh)
     {
         if (!SameReactions(Item.Reactions, fresh.Reactions)) return false;
-        fresh = fresh with { Reactions = Item.Reactions };
+        if (!Item.Mentions.SequenceEqual(fresh.Mentions)) return false;
+        fresh = fresh with { Reactions = Item.Reactions, Mentions = Item.Mentions };
         if (Item.Media is not MediaItem mine || fresh.Media is not MediaItem theirs) return Item.Equals(fresh);
         return mine.Waveform.AsSpan().SequenceEqual(theirs.Waveform)
             && Item.Equals(fresh with { Media = theirs with { Waveform = mine.Waveform } });
@@ -61,6 +63,30 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
     // Text
     public string Text => !Item.Deleted ? Item.Text : Item.FromMe ? Texts.T(TextKey.YouDeletedMessage) : Texts.T(TextKey.MessageWasDeleted);
     public bool HasText => Text.Length > 0;
+
+    /// The text in pieces, to make the mentions stand out.
+    public IReadOnlyList<(string Text, bool IsMention)> TextParts
+    {
+        get
+        {
+            var parts = new List<(string, bool)>();
+            var text = Text;
+            // Longest first: "@Ana Puig" is not "@Ana".
+            var tags = Item.Deleted ? [] : Item.Mentions.Select(m => "@" + m.Name).OrderByDescending(t => t.Length).ToArray();
+            var plain = 0;
+            for (var at = text.IndexOf('@'); at >= 0 && at < text.Length; at = text.IndexOf('@', at + 1))
+            {
+                var tag = tags.FirstOrDefault(t => text.AsSpan(at).StartsWith(t, StringComparison.Ordinal));
+                if (tag == null) continue;
+                if (at > plain) parts.Add((text[plain..at], false));
+                parts.Add((tag, true));
+                plain = at + tag.Length;
+                at = plain - 1;
+            }
+            if (plain < text.Length) parts.Add((text[plain..], false));
+            return parts;
+        }
+    }
     public string Meta => (Item.Edited ? $"{Texts.T(TextKey.EditedLowercase)} · " : "") + Format.Clock(Item.Ts)
         + (Item.Sending ? $" · {Texts.T(TextKey.SendingLowercase)}" : "");
 

@@ -25,6 +25,18 @@ public class RowTests
     }
 
     [TestMethod]
+    public void MentionsStandApartInTheText()
+    {
+        var mentions = new[] { new MentionItem("1@lid", "Ana"), new MentionItem("2@lid", "Ana Puig") };
+        var row = new MessageRow(Message("a", "hi @Ana Puig and @Ana!") with { Mentions = mentions }, false, true);
+        CollectionAssert.AreEqual(
+            new[] { ("hi ", false), ("@Ana Puig", true), (" and ", false), ("@Ana", true), ("!", false) },
+            row.TextParts.ToArray());
+        Assert.IsTrue(row.Shows(row.Item with { Mentions = [.. mentions] }));
+        Assert.IsFalse(row.Shows(row.Item with { Mentions = [] }));
+    }
+
+    [TestMethod]
     public void PlaybackOnlyMovesItsRow()
     {
         var row = Row(Media(MediaType.Voice));
