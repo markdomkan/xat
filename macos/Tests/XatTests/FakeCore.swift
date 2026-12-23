@@ -17,6 +17,8 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
     var calls: [String] = []
 
     func status() -> CoreStatus { currentStatus }
+    func version() -> String { "1.2.3" }
+    func logOut() { calls.append("log out") }
     func chats(query: String) -> [ChatItem] {
         chatList.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }

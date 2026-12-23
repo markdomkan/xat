@@ -130,4 +130,32 @@ struct AppModelTests {
         model.selected = "other"
         #expect(!model.voice.recording.active && core.calls.contains("discard voice"))
     }
+
+    @Test func aNewCodeForgetsTheLastAccount() {
+        let core = FakeCore()
+        core.chatList = [chat(ana)]
+        let model = AppModel(core: core) { _ in }
+        model.selected = ana
+        model.search = "ana"
+        model.composer.draft = "hi"
+
+        core.currentStatus = .qr(code: "code")
+        core.chatList = []
+        model.refresh()
+
+        #expect(model.selected == nil && model.search.isEmpty && model.composer.draft.isEmpty)
+        #expect(!model.canLogOut)
+    }
+
+    @Test func logsOutWarningWhenThePhoneCannotBeTold() {
+        let core = FakeCore()
+        let model = AppModel(core: core) { _ in }
+        #expect(model.canLogOut && !model.logOutWarning.contains("offline"))
+
+        core.currentStatus = .disconnected(message: "Reconnecting…")
+        model.refresh()
+        #expect(model.canLogOut && model.logOutWarning.contains("offline"))
+        model.logOut()
+        #expect(core.calls.contains("log out") && model.version == "1.2.3")
+    }
 }

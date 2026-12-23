@@ -551,6 +551,17 @@ impl WaCore {
         })
     }
 
+    /// Version of Xat, the same in both apps.
+    pub fn version(&self) -> String {
+        env!("CARGO_PKG_VERSION").to_string()
+    }
+
+    /// Unlink this computer and delete what it keeps of the account. The status goes to
+    /// `LoggedOut` and then shows a new QR code.
+    pub fn log_out(&self) {
+        let _ = self.tx.send(Command::LogOut);
+    }
+
     pub fn status(&self) -> CoreStatus {
         match &self.state.lock().unwrap().status {
             Status::Starting => CoreStatus::Starting,

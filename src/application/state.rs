@@ -193,15 +193,25 @@ impl AppState {
         Some(ids)
     }
 
-    /// Wipe everything (used after logout).
+    /// Wipe everything of the account (used after logout).
     pub fn clear(&mut self) {
-        self.data = Chats {
-            dirty: true,
+        // The notifications of its chats go away too.
+        let notifications = Pending {
+            read: self.data.chats.keys().cloned().collect(),
+            show: Vec::new(),
+        };
+        *self = Self {
+            status: std::mem::take(&mut self.status),
+            data: Chats {
+                dirty: true,
+                ..Default::default()
+            },
+            repository: self.repository.take(),
+            foreground: self.foreground,
+            notifications,
+            clock_offset: self.clock_offset,
             ..Default::default()
         };
-        self.save_blocked = false;
-        self.contact_online = false;
-        self.notifications = Pending::default();
     }
 }
 
@@ -284,6 +294,19 @@ mod tests {
         st.data.dirty = true;
         st.save();
         assert_eq!(*repository.saves.lock().unwrap(), 1);
+    }
+
+    #[test]
+    fn logging_out_forgets_the_account() {
+        let mut st = viewing(ANA);
+        st.data.chat_mut(ANA);
+        st.avatars
+            .insert(ANA.into(), Avatar::Path("ana.jpg".into()));
+        st.clear();
+        assert!(st.data.chats.is_empty() && st.data.dirty && st.avatars.is_empty());
+        assert_eq!(st.contact_to_follow(), None);
+        assert_eq!(st.notifications.read, [ANA]);
+        assert!(st.foreground);
     }
 
     #[test]

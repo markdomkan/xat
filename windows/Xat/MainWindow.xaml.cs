@@ -105,6 +105,20 @@ public sealed partial class MainWindow : Window
         SelectOpenChat();
     }
 
+    async void OnLogOut(object sender, RoutedEventArgs e)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "Log out of Xat?",
+            Content = Model.LogOutWarning,
+            PrimaryButtonText = "Log out",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Model.LogOut();
+    }
+
     void OnRestartToUpdate(object sender, RoutedEventArgs e)
     {
         Model.Save();
@@ -410,7 +424,7 @@ public sealed partial class MainWindow : Window
 
     void OnDragOver(object sender, DragEventArgs e)
     {
-        if (!Model.HasSelection || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        if (!Model.HasSelection || Model.IsSettingsOpen || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.DragUIOverride.Caption = "Attach";
         DropHint.Visibility = Visibility.Visible;
@@ -419,7 +433,7 @@ public sealed partial class MainWindow : Window
     async void OnDrop(object sender, DragEventArgs e)
     {
         DropHint.Visibility = Visibility.Collapsed;
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        if (Model.IsSettingsOpen || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         var items = await e.DataView.GetStorageItemsAsync();
         Model.Composer.Attach(items.OfType<StorageFile>().Select(f => f.Path));
     }

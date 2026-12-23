@@ -38,6 +38,24 @@ pub fn data_dir() -> PathBuf {
     dir
 }
 
+/// Delete what an account left in Xat's folder besides its session: pictures, files of the
+/// messages and copies of chats. The chats themselves are saved empty.
+pub fn remove_account_files(dir: &Path) {
+    for folder in ["media", "avatars"] {
+        let _ = std::fs::remove_dir_all(dir.join(folder));
+    }
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    for entry in entries {
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("chats.damaged-")
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// The chats, in a JSON file.
 pub struct JsonChats {
     file: PathBuf,
@@ -176,6 +194,25 @@ mod tests {
         );
         assert!(m.media.is_none() && m.quote.is_none() && m.link.is_none() && !m.deleted);
         assert!(m.reactions.is_empty());
+    }
+
+    #[test]
+    fn an_account_leaves_no_files_behind() {
+        let (dir, _) = folder();
+        let path = |name: &str| dir.path().join(name);
+        for folder in ["media", "avatars"] {
+            std::fs::create_dir(path(folder)).unwrap();
+            std::fs::write(path(folder).join("a.jpg"), b"x").unwrap();
+        }
+        for file in ["chats.damaged-20260101-000000.json", "chats.json"] {
+            std::fs::write(path(file), b"{}").unwrap();
+        }
+        remove_account_files(dir.path());
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["chats.json"]);
     }
 
     #[test]

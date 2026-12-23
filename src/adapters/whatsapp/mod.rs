@@ -8,7 +8,7 @@ mod mutes;
 mod reupload;
 
 use self::client::Account;
-use super::storage::data_dir;
+use super::storage::{data_dir, remove_account_files};
 use crate::application::Status;
 use crate::application::commands::{self, Command, Context};
 use std::path::PathBuf;
@@ -47,7 +47,8 @@ async fn run(cx: Context, mut rx: mpsc::UnboundedReceiver<Command>) {
     // A session ends when the device is unlinked from the phone: its credentials are
     // dead, so wipe them and start over with a fresh QR code.
     while session(&cx, &mut rx).await {
-        wipe_session();
+        wipe_session().await;
+        remove_account_files(&data_dir());
         cx.state.lock().unwrap().status = Status::Starting;
         (cx.repaint)();
     }
@@ -72,9 +73,18 @@ fn session_files() -> Vec<PathBuf> {
     .collect()
 }
 
-fn wipe_session() {
-    for f in session_files() {
-        let _ = std::fs::remove_file(f);
+/// Delete the credentials. Windows refuses while the database is still open, and the tasks of the
+/// session that ended can take a moment to close it: try for a while.
+async fn wipe_session() {
+    for file in session_files() {
+        for _ in 0..50 {
+            match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                _ => break,
+            }
+        }
     }
 }
 
@@ -134,6 +144,11 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> boo
             }
         };
         let Some(cmd) = cmd else { return false };
+        // Not on its own task: the library has to close its database before we delete it.
+        if matches!(cmd, Command::LogOut) {
+            commands::run(cx, &account, cmd).await;
+            continue;
+        }
         let (cx, account) = (cx.clone(), account.clone());
         tokio::spawn(async move { commands::run(&cx, &account, cmd).await });
     }

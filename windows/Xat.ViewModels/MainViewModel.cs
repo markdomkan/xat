@@ -43,11 +43,17 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsStarting), nameof(IsPairing), nameof(IsReady), nameof(IsLoggedOut), nameof(IsWorking),
+        nameof(IsChatVisible), nameof(IsSettingsVisible), nameof(LogOutWarning),
         nameof(StartingTitle), nameof(StartingDetail), nameof(StatusMessage), nameof(HasStatusMessage), nameof(IsDisconnected))]
     public partial CoreStatus Status { get; private set; } = new CoreStatus.Starting();
 
     [ObservableProperty]
     public partial string Search { get; set; } = "";
+
+    /// The settings take the place of the chats.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChatVisible), nameof(IsSettingsVisible))]
+    public partial bool IsSettingsOpen { get; private set; }
 
     /// The search box and the chats, at the left of the conversation.
     [ObservableProperty]
@@ -82,6 +88,13 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     };
     public bool HasStatusMessage => StatusMessage.Length > 0;
 
+    public bool IsChatVisible => IsReady && !IsSettingsOpen;
+    public bool IsSettingsVisible => IsReady && IsSettingsOpen;
+    public string Version => core.Version();
+    /// What logging out does, to confirm it. Offline, the phone can't be told.
+    public string LogOutWarning => "Your chats and files will be deleted from this computer. Your phone keeps them."
+        + (IsDisconnected ? " Xat is offline, so also remove this device on your phone, in WhatsApp → Linked devices." : "");
+
     public bool HasSelection => Selected != null;
     public bool HasNoSelection => !HasSelection;
     public string HeaderName => Header?.Name ?? "";
@@ -94,6 +107,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     public void Refresh()
     {
         Status = core.Status();
+        if (Status is CoreStatus.Qr or CoreStatus.LoggedOut) ForgetAccount();
         SyncChats();
         if (Selected != null)
         {
@@ -114,6 +128,28 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     }
 
     public void Save() => core.Save();
+
+    // MARK: Settings
+
+    public void OpenSettings() => IsSettingsOpen = true;
+
+    public void CloseSettings() => IsSettingsOpen = false;
+
+    public void LogOut() => core.LogOut();
+
+    /// Nothing of the last account stays on screen for the next one.
+    void ForgetAccount()
+    {
+        IsSettingsOpen = false;
+        Search = "";
+        avatarsRequested.Clear();
+        if (Selected == null) return;
+        Selected = null;
+        Header = null;
+        Messages.Clear();
+        Composer.Open(null);
+        if (Voice.IsActive) Voice.Discard();
+    }
 
     /// Others see the user online only while Xat is in front.
     public void SetForeground(bool foreground) => core.SetForeground(foreground);
@@ -148,6 +184,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
 
     public void Select(string jid)
     {
+        CloseSettings();
         if (jid == Selected) return;
         Selected = jid;
         Composer.Open(jid);

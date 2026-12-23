@@ -11,6 +11,10 @@ struct ChatList: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top) { StatusBanner() }
+        .toolbar {
+            SettingsLink { Label("Settings", systemImage: "gearshape") }
+                .help("Settings (⌘,)")
+        }
     }
 }
 

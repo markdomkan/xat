@@ -237,4 +237,40 @@ public class MainViewModelTests
         model.Seen(row);
         CollectionAssert.AreEqual(new[] { $"avatar {Ana}" }, core.Calls);
     }
+
+    [Fact]
+    public void ANewCodeForgetsTheLastAccount()
+    {
+        var core = new FakeCore { ChatList = [Sample.Chat(Sample.Ana)] };
+        var model = new MainViewModel(core, new PlainRows(), new FakeNotifier(), _ => { });
+        model.Refresh();
+        model.Select(Sample.Ana);
+        model.Composer.Draft = "hi";
+        model.OpenSettings();
+        Assert.True(model.IsSettingsVisible && !model.IsChatVisible);
+
+        core.CurrentStatus = new CoreStatus.Qr("code");
+        core.ChatList = [];
+        model.Refresh();
+
+        Assert.Null(model.Selected);
+        Assert.Equal("", model.Composer.Draft);
+        Assert.False(model.IsSettingsOpen || model.IsSettingsVisible);
+    }
+
+    [Fact]
+    public void LogsOutWarningWhenThePhoneCannotBeTold()
+    {
+        var core = new FakeCore();
+        var model = new MainViewModel(core, new PlainRows(), new FakeNotifier(), _ => { });
+        model.Refresh();
+        Assert.DoesNotContain("offline", model.LogOutWarning);
+
+        core.CurrentStatus = new CoreStatus.Disconnected("Reconnecting…");
+        model.Refresh();
+        Assert.Contains("offline", model.LogOutWarning);
+        model.LogOut();
+        Assert.Contains("log out", core.Calls);
+        Assert.Equal("1.2.3", model.Version);
+    }
 }

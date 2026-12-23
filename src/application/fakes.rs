@@ -64,6 +64,10 @@ fn reply(to: Option<&ReplyTo>) -> String {
 }
 
 impl WhatsApp for FakeWhatsApp {
+    async fn log_out(&self) {
+        let _ = self.call("log out".to_string());
+    }
+
     async fn send_text(
         &self,
         _chat: &str,
