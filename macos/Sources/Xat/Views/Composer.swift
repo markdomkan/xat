@@ -80,7 +80,8 @@ struct Composer: View {
             }
             HStack(alignment: .bottom, spacing: 6) {
                 TextField(
-                    composer.attachments.isEmpty ? (composer.replyingTo == nil ? t(.messagePlaceholder) : t(.reply)) : t(.addCaption),
+                    composer.attachments.isEmpty
+                        ? (composer.replyingTo == nil ? t(.messagePlaceholder) : t(.reply)) : t(.addCaption),
                     text: $composer.draft, axis: .vertical
                 )
                 .textFieldStyle(.plain)
