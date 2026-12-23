@@ -62,11 +62,11 @@ public sealed partial class ComposerViewModel : ObservableObject
     public bool HasAttachments => Attachments.Count > 0;
     public bool CanSend => Draft.Trim().Length > 0 || HasAttachments || IsEditing;
     public bool CanRecord => !CanSend;
-    public string Placeholder => HasAttachments ? "Add a caption" : IsReplying ? "Reply" : "Message";
+    public string Placeholder => HasAttachments ? Texts.T(TextKey.AddCaption) : IsReplying ? Texts.T(TextKey.Reply) : Texts.T(TextKey.MessagePlaceholder);
 
     public bool HasLink => DraftLink != null;
     public bool LinkLoading => DraftLink is { Preview: null };
-    public string LinkTitle => DraftLink?.Preview is not LinkItem p ? "Loading preview…" : p.Title.Length > 0 ? p.Title : p.Domain;
+    public string LinkTitle => DraftLink?.Preview is not LinkItem p ? Texts.T(TextKey.LoadingPreview) : p.Title.Length > 0 ? p.Title : p.Domain;
     public string LinkDescription => DraftLink?.Preview?.Description ?? "";
     public bool HasLinkDescription => LinkDescription.Length > 0;
     public string LinkDomain => DraftLink?.Preview?.Domain ?? "";

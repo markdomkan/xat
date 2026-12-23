@@ -24,8 +24,8 @@ struct MediaView: View {
                 Image(systemName: "doc.fill").font(.system(size: 26))
                     .foregroundStyle(onBlue ? AnyShapeStyle(.white) : AnyShapeStyle(accent))
                 VStack(alignment: .leading) {
-                    Text(media.fileName ?? "Document").lineLimit(1)
-                    Text(media.askingPhone ? "Asking your phone…" : sizeLabel(media.size)).font(.caption).opacity(0.7)
+                    Text(media.fileName ?? t(.document)).lineLimit(1)
+                    Text(media.askingPhone ? t(.askingPhone) : sizeLabel(media.size)).font(.caption).opacity(0.7)
                 }
                 .foregroundStyle(onBlue ? .white : .primary)
                 Spacer(minLength: 12)
@@ -43,7 +43,7 @@ struct MediaView: View {
                         .foregroundStyle(onBlue ? AnyShapeStyle(.white) : AnyShapeStyle(accent))
                     }
                     .buttonStyle(.plain)
-                    .help(media.localPath == nil ? "Download" : "Open")
+                    .help(media.localPath == nil ? t(.download) : t(.open))
                 }
             }
         }
@@ -78,7 +78,7 @@ struct MediaView: View {
                             ProgressView().controlSize(.large)
                                 .padding(10).glassEffect(.regular, in: .circle)
                             if media.askingPhone {
-                                Text("Asking your phone…").font(.caption)
+                                Text(t(.askingPhone)).font(.caption)
                                     .padding(.horizontal, 8).padding(.vertical, 3)
                                     .glassEffect(.regular, in: .capsule)
                             }
@@ -89,7 +89,7 @@ struct MediaView: View {
                             .frame(width: 52, height: 52)
                             .glassEffect(.regular.interactive(), in: .circle)
                     } else if media.failed {
-                        Label("Tap to retry", systemImage: "exclamationmark.triangle").padding(8).glassEffect()
+                        Label(t(.tapToRetry), systemImage: "exclamationmark.triangle").padding(8).glassEffect()
                     }
                 }
             }

@@ -110,6 +110,7 @@ texts! {
     MessageWasDeleted => "This message was deleted", "Se ha eliminado este mensaje", "S'ha suprimit aquest missatge";
     YouDeletedAMessage => "You deleted a message", "Has eliminado un mensaje", "Has suprimit un missatge";
     SomeoneDeletedAMessage => "{} deleted a message", "{} ha eliminado un mensaje", "{} ha suprimit un missatge";
+    Someone => "Someone", "Alguien", "Algú";
     Edited => "Edited", "Editado", "Editat";
     EditedLowercase => "edited", "editado", "editat";
     Sending => "Sending…", "Enviando…", "Enviant…";

@@ -20,8 +20,8 @@ struct QuoteBlock: View {
             label
         }
         .buttonStyle(.plain)
-        .help("Show original message")
-        .accessibilityLabel("Reply to \(quote.senderName): \(quote.text)")
+        .help(t(.showOriginal))
+        .accessibilityLabel("\(t(.replyToQuote, quote.senderName)): \(quote.text)")
     }
 
     private var label: some View {

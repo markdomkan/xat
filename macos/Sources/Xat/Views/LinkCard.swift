@@ -20,7 +20,7 @@ struct LinkCard: View {
         }
         .buttonStyle(.plain)
         .help(link.url)
-        .accessibilityLabel("Link: \(link.title.isEmpty ? link.domain : link.title)")
+        .accessibilityLabel(t(.linkLabel, link.title.isEmpty ? link.domain : link.title))
     }
 
     private var label: some View {

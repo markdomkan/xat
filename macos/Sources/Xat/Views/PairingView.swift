@@ -8,10 +8,10 @@ struct PairingView: View {
     var body: some View {
         HStack(spacing: 48) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Link Xat to your phone").font(.largeTitle.bold())
-                Label("Open WhatsApp on your phone", systemImage: "1.circle")
-                Label("Go to Settings → Linked devices → Link a device", systemImage: "2.circle")
-                Label("Scan this code", systemImage: "3.circle")
+                Text(t(.linkTitle)).font(.largeTitle.bold())
+                Label(t(.linkStepOpen), systemImage: "1.circle")
+                Label(t(.linkStepDevices), systemImage: "2.circle")
+                Label(t(.linkStepScan), systemImage: "3.circle")
             }
             .font(.title3)
             if let image = qrImage(code) {

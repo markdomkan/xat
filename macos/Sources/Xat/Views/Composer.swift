@@ -13,10 +13,10 @@ struct Composer: View {
             if let editing = composer.editing {
                 HStack(spacing: 6) {
                     Image(systemName: "pencil").foregroundStyle(accent)
-                    Text("Editing").font(.callout.bold()).foregroundStyle(accent)
+                    Text(t(.editing)).font(.callout.bold()).foregroundStyle(accent)
                     Text(editing.text).lineLimit(1).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Cancel", systemImage: "xmark.circle.fill") { composer.cancelEdit() }
+                    Button(t(.cancel), systemImage: "xmark.circle.fill") { composer.cancelEdit() }
                         .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                         .keyboardShortcut(.escape, modifiers: [])
                 }
@@ -76,11 +76,11 @@ struct Composer: View {
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .circle)
-                .help("Attach photos, videos or files (or drop them on the chat)")
+                .help(t(.attachHint))
             }
             HStack(alignment: .bottom, spacing: 6) {
                 TextField(
-                    composer.attachments.isEmpty ? (composer.replyingTo == nil ? "Message" : "Reply") : "Add a caption",
+                    composer.attachments.isEmpty ? (composer.replyingTo == nil ? t(.messagePlaceholder) : t(.reply)) : t(.addCaption),
                     text: $composer.draft, axis: .vertical
                 )
                 .textFieldStyle(.plain)
@@ -110,7 +110,7 @@ struct Composer: View {
                             .frame(width: 26, height: 30)
                     }
                     .buttonStyle(.plain)
-                    .help("Record a voice note")
+                    .help(t(.recordVoice))
                     .padding(.bottom, 1)
                 }
             }
@@ -129,7 +129,7 @@ struct Composer: View {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.message = "Choose photos, videos or files to send"
+        panel.message = t(.chooseFiles)
         if panel.runModal() == .OK { composer.attachments += panel.urls }
     }
 

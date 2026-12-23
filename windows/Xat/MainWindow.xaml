@@ -49,10 +49,10 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <StackPanel Spacing="14" VerticalAlignment="Center" MaxWidth="380">
-        <TextBlock Text="Link Xat to your phone" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
-        <TextBlock Text="1. Open WhatsApp on your phone" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
-        <TextBlock Text="2. Go to Settings → Linked devices → Link a device" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" TextWrapping="Wrap" />
-        <TextBlock Text="3. Scan this code" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
+        <TextBlock Text="{x:Bind local:L.LinkTitle}" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
+        <TextBlock Text="{x:Bind local:L.LinkStepOpen}" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
+        <TextBlock Text="{x:Bind local:L.LinkStepDevices}" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" TextWrapping="Wrap" />
+        <TextBlock Text="{x:Bind local:L.LinkStepScan}" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
       </StackPanel>
       <Border Grid.Column="1" Background="White" CornerRadius="16" Padding="16">
         <Image x:Name="QrImage" Width="280" Height="280" />
@@ -73,13 +73,13 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <AutoSuggestBox Text="{x:Bind Model.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Search" QueryIcon="Find" Margin="4,0" />
+        <AutoSuggestBox Text="{x:Bind Model.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{x:Bind local:L.Search}" QueryIcon="Find" Margin="4,0" />
         <StackPanel Grid.Row="1" Spacing="8">
           <InfoBar IsClosable="False" IsOpen="{x:Bind Model.HasStatusMessage, Mode=OneWay}" Message="{x:Bind Model.StatusMessage, Mode=OneWay}"
                    Severity="{x:Bind local:Ui.StatusSeverity(Model.IsDisconnected), Mode=OneWay}" Margin="4,0" />
           <InfoBar x:Name="UpdateBar" IsOpen="False" Severity="Success" Margin="4,0">
             <InfoBar.ActionButton>
-              <Button Content="Restart" Click="OnRestartToUpdate" />
+              <Button Content="{x:Bind local:L.Restart}" Click="OnRestartToUpdate" />
             </InfoBar.ActionButton>
           </InfoBar>
         </StackPanel>
@@ -121,7 +121,7 @@
             BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
         <StackPanel Visibility="{x:Bind Model.HasNoSelection, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
           <FontIcon Glyph="&#xE8BD;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-          <TextBlock Text="Select a chat to start messaging" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBlock Text="{x:Bind local:L.SelectChat}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
 
         <Grid Visibility="{x:Bind Model.HasSelection, Mode=OneWay}">
@@ -184,7 +184,7 @@
 
                         <!-- Quoted message: click to jump to the original -->
                         <Grid Visibility="{x:Bind HasQuote}" CornerRadius="8" Background="{x:Bind QuoteBackground}" ColumnSpacing="8"
-                              Tapped="OnQuoteTapped" ToolTipService.ToolTip="Show original message">
+                              Tapped="OnQuoteTapped" ToolTipService.ToolTip="{x:Bind local:L.ShowOriginal}">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="3" />
                             <ColumnDefinition Width="*" />
@@ -209,7 +209,7 @@
                           <ProgressRing IsActive="{x:Bind Downloading}" Width="36" Height="36" />
                           <Border Visibility="{x:Bind AskingPhone}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
                                   HorizontalAlignment="Center" VerticalAlignment="Top">
-                            <TextBlock Text="Asking your phone…" Foreground="White" FontSize="12" />
+                            <TextBlock Text="{x:Bind local:L.AskingPhone}" Foreground="White" FontSize="12" />
                           </Border>
                           <Border Visibility="{x:Bind ShowsDuration}" Background="#99000000" CornerRadius="8" Padding="6,2" Margin="8"
                                   HorizontalAlignment="Left" VerticalAlignment="Bottom">
@@ -289,7 +289,7 @@
                     <!-- Beside the bubble, visible while the pointer is over the message -->
                     <Button Grid.Column="{x:Bind ReactColumn}" Opacity="0" IsTabStop="False" Visibility="{x:Bind CanReact}" Click="OnReactClicked"
                             Width="32" Height="32" Margin="4,0" Padding="0" CornerRadius="16" Background="Transparent" BorderThickness="0"
-                            VerticalAlignment="Center" ToolTipService.ToolTip="React" AutomationProperties.Name="React">
+                            VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind local:L.React}" AutomationProperties.Name="{x:Bind local:L.React}">
                       <FontIcon Glyph="&#xE76E;" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Button>
 
@@ -297,7 +297,7 @@
                     <Button Grid.Row="1" Grid.Column="1" Visibility="{x:Bind HasReactions}" Click="OnReactionsClicked"
                             HorizontalAlignment="{x:Bind Alignment}" Margin="10,-6,10,0" Padding="8,1,8,2" MinWidth="0" MinHeight="0" CornerRadius="12"
                             Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderBrush="{x:Bind ReactionsStroke}" BorderThickness="1"
-                            ToolTipService.ToolTip="See who reacted">
+                            ToolTipService.ToolTip="{x:Bind local:L.SeeWhoReacted}">
                       <TextBlock Text="{x:Bind ReactionsText}" FontSize="13" />
                     </Button>
                   </Grid>
@@ -321,9 +321,9 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
-              <TextBlock Text="Editing message" FontWeight="SemiBold" Foreground="{StaticResource WaAccentBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="{x:Bind local:L.EditingMessage}" FontWeight="SemiBold" Foreground="{StaticResource WaAccentBrush}" VerticalAlignment="Center" />
               <TextBlock Text="{x:Bind Model.Composer.EditedText, Mode=OneWay}" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-              <Button Grid.Column="2" Click="OnCancelEdit" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Cancel (Esc)">
+              <Button Grid.Column="2" Click="OnCancelEdit" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="{x:Bind local:L.CancelEsc}">
                 <FontIcon Glyph="&#xE711;" FontSize="12" />
               </Button>
             </Grid>
@@ -341,7 +341,7 @@
                            Foreground="{x:Bind local:Ui.ReplyTint(Model.Composer.ReplyingTo), Mode=OneWay}" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{x:Bind Model.Composer.ReplySummary, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
               </StackPanel>
-              <Button Grid.Column="2" Click="OnCancelReply" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Cancel reply (Esc)">
+              <Button Grid.Column="2" Click="OnCancelReply" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="{x:Bind local:L.CancelReplyEsc}">
                 <FontIcon Glyph="&#xE711;" FontSize="12" />
               </Button>
             </Grid>
@@ -368,7 +368,7 @@
                 <TextBlock Text="{x:Bind Model.Composer.LinkDescription, Mode=OneWay}" Visibility="{x:Bind Model.Composer.HasLinkDescription, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{x:Bind Model.Composer.LinkDomain, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
               </StackPanel>
-              <Button Grid.Column="2" Click="OnDismissLink" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Send the link without a preview">
+              <Button Grid.Column="2" Click="OnDismissLink" Padding="6" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="{x:Bind local:L.SendWithoutPreview}">
                 <FontIcon Glyph="&#xE711;" FontSize="12" />
               </Button>
             </Grid>
@@ -381,18 +381,18 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <Button Visibility="{x:Bind Model.Composer.CanAttach, Mode=OneWay}" Click="OnAttach" Width="40" Height="40" CornerRadius="20" Padding="0" VerticalAlignment="Bottom"
-                      ToolTipService.ToolTip="Attach photos, videos or files (or drop them on the window)">
+                      ToolTipService.ToolTip="{x:Bind local:L.AttachHint}">
                 <FontIcon Glyph="&#xE723;" FontSize="16" />
               </Button>
               <TextBox x:Name="Draft" Grid.Column="1" Text="{x:Bind Model.Composer.Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                        PlaceholderText="{x:Bind Model.Composer.Placeholder, Mode=OneWay}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
                        VerticalAlignment="Center" PreviewKeyDown="OnDraftKeyDown" />
               <Button Grid.Column="2" Click="OnSend" Width="40" Height="40" CornerRadius="20" Padding="0" Visibility="{x:Bind Model.Composer.CanSend, Mode=OneWay}"
-                      Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" ToolTipService.ToolTip="Send (Enter)">
+                      Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Bottom" ToolTipService.ToolTip="{x:Bind local:L.Send}">
                 <FontIcon Glyph="{x:Bind local:Ui.SendGlyph(Model.Composer.IsEditing), Mode=OneWay}" FontSize="16" />
               </Button>
               <Button Visibility="{x:Bind Model.Composer.CanRecord, Mode=OneWay}" Grid.Column="2" Click="OnRecord" Width="40" Height="40" CornerRadius="20" Padding="0"
-                      VerticalAlignment="Bottom" ToolTipService.ToolTip="Record a voice note">
+                      VerticalAlignment="Bottom" ToolTipService.ToolTip="{x:Bind local:L.RecordVoice}">
                 <FontIcon Glyph="&#xE720;" FontSize="16" />
               </Button>
             </Grid>
@@ -407,10 +407,10 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
-              <Button Click="OnVoiceDiscard" Width="40" Height="40" CornerRadius="20" Padding="0" ToolTipService.ToolTip="Discard">
+              <Button Click="OnVoiceDiscard" Width="40" Height="40" CornerRadius="20" Padding="0" ToolTipService.ToolTip="{x:Bind local:L.Discard}">
                 <FontIcon Glyph="&#xE74D;" FontSize="16" Foreground="IndianRed" />
               </Button>
-              <Button Visibility="{x:Bind Model.Voice.IsPaused, Mode=OneWay}" Grid.Column="1" Click="OnVoicePreview" Width="40" Height="40" CornerRadius="20" Padding="0" ToolTipService.ToolTip="Listen">
+              <Button Visibility="{x:Bind Model.Voice.IsPaused, Mode=OneWay}" Grid.Column="1" Click="OnVoicePreview" Width="40" Height="40" CornerRadius="20" Padding="0" ToolTipService.ToolTip="{x:Bind local:L.Listen}">
                 <FontIcon Glyph="{x:Bind local:Ui.PlayGlyph(Model.Voice.IsPreviewing), Mode=OneWay}" FontSize="16" />
               </Button>
               <Ellipse Visibility="{x:Bind Model.Voice.IsRecording, Mode=OneWay}" Grid.Column="1" Width="12" Height="12" Fill="Red" VerticalAlignment="Center" HorizontalAlignment="Center" />
@@ -420,7 +420,7 @@
                 <FontIcon Glyph="{x:Bind local:Ui.RecordGlyph(Model.Voice.IsPaused), Mode=OneWay}" FontSize="16" Foreground="IndianRed" />
               </Button>
               <Button Grid.Column="5" Click="OnVoiceSend" Width="40" Height="40" CornerRadius="20" Padding="0"
-                      Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Send voice note">
+                      Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="{x:Bind local:L.SendVoice}">
                 <FontIcon Glyph="&#xE724;" FontSize="16" />
               </Button>
             </Grid>

@@ -24,12 +24,12 @@ struct DraftLinkBanner: View {
                 }
             } else {
                 ProgressView().controlSize(.small)
-                Text("Loading preview…").font(.callout).foregroundStyle(.secondary)
+                Text(t(.loadingPreview)).font(.callout).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Button("Remove preview", systemImage: "xmark.circle.fill") { model.composer.dismissLink() }
+            Button(t(.removePreview), systemImage: "xmark.circle.fill") { model.composer.dismissLink() }
                 .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-                .help("Send the link without a preview")
+                .help(t(.sendWithoutPreview))
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .glassEffect(.regular, in: .rect(cornerRadius: 16, style: .continuous))
@@ -41,7 +41,7 @@ struct ReplyBanner: View {
     @Environment(AppModel.self) private var model
     let message: MessageItem
 
-    private var title: String { message.fromMe ? "You" : (message.senderName ?? model.header?.name ?? "") }
+    private var title: String { message.fromMe ? t(.you) : (message.senderName ?? model.header?.name ?? "") }
     private var tint: Color {
         message.fromMe ? accent : Color(rgb: message.senderColor)
     }
@@ -56,7 +56,7 @@ struct ReplyBanner: View {
         HStack(spacing: 10) {
             RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 3, height: 32)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Replying to \(title)").font(.caption.weight(.semibold)).foregroundStyle(tint)
+                Text(t(.replyingTo, title)).font(.caption.weight(.semibold)).foregroundStyle(tint)
                 Text(message.summary).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -65,10 +65,10 @@ struct ReplyBanner: View {
                     .frame(width: 34, height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
             }
-            Button("Cancel reply", systemImage: "xmark.circle.fill") { model.composer.cancelReply() }
+            Button(t(.cancelReply), systemImage: "xmark.circle.fill") { model.composer.cancelReply() }
                 .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
                 .keyboardShortcut(.escape, modifiers: [])
-                .help("Cancel reply (Esc)")
+                .help(t(.cancelReplyEsc))
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .glassEffect(.regular, in: .rect(cornerRadius: 16, style: .continuous))

@@ -22,7 +22,7 @@ struct MessageMeta: View {
     }
 
     static func text(_ message: MessageItem) -> String {
-        let state = message.sending ? "Sending… · " : message.edited ? "Edited · " : ""
+        let state = message.sending ? "\(t(.sending)) · " : message.edited ? "\(t(.edited)) · " : ""
         return state + clock(message.ts)
     }
 
