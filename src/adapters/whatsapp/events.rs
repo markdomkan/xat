@@ -136,12 +136,24 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
     }
 }
 
-/// Load all group names in one request.
+/// Load all group names and participants in one request.
 async fn refresh_groups(client: &Client, state: &Shared) {
     match client.groups().get_participating().await {
         Ok(groups) => {
             let mut st = state.lock().unwrap();
             for (jid, meta) in groups {
+                let mut members = Vec::new();
+                for p in &meta.participants {
+                    let member = strip_device(&p.jid.to_string());
+                    // Messages and contacts may know them by number, the group by LID.
+                    if let Some(pn) = &p.phone_number
+                        && st.data.canonical(&member) == member
+                    {
+                        st.data.add_lid_mapping(&member, &pn.to_string());
+                    }
+                    members.push(member);
+                }
+                st.members.insert(jid.to_string(), members);
                 if !meta.subject.is_empty() {
                     let chat = st.data.chat_mut(&jid.to_string());
                     chat.name = Some(meta.subject.clone());

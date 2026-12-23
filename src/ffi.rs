@@ -7,14 +7,15 @@ use crate::adapters::storage::JsonChats;
 use crate::adapters::web::WebPreviews;
 use crate::adapters::{audio, whatsapp};
 use crate::application::commands::{Command, Context, Notify, Shared};
+use crate::application::mentions;
 use crate::application::opening::{self, AfterDownload};
 use crate::application::ports::HistoryAnchor;
 use crate::application::previews::{self, Preview};
 use crate::application::reactions;
 use crate::application::{AppState, Avatar, Status};
 use crate::domain::{
-    LinkPreview, Media, MediaKind, Msg, QUICK_REACTIONS, Quote, emoji_sections, group_reactions,
-    is_group, is_media_placeholder, media_label, person_color, pretty_jid,
+    LinkPreview, Media, MediaKind, Mention, Msg, QUICK_REACTIONS, Quote, emoji_sections, encode,
+    group_reactions, is_group, is_media_placeholder, media_label, person_color, pretty_jid,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -88,6 +89,35 @@ pub struct MediaItem {
     pub failed: bool,
 }
 
+/// A person tagged with `@` in a text; the text shows `@` followed by `name`.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct MentionItem {
+    pub jid: String,
+    pub name: String,
+}
+
+/// A participant that can be tagged.
+#[derive(uniffi::Record, Clone, PartialEq)]
+pub struct MentionCandidate {
+    pub jid: String,
+    pub name: String,
+    /// Their number, empty when unknown or already the name.
+    pub number: String,
+    /// Colour of the person, as 0xRRGGBB.
+    pub color: u32,
+    pub avatar_path: Option<String>,
+    /// Their jid for `request_avatar`.
+    pub avatar_jid: String,
+}
+
+/// Who fits the `@` being typed.
+#[derive(uniffi::Record, Clone, PartialEq)]
+pub struct MentionSuggestions {
+    /// Where the `@` is, in UTF-16 units.
+    pub start: u32,
+    pub people: Vec<MentionCandidate>,
+}
+
 #[derive(uniffi::Record, Clone)]
 pub struct MessageItem {
     pub id: String,
@@ -99,6 +129,8 @@ pub struct MessageItem {
     pub sender_color: u32,
     pub sender_avatar_path: Option<String>,
     pub text: String,
+    /// The people tagged in `text`.
+    pub mentions: Vec<MentionItem>,
     /// One line for the reply bar: the first line of the text, or what kind of media it is.
     pub summary: String,
     pub ts: i64,
@@ -358,7 +390,7 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
     let text = if q.text.is_empty() {
         label.unwrap_or_default()
     } else {
-        q.text.clone()
+        st.data.readable(&q.text, &q.mentions)
     };
     QuoteItem {
         id: q.id.clone(),
@@ -369,6 +401,18 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
         media: q.kind.map(kind),
         thumb_path: q.thumb.clone(),
     }
+}
+
+/// The text as WhatsApp wants it and the jids it mentions, from what the composer says.
+fn encode_mentions(text: &str, mentions: Vec<MentionItem>) -> (String, Vec<String>) {
+    let picked: Vec<Mention> = mentions
+        .into_iter()
+        .map(|m| Mention {
+            jid: m.jid,
+            name: m.name,
+        })
+        .collect();
+    encode(text.trim(), &picked)
 }
 
 fn reaction_items(st: &AppState, m: &Msg) -> Vec<ReactionItem> {
@@ -474,7 +518,19 @@ impl WaCore {
         }
         let needs_reactions = !chat.reactions_synced;
         chat.reactions_synced = true;
-        if chat.quotes_synced && !needs_links && !needs_times && !needs_reactions {
+        // Mentions came later too: only a recent message with a number after an `@` needs them.
+        let needs_mentions = !chat.mentions_synced
+            && is_group(jid)
+            && chat.messages.iter().rev().take(100).any(|m| {
+                m.mentions.is_empty()
+                    && m.text
+                        .split('@')
+                        .skip(1)
+                        .any(|after| after.starts_with(|c: char| c.is_ascii_digit()))
+            });
+        chat.mentions_synced = true;
+        let needs_resend = needs_links || needs_times || needs_reactions || needs_mentions;
+        if chat.quotes_synced && !needs_resend {
             return;
         }
         chat.quotes_synced = true;
@@ -576,7 +632,11 @@ impl WaCore {
                 }
                 Some(ChatItem {
                     jid: c.jid.clone(),
-                    preview: c.messages.last().map(Msg::summary).unwrap_or_default(),
+                    preview: c
+                        .messages
+                        .last()
+                        .map(|m| st.data.named(m).summary())
+                        .unwrap_or_default(),
                     last_ts: c.messages.last().map(|m| m.ts).unwrap_or(c.last_ts),
                     unread: c.unread,
                     avatar_path: avatar(&st, &c.jid),
@@ -608,6 +668,8 @@ impl WaCore {
                     .flatten();
                 let sender_name = (is_group(&jid) && !m.from_me).then(|| st.data.sender_name(m));
                 let color_key = sender_jid.as_deref().or(sender_name.as_deref());
+                let shown = st.data.named(m);
+                let mentions = st.data.mentioned(&m.mentions);
                 MessageItem {
                     sender_color: person_color(color_key.unwrap_or(&jid)),
                     sender_avatar_path: sender_jid.as_deref().and_then(|s| avatar(&st, s)),
@@ -615,8 +677,15 @@ impl WaCore {
                     id: m.id.clone(),
                     from_me: m.from_me,
                     sender_name,
-                    text: m.text.clone(),
-                    summary: m.headline(),
+                    text: shown.text.clone(),
+                    mentions: mentions
+                        .into_iter()
+                        .map(|m| MentionItem {
+                            jid: m.jid,
+                            name: m.name,
+                        })
+                        .collect(),
+                    summary: shown.headline(),
                     ts: m.ts,
                     edited: m.edited,
                     deleted: m.deleted,
@@ -716,20 +785,47 @@ impl WaCore {
             .collect()
     }
 
+    /// Who can be tagged by the `@` being typed before `cursor` (in UTF-16 units) in a group.
+    pub fn mention_suggestions(
+        &self,
+        jid: String,
+        text: String,
+        cursor: u32,
+    ) -> Option<MentionSuggestions> {
+        let st = self.state.lock().unwrap();
+        let (at, people) = mentions::suggestions(&st, &jid, &text, cursor as usize)?;
+        Some(MentionSuggestions {
+            start: at as u32,
+            people: people
+                .into_iter()
+                .map(|c| MentionCandidate {
+                    color: person_color(&c.person),
+                    avatar_path: avatar(&st, &c.person),
+                    avatar_jid: c.person,
+                    jid: c.jid,
+                    name: c.name,
+                    number: c.number,
+                })
+                .collect(),
+        })
+    }
+
     /// Send text, optionally as a reply to the message `reply_to`. With `link_preview`, the
     /// first link gets its preview card (the one `composer_link` showed; built now if needed).
     pub fn send_text(
         &self,
         jid: String,
         text: String,
+        mentions: Vec<MentionItem>,
         reply_to: Option<String>,
         link_preview: bool,
     ) {
-        let text = text.trim().to_string();
+        let (text, mentions) = encode_mentions(&text, mentions);
         if !text.is_empty() {
             let _ = self.tx.send(Command::Send {
                 chat: jid,
                 text,
+                mentions,
                 reply_to,
                 preview: link_preview,
             });
@@ -775,27 +871,30 @@ impl WaCore {
         jid: String,
         paths: Vec<String>,
         caption: String,
+        mentions: Vec<MentionItem>,
         reply_to: Option<String>,
     ) {
-        let mut caption = caption.trim().to_string();
+        let (mut caption, mut mentions) = encode_mentions(&caption, mentions);
         let mut reply_to = reply_to;
         for p in paths {
             let _ = self.tx.send(Command::SendFile {
                 chat: jid.clone(),
                 path: PathBuf::from(p),
                 caption: std::mem::take(&mut caption),
+                mentions: std::mem::take(&mut mentions),
                 reply_to: reply_to.take(),
             });
         }
     }
 
-    pub fn edit_message(&self, jid: String, id: String, text: String) {
-        let text = text.trim().to_string();
+    pub fn edit_message(&self, jid: String, id: String, text: String, mentions: Vec<MentionItem>) {
+        let (text, mentions) = encode_mentions(&text, mentions);
         if !text.is_empty() {
             let _ = self.tx.send(Command::Edit {
                 chat: jid,
                 id,
                 text,
+                mentions,
             });
         }
     }
