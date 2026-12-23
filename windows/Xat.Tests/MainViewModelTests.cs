@@ -256,4 +256,37 @@ public class MainViewModelTests
         model.Seen(row);
         CollectionAssert.AreEqual(new[] { $"avatar {Ana}" }, core.Calls);
     }
+
+    [TestMethod]
+    public void ANewCodeForgetsTheLastAccount()
+    {
+        core.ChatList = [Chat(Ana)];
+        model.Refresh();
+        model.Select(Ana);
+        model.Composer.Draft = "hi";
+        model.OpenSettings();
+        Assert.IsTrue(model.IsSettingsVisible && !model.IsChatVisible);
+
+        core.CurrentStatus = new CoreStatus.Qr("code", 0);
+        core.ChatList = [];
+        model.Refresh();
+
+        Assert.IsNull(model.Selected);
+        Assert.AreEqual("", model.Composer.Draft);
+        Assert.IsFalse(model.IsSettingsOpen || model.IsSettingsVisible);
+    }
+
+    [TestMethod]
+    public void LogsOutWarningWhenThePhoneCannotBeTold()
+    {
+        model.Refresh();
+        Assert.DoesNotContain(Texts.T(TextKey.LogOutOffline), model.LogOutWarning);
+
+        core.CurrentStatus = new CoreStatus.Disconnected("Reconnecting…");
+        model.Refresh();
+        Assert.Contains(Texts.T(TextKey.LogOutOffline), model.LogOutWarning);
+        model.LogOut();
+        CollectionAssert.Contains(core.Calls, "log out");
+        Assert.AreEqual("1.2.3", model.Version);
+    }
 }

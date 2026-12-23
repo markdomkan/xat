@@ -24,6 +24,7 @@ final class AppModel {
     private(set) var highlighted: String?
     /// The emojis to offer first.
     let quickReactions: [String]
+    let version: String
     /// Photo or video shown in Quick Look.
     var preview: URL?
 
@@ -37,6 +38,7 @@ final class AppModel {
         self.notifier = notifier
         self.openDocument = openDocument
         quickReactions = core.quickReactions()
+        version = core.version()
         composer = ComposerModel(core: core)
         voice = VoiceModel(core: core)
         refresh()
@@ -64,6 +66,10 @@ final class AppModel {
     func refresh() {
         let wasConnected = status == .connected
         status = core.status()
+        switch status {
+        case .qr, .loggedOut: forgetAccount()
+        default: break
+        }
         // The chat restored at launch was opened before the connection; open it again so the
         // core can do what needs the phone (e.g. fetching missing reply quotes).
         if !wasConnected, status == .connected, let jid = selected { core.openChat(jid: jid) }
@@ -85,6 +91,13 @@ final class AppModel {
         voice.refresh()
         notifier?.apply(core.takeNotifications())
         if let text = core.takeToast() { show(text) }
+    }
+
+    /// Nothing of the last account stays on screen for the next one.
+    private func forgetAccount() {
+        if selected != nil { selected = nil }
+        if !search.isEmpty { search = "" }
+        preview = nil
     }
 
     private func refreshChats() {
@@ -114,6 +127,26 @@ final class AppModel {
 
     func requestAvatar(_ jid: String) {
         core.requestAvatar(jid: jid)
+    }
+
+    // MARK: Account
+
+    /// There is an account to log out of.
+    var canLogOut: Bool {
+        switch status {
+        case .syncing, .connected, .disconnected: true
+        case .starting, .qr, .qrExpired, .loggedOut: false
+        }
+    }
+
+    /// What logging out does, to confirm it. Offline, the phone can't be told.
+    var logOutWarning: String {
+        guard case .disconnected = status else { return t(.logOutWarning) }
+        return t(.logOutWarning) + " " + t(.logOutOffline)
+    }
+
+    func logOut() {
+        core.logOut()
     }
 
     // MARK: Messages

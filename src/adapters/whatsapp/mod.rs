@@ -8,7 +8,7 @@ mod mutes;
 mod reupload;
 
 use self::client::Account;
-use super::storage::data_dir;
+use super::storage::{data_dir, remove_account_files};
 use crate::application::Status;
 use crate::application::commands::{self, Command, Context};
 use crate::texts::{TextKey, localized_with};
@@ -47,10 +47,14 @@ async fn run(cx: Context, mut rx: mpsc::UnboundedReceiver<Command>) {
 
     loop {
         match session(&cx, &mut rx).await {
-            // The device was unlinked from the phone: its credentials are dead, so wipe
-            // them and start over with a fresh QR code.
-            End::LoggedOut => {
-                wipe_session();
+            // The device was unlinked: its credentials are dead, so wipe them and start over
+            // with a fresh QR code.
+            End::LoggedOut(by) => {
+                wipe_session().await;
+                // Only when the user asked for it: WhatsApp can end a session for other reasons.
+                if by == LogOut::ByUser {
+                    remove_account_files(&data_dir());
+                }
                 cx.state.lock().unwrap().status = Status::Starting;
                 (cx.repaint)();
             }
@@ -62,7 +66,7 @@ async fn run(cx: Context, mut rx: mpsc::UnboundedReceiver<Command>) {
 
 /// Why a session ended.
 enum End {
-    LoggedOut,
+    LoggedOut(LogOut),
     /// The pairing codes expired and the user asked for new ones.
     NewQr,
     /// The UI went away or startup failed.
@@ -88,10 +92,26 @@ fn session_files() -> Vec<PathBuf> {
     .collect()
 }
 
-fn wipe_session() {
-    for f in session_files() {
-        let _ = std::fs::remove_file(f);
+/// Delete the credentials. Windows refuses while the database is still open, and the tasks of the
+/// session that ended can take a moment to close it: try for a while.
+async fn wipe_session() {
+    for file in session_files() {
+        for _ in 0..50 {
+            match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                _ => break,
+            }
+        }
     }
+}
+
+/// Who ended a session by logging out.
+#[derive(PartialEq)]
+enum LogOut {
+    ByUser,
+    ByWhatsApp,
 }
 
 /// Runs one linked-device session.
@@ -140,14 +160,22 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> End
     let handle = bot.spawn();
     let account = Account(handle.client());
 
+    let mut asked = false;
     let end = loop {
         let cmd = tokio::select! {
             cmd = rx.recv() => cmd,
-            _ = logged_out.notified() => break End::LoggedOut,
+            _ = logged_out.notified() => {
+                break End::LoggedOut(if asked { LogOut::ByUser } else { LogOut::ByWhatsApp });
+            }
         };
         match cmd {
             None => return End::Stop,
             Some(Command::NewQr) => break End::NewQr,
+            // Not on its own task: the library has to close its database before we delete it.
+            Some(Command::LogOut) => {
+                commands::run(cx, &account, Command::LogOut).await;
+                asked = true;
+            }
             Some(cmd) => {
                 let (cx, account) = (cx.clone(), account.clone());
                 tokio::spawn(async move { commands::run(&cx, &account, cmd).await });

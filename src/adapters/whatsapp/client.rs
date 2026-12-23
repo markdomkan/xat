@@ -107,6 +107,10 @@ impl Account {
 }
 
 impl WhatsApp for Account {
+    async fn log_out(&self) {
+        self.0.logout().await;
+    }
+
     async fn send_text(
         &self,
         chat: &str,

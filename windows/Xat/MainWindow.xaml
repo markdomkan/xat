@@ -69,8 +69,31 @@
       </Grid>
     </Grid>
 
+    <!-- Settings -->
+    <ScrollViewer Grid.Row="1" Visibility="{x:Bind Model.IsSettingsVisible, Mode=OneWay}">
+      <StackPanel Width="480" Spacing="16" Padding="0,24" HorizontalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Button Click="{x:Bind Model.CloseSettings}" Width="40" Height="32" Padding="0" Background="Transparent" BorderThickness="0"
+                  AutomationProperties.Name="{x:Bind local:L.Back}" ToolTipService.ToolTip="{x:Bind local:L.Back}">
+            <Button.KeyboardAccelerators>
+              <KeyboardAccelerator Key="Escape" />
+            </Button.KeyboardAccelerators>
+            <FontIcon Glyph="&#xE72B;" FontSize="16" />
+          </Button>
+          <TextBlock Text="{x:Bind local:L.Settings}" Style="{StaticResource TitleTextBlockStyle}" />
+        </StackPanel>
+        <Grid Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+          <TextBlock Text="{x:Bind local:L.Version}" />
+          <TextBlock Text="{x:Bind Model.Version}" HorizontalAlignment="Right" IsTextSelectionEnabled="True"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+        <Button Content="{x:Bind local:L.LogOut}" Click="OnLogOut" />
+      </StackPanel>
+    </ScrollViewer>
+
     <!-- Main split view -->
-    <Grid Grid.Row="1" Visibility="{x:Bind Model.IsReady, Mode=OneWay}">
+    <Grid Grid.Row="1" Visibility="{x:Bind Model.IsChatVisible, Mode=OneWay}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
@@ -82,7 +105,16 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+        <Button Grid.Row="3" Click="{x:Bind Model.OpenSettings}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                Margin="4,0" Background="Transparent" BorderThickness="0"
+                AutomationProperties.Name="{x:Bind local:L.Settings}">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <FontIcon Glyph="&#xE713;" FontSize="16" />
+            <TextBlock Text="{x:Bind local:L.Settings}" />
+          </StackPanel>
+        </Button>
         <AutoSuggestBox Text="{x:Bind Model.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{x:Bind local:L.Search}" QueryIcon="Find" Margin="4,0" />
         <StackPanel Grid.Row="1" Spacing="8">
           <InfoBar IsClosable="False" IsOpen="{x:Bind Model.HasStatusMessage, Mode=OneWay}" Message="{x:Bind Model.StatusMessage, Mode=OneWay}"

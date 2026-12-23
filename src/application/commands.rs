@@ -85,6 +85,8 @@ pub enum Command {
     AnnouncePresence,
     /// Another chat was opened (already in the state): know when its contact is online.
     FollowContact,
+    /// Unlink this computer from the account.
+    LogOut,
 }
 
 /// What every command works with.
@@ -188,6 +190,8 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
         Command::NewQr => {}
         Command::AnnouncePresence => presence::announce(cx, whatsapp).await,
         Command::FollowContact => presence::follow_contact(cx, whatsapp).await,
+        // What this computer keeps goes away when WhatsApp says the session ended.
+        Command::LogOut => whatsapp.log_out().await,
         Command::FetchHistory {
             chat,
             anchor,

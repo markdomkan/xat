@@ -29,4 +29,8 @@ public static class L
     public static string Listen => Texts.T(TextKey.Listen);
     public static string SendVoice => Texts.T(TextKey.SendVoice);
     public static string React => Texts.T(TextKey.React);
+    public static string Settings => Texts.T(TextKey.Settings);
+    public static string Back => Texts.T(TextKey.Back);
+    public static string Version => Texts.T(TextKey.Version);
+    public static string LogOut => Texts.T(TextKey.LogOutEllipsis);
 }

@@ -105,6 +105,9 @@ pub trait Player: Send + Sync {
 
 /// The linked WhatsApp account.
 pub trait WhatsApp: Send + Sync {
+    /// Unlink this computer and end the session, even when the phone can't be told (offline).
+    fn log_out(&self) -> impl Future<Output = ()> + Send;
+
     /// Send a text, with the preview `card` of its link if there is one. Returns the message id.
     fn send_text(
         &self,

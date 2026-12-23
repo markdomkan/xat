@@ -100,7 +100,7 @@ Stored in the OS data dir (`~/Library/Application Support/xat` on macOS, `%APPDA
 - `whatsapp.db` — session keys (SQLite). Anyone with this file can impersonate this linked device; keep it private.
 - `chats.json` — cached chats and messages (last 500 per chat).
 
-Delete the folder (or unlink the device from your phone) to log out.
+Log out in Settings to delete the session, the chats and the files from this folder. Unlinking the device from your phone deletes the session and the chats.
 
 ## Features
 
@@ -117,6 +117,7 @@ Delete the folder (or unlink the device from your phone) to log out.
 - Replies, edits and deletions.
 - Emoji reactions: add, change or remove yours, and see who reacted. They show the ones made on other devices too.
 - The header of a 1:1 chat shows when the other person is online, while Xat is in front. WhatsApp hides it from whoever hides their own.
+- Settings (⌘, on macOS, at the bottom of the chat list on Windows): the version of Xat, and log out.
 - The chat list can be hidden to give the conversation the whole window (on Windows, the button in the title bar or Ctrl+B).
 - Notifications of new messages while Xat is not in front, except for muted chats.
 - On Windows, closing the window keeps Xat running, with an icon next to the clock: a click shows the window again, and "Quit Xat" in its menu closes it. On macOS it keeps running too.

@@ -110,7 +110,7 @@ public sealed partial class ComposerViewModel : ObservableObject
     public bool HasLinkThumbnail => LinkThumbnail != null;
 
     /// Start from scratch in another chat.
-    public void Open(string jid)
+    public void Open(string? jid)
     {
         chat = jid;
         Clear();

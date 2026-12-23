@@ -45,6 +45,12 @@ struct XatApp: App {
                     .disabled(model.selected == nil)
             }
         }
+
+        Settings {
+            SettingsView()
+                .environment(model)
+                .tint(accent)
+        }
     }
 }
 
@@ -59,13 +65,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Dock click with no window showing: bring the main window back.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        flag || !Self.showMainWindow()
+        !Self.showMainWindow()
     }
 
     /// Bring the main window to the front, even if it was closed. Returns false if there is none yet.
     @MainActor @discardableResult
     static func showMainWindow() -> Bool {
-        guard let window = NSApp.windows.first(where: { $0.canBecomeMain || $0.isMiniaturized }) else { return false }
+        // Not the Settings window: SwiftUI names each window after its scene.
+        let isMain = { (window: NSWindow) in window.identifier?.rawValue.hasPrefix("main") == true }
+        guard let window = NSApp.windows.first(where: isMain) else { return false }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         return true
