@@ -17,6 +17,7 @@ pub enum Command {
     Send {
         chat: String,
         text: String,
+        mentions: Vec<String>,
         reply_to: Option<String>,
         preview: bool,
     },
@@ -28,6 +29,7 @@ pub enum Command {
         chat: String,
         path: PathBuf,
         caption: String,
+        mentions: Vec<String>,
         reply_to: Option<String>,
     },
     SendVoice {
@@ -47,6 +49,7 @@ pub enum Command {
         chat: String,
         id: String,
         text: String,
+        mentions: Vec<String>,
     },
     /// Send our current reaction to a message (see `reactions::toggle`).
     React {
@@ -134,20 +137,23 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
         Command::Send {
             chat,
             text,
+            mentions,
             reply_to,
             preview,
-        } => messages::send_text(cx, whatsapp, &chat, &text, reply_to, preview).await,
+        } => messages::send_text(cx, whatsapp, &chat, &text, &mentions, reply_to, preview).await,
         Command::FetchPreview { link } => previews::fetch(&cx.state, cx.links.clone(), link).await,
         Command::SendFile {
             chat,
             path,
             caption,
+            mentions,
             reply_to,
         } => {
             let files = cx.files.clone();
             match tokio::task::spawn_blocking(move || files.prepare(&path)).await {
                 Ok(Ok(file)) => {
-                    messages::send_file(cx, whatsapp, &chat, file, caption, reply_to).await
+                    messages::send_file(cx, whatsapp, &chat, file, caption, &mentions, reply_to)
+                        .await
                 }
                 Ok(Err(e)) => cx.toast(localized_with(TextKey::CouldNotReadFile, e.to_string())),
                 Err(e) => cx.toast(localized_with(TextKey::CouldNotReadFile, e.to_string())),
@@ -162,7 +168,8 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
             let files = cx.files.clone();
             match tokio::task::spawn_blocking(move || files.encode_voice(&samples, rate)).await {
                 Ok(Ok(file)) => {
-                    messages::send_file(cx, whatsapp, &chat, file, String::new(), reply_to).await
+                    messages::send_file(cx, whatsapp, &chat, file, String::new(), &[], reply_to)
+                        .await
                 }
                 Ok(Err(e)) => cx.toast(localized_with(TextKey::CouldNotEncodeAudio, e.to_string())),
                 Err(e) => cx.toast(localized_with(TextKey::CouldNotEncodeAudio, e.to_string())),
@@ -186,7 +193,12 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
                 log::warn!("history request failed: {e}");
             }
         }
-        Command::Edit { chat, id, text } => messages::edit(cx, whatsapp, &chat, &id, &text).await,
+        Command::Edit {
+            chat,
+            id,
+            text,
+            mentions,
+        } => messages::edit(cx, whatsapp, &chat, &id, &text, &mentions).await,
         Command::React { chat, id } => reactions::send(cx, whatsapp, &chat, &id).await,
         Command::DeleteForEveryone { chat, id } => {
             messages::delete_for_everyone(cx, whatsapp, &chat, &id).await

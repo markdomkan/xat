@@ -86,6 +86,7 @@ final class AppModel {
             messages = []
         }
         composer.refreshLink()
+        composer.refreshMentions()
         playback = core.playback()
         voice.refresh()
         notifier?.apply(core.takeNotifications())

@@ -13,6 +13,7 @@ sealed class FakeCore : IWaCore
     public ChatItem[] ChatList = [];
     public MessageItem[] MessageList = [];
     public DraftLink? Link;
+    public MentionCandidate[] People = [];
     public FileItem[] Files = [];
     public NotificationChanges Notifications = new([], []);
     public string? VoiceError;
@@ -51,12 +52,22 @@ sealed class FakeCore : IWaCore
     public void PlayFrom(string jid, string id, double fraction) => Calls.Add($"play {id} from {fraction}");
     public PlaybackState Playback() => Now;
 
-    public void SendText(string jid, string text, string? replyTo, bool linkPreview) =>
-        Calls.Add($"text {text} to {jid}, reply {replyTo ?? "-"}, preview {linkPreview}");
-    public void SendFiles(string jid, string[] paths, string caption, string? replyTo) =>
-        Calls.Add($"files {string.Join(' ', paths)} caption {caption}, reply {replyTo ?? "-"}");
+    /// Offers everyone while what is typed after the "@" before the cursor starts their name.
+    public MentionSuggestions? MentionSuggestions(string jid, string text, uint cursor)
+    {
+        var before = text[..(int)cursor];
+        var at = before.LastIndexOf('@');
+        if (at < 0) return null;
+        MentionCandidate[] found = [.. People.Where(p => p.Name.StartsWith(before[(at + 1)..], StringComparison.Ordinal))];
+        return found.Length == 0 ? null : new MentionSuggestions((uint)at, found);
+    }
+    public void SendText(string jid, string text, MentionItem[] mentions, string? replyTo, bool linkPreview) =>
+        Calls.Add($"text {text} to {jid}, reply {replyTo ?? "-"}, preview {linkPreview}{Tagged(mentions)}");
+    public void SendFiles(string jid, string[] paths, string caption, MentionItem[] mentions, string? replyTo) =>
+        Calls.Add($"files {string.Join(' ', paths)} caption {caption}, reply {replyTo ?? "-"}{Tagged(mentions)}");
+    static string Tagged(MentionItem[] mentions) => string.Concat(mentions.Select(m => $" @{m.Jid}"));
     public DraftLink? ComposerLink(string text, bool fetch) => text.Length == 0 ? null : Link;
-    public void EditMessage(string jid, string id, string text) => Calls.Add($"edit {id} {text}");
+    public void EditMessage(string jid, string id, string text, MentionItem[] mentions) => Calls.Add($"edit {id} {text}{Tagged(mentions)}");
     public void ToggleReaction(string jid, string id, string emoji) => Calls.Add($"react {id} {emoji}");
     public string[] QuickReactions() => ["👍", "🙏"];
     public EmojiGroup[] Emojis(string query) => [];
@@ -110,7 +121,7 @@ static class Sample
     public const long Noon = 1_768_046_400;
 
     public static MessageItem Message(string id, string text = "hi", long ts = Noon, bool deleted = false, bool sending = false, MediaItem? media = null, ReactionItem[]? reactions = null) =>
-        new(id, false, null, null, 0, null, text, text, ts, false, deleted, sending, media, false, false, null, null, !deleted && !sending, reactions ?? []);
+        new(id, false, null, null, 0, null, text, [], text, ts, false, deleted, sending, media, false, false, null, null, !deleted && !sending, reactions ?? []);
 
     public static MediaItem Media(MediaType kind, uint width = 0, uint height = 0, byte[]? waveform = null) =>
         new(kind, null, 0, width, height, 5, null, waveform ?? [], null, false, false, false);

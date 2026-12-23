@@ -62,6 +62,8 @@ pub struct AppState {
     pub to_open: Vec<FileToOpen>,
     /// The user has Xat in front. The app says it; until then nobody is looking.
     pub foreground: bool,
+    /// Group jid -> the jids of its participants, as the group knows them (runtime only).
+    pub members: HashMap<String, Vec<String>>,
     /// The chat on screen.
     open_chat: Option<String>,
     /// The person in the open chat is online, as far as WhatsApp tells us.

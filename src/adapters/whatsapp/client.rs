@@ -24,6 +24,16 @@ fn parse(jid: &str) -> Result<Jid, WhatsAppError> {
         .map_err(|e| WhatsAppError(format!("invalid chat {jid}: {e}")))
 }
 
+/// What goes beside the body of an outgoing message: what it answers and who it mentions.
+pub fn outgoing_context(reply: Option<&ReplyTo>, mentions: &[String]) -> Option<wa::ContextInfo> {
+    if reply.is_none() && mentions.is_empty() {
+        return None;
+    }
+    let mut context = reply.map(context_info).unwrap_or_default();
+    context.mentioned_jid = mentions.to_vec();
+    Some(context)
+}
+
 /// The quote inside an outgoing reply, like WhatsApp Web writes it.
 pub fn context_info(reply: &ReplyTo) -> wa::ContextInfo {
     let body = reply
@@ -31,7 +41,16 @@ pub fn context_info(reply: &ReplyTo) -> wa::ContextInfo {
         .as_ref()
         .filter(|m| !m.proto.is_empty())
         .and_then(media::stored_message)
-        .unwrap_or_else(|| wa::Message::text(&reply.text));
+        .unwrap_or_else(|| {
+            if reply.mentions.is_empty() {
+                return wa::Message::text(&reply.text);
+            }
+            let context = wa::ContextInfo {
+                mentioned_jid: reply.mentions.clone(),
+                ..Default::default()
+            };
+            wa::Message::text_with_context(&reply.text, context)
+        });
     wa::ContextInfo {
         stanza_id: Some(reply.id.clone()),
         participant: reply.participant.clone(),
@@ -96,11 +115,12 @@ impl WhatsApp for Account {
         &self,
         chat: &str,
         text: &str,
+        mentions: &[String],
         reply_to: Option<&ReplyTo>,
         card: Option<&Fetched>,
     ) -> Result<String, WhatsAppError> {
         let jid = parse(chat)?;
-        let context = reply_to.map(context_info);
+        let context = outgoing_context(reply_to, mentions);
         let body = match (card, context) {
             (Some(card), context) => self.text_with_card(text, card, context).await,
             (None, Some(context)) => wa::Message::text_with_context(text, context),
@@ -115,6 +135,7 @@ impl WhatsApp for Account {
         chat: &str,
         file: &Outgoing,
         caption: &str,
+        mentions: &[String],
         reply_to: Option<&ReplyTo>,
     ) -> Result<SentMedia, WhatsAppError> {
         let jid = parse(chat)?;
@@ -126,8 +147,8 @@ impl WhatsApp for Account {
             .map_err(|e| WhatsAppError(format!("upload failed: {e}")))?;
         let mut msg = media::build_message(file, &up, caption);
         let proto = media::stored_proto(&msg);
-        if let Some(reply) = reply_to {
-            msg.set_context_info(context_info(reply));
+        if let Some(context) = outgoing_context(reply_to, mentions) {
+            msg.set_context_info(context);
         }
         let sent = self.0.send_message(jid, msg).await.map_err(error)?;
         Ok(SentMedia {
@@ -136,8 +157,17 @@ impl WhatsApp for Account {
         })
     }
 
-    async fn edit(&self, chat: &str, id: &str, text: &str) -> Result<(), WhatsAppError> {
-        let body = wa::Message::text(text);
+    async fn edit(
+        &self,
+        chat: &str,
+        id: &str,
+        text: &str,
+        mentions: &[String],
+    ) -> Result<(), WhatsAppError> {
+        let body = match outgoing_context(None, mentions) {
+            Some(context) => wa::Message::text_with_context(text, context),
+            None => wa::Message::text(text),
+        };
         self.0
             .edit_message(parse(chat)?, id.to_string(), body)
             .await

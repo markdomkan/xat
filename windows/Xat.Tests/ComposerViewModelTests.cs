@@ -91,6 +91,40 @@ public class ComposerViewModelTests
         CollectionAssert.AreEqual(new[] { $"text see xat.example to {Ana}, reply -, preview False" }, core.Calls);
     }
 
+    static MentionCandidate Person(string name) => new($"{name}@lid", name, "", 0, null, name);
+
+    [TestMethod]
+    public void PickingSomeoneWritesTheirNameWhereTheCursorIs()
+    {
+        core.People = [Person("Ana"), Person("Berta")];
+        composer.Draft = "🙂 @ tail";
+        composer.Cursor = 4;
+        Assert.HasCount(2, composer.Suggestions);
+        composer.MoveSuggestion(-1);
+        var moved = 0;
+        composer.CursorMoved += at => moved = at;
+        composer.Mention();
+        Assert.AreEqual("🙂 @Berta  tail", composer.Draft);
+        Assert.AreEqual(10, moved);
+        Assert.IsFalse(composer.HasSuggestions);
+        composer.Send();
+        CollectionAssert.Contains(core.Calls, $"text 🙂 @Berta  tail to {Ana}, reply -, preview True @Berta@lid");
+    }
+
+    [TestMethod]
+    public void AClosedListStaysClosedForThatAt()
+    {
+        core.People = [Person("Ana")];
+        composer.Draft = "@";
+        composer.DismissSuggestions();
+        composer.Draft = "@A";
+        Assert.IsFalse(composer.HasSuggestions);
+        composer.Draft = "@A @";
+        Assert.IsTrue(composer.HasSuggestions);
+        composer.Open("other");
+        Assert.IsFalse(composer.HasSuggestions);
+    }
+
     [TestMethod]
     public void AttachingFilesHidesTheLink()
     {

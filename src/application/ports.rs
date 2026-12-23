@@ -113,6 +113,7 @@ pub trait WhatsApp: Send + Sync {
         &self,
         chat: &str,
         text: &str,
+        mentions: &[String],
         reply_to: Option<&ReplyTo>,
         card: Option<&Fetched>,
     ) -> impl Future<Output = Result<String, WhatsAppError>> + Send;
@@ -122,6 +123,7 @@ pub trait WhatsApp: Send + Sync {
         chat: &str,
         file: &Outgoing,
         caption: &str,
+        mentions: &[String],
         reply_to: Option<&ReplyTo>,
     ) -> impl Future<Output = Result<SentMedia, WhatsAppError>> + Send;
 
@@ -130,6 +132,7 @@ pub trait WhatsApp: Send + Sync {
         chat: &str,
         id: &str,
         text: &str,
+        mentions: &[String],
     ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
 
     /// React to a message with an emoji; an empty one removes the reaction.
@@ -219,6 +222,7 @@ pub struct ReplyTo {
     pub id: String,
     pub participant: Option<String>,
     pub text: String,
+    pub mentions: Vec<String>,
     pub media: Option<Media>,
 }
 

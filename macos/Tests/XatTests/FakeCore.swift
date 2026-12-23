@@ -10,6 +10,7 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
     var chatList: [ChatItem] = []
     var messageList: [MessageItem] = []
     var link: DraftLink?
+    var people: [MentionCandidate] = []
     var files: [FileItem] = []
     var notifications = NotificationChanges(remove: [], show: [])
     var voiceError: String?
@@ -47,14 +48,28 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
     func playFrom(jid: String, id: String, fraction: Double) { calls.append("play \(id) from \(fraction)") }
     func playback() -> PlaybackState { PlaybackState(playingId: nil, paused: false, position: 0, duration: 0) }
 
-    func sendText(jid: String, text: String, replyTo: String?, linkPreview: Bool) {
-        calls.append("text \(text) to \(jid), reply \(replyTo ?? "-"), preview \(linkPreview)")
+    /// Offers everyone while the draft ends in "@" or what is typed after it starts their name.
+    func mentionSuggestions(jid: String, text: String, cursor: UInt32) -> MentionSuggestions? {
+        let before = String(decoding: text.utf16.prefix(Int(cursor)), as: UTF16.self)
+        guard let at = before.lastIndex(of: "@") else { return nil }
+        let typed = before[before.index(after: at)...]
+        let found = people.filter { $0.name.hasPrefix(typed) }
+        return found.isEmpty ? nil : MentionSuggestions(start: UInt32(before[..<at].utf16.count), people: found)
     }
-    func sendFiles(jid: String, paths: [String], caption: String, replyTo: String?) {
-        calls.append("files \(paths.joined(separator: " ")) caption \(caption), reply \(replyTo ?? "-")")
+    func sendText(jid: String, text: String, mentions: [MentionItem], replyTo: String?, linkPreview: Bool) {
+        calls.append("text \(text) to \(jid), reply \(replyTo ?? "-"), preview \(linkPreview)\(tagged(mentions))")
+    }
+    func sendFiles(jid: String, paths: [String], caption: String, mentions: [MentionItem], replyTo: String?) {
+        let files = paths.joined(separator: " ")
+        calls.append("files \(files) caption \(caption), reply \(replyTo ?? "-")\(tagged(mentions))")
     }
     func composerLink(text: String, fetch: Bool) -> DraftLink? { text.isEmpty ? nil : link }
-    func editMessage(jid: String, id: String, text: String) { calls.append("edit \(id) \(text)") }
+    func editMessage(jid: String, id: String, text: String, mentions: [MentionItem]) {
+        calls.append("edit \(id) \(text)\(tagged(mentions))")
+    }
+    private func tagged(_ mentions: [MentionItem]) -> String {
+        mentions.map { " @\($0.jid)" }.joined()
+    }
     func toggleReaction(jid: String, id: String, emoji: String) { calls.append("react \(id) \(emoji)") }
     func quickReactions() -> [String] { ["👍", "🙏"] }
     func emojis(query: String) -> [EmojiGroup] {
@@ -94,7 +109,7 @@ func message(
 ) -> MessageItem {
     MessageItem(
         id: id, fromMe: fromMe, senderName: sender, senderJid: nil, senderColor: 0, senderAvatarPath: nil,
-        text: text, summary: text, ts: ts, edited: edited, deleted: deleted, sending: sending, media: nil,
+        text: text, mentions: [], summary: text, ts: ts, edited: edited, deleted: deleted, sending: sending, media: nil,
         canEdit: false, canDeleteForEveryone: false, quote: nil, link: nil, canReact: !deleted && !sending,
         reactions: reactions)
 }
