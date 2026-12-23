@@ -7,7 +7,6 @@ use super::ports::{Outgoing, ReplyTo, WhatsApp, WhatsAppError};
 use super::previews;
 use crate::domain::{LinkPreview, Media, MediaKind, Msg, Quote, first_link, is_group};
 use crate::texts::{Language, TextKey, localized_with};
-use std::collections::HashMap;
 
 pub async fn send_text(
     cx: &Context,
@@ -260,19 +259,6 @@ pub async fn delete_for_me(
     }
 }
 
-/// Send the read receipts, grouped by sender (WhatsApp requires it in groups).
-pub async fn mark_read(whatsapp: &impl WhatsApp, chat: &str, ids: Vec<(String, Option<String>)>) {
-    let mut by_sender: HashMap<Option<String>, Vec<String>> = HashMap::new();
-    for (id, sender) in ids {
-        by_sender.entry(sender).or_default().push(id);
-    }
-    for (sender, ids) in by_sender {
-        if let Err(e) = whatsapp.mark_read(chat, sender.as_deref(), &ids).await {
-            log::warn!("mark_as_read failed: {e}");
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::fakes::{FakeWhatsApp, context};
@@ -466,16 +452,5 @@ mod tests {
         assert!(!last(&cx, ANA).deleted);
         delete_for_everyone(&cx, &FakeWhatsApp::default(), ANA, "a").await;
         assert!(last(&cx, ANA).deleted);
-    }
-
-    #[tokio::test]
-    async fn read_receipts_are_grouped_by_sender() {
-        let whatsapp = FakeWhatsApp::default();
-        let from = |id: &str, who: &str| (id.to_string(), Some(who.to_string()));
-        let ids = vec![from("1", "ana"), from("2", "pol"), from("3", "ana")];
-        mark_read(&whatsapp, GROUP, ids).await;
-        let mut calls = whatsapp.calls();
-        calls.sort();
-        assert_eq!(calls, ["read ana 1,3", "read pol 2"]);
     }
 }

@@ -1,7 +1,8 @@
 //! What the user can ask for. Each command runs on its own and leaves its result in the state.
 
 use super::ports::{HistoryAnchor, LinkPreviews, MediaFiles, Player, WhatsApp};
-use super::{AppState, media, messages, presence, previews, reactions};
+use super::{AppState, media, messages, presence, previews, reactions, reads};
+use crate::domain::UnsentRead;
 use crate::texts::{TextKey, localized_with};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -175,7 +176,14 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
         }
         Command::Download { chat, id } => media::download(cx, whatsapp, &chat, &id).await,
         Command::FetchAvatar { jid } => media::fetch_picture(cx, whatsapp, &jid).await,
-        Command::MarkRead { chat, ids } => messages::mark_read(whatsapp, &chat, ids).await,
+        Command::MarkRead { chat, ids } => {
+            let unsent = ids.into_iter().map(|(id, sender)| UnsentRead {
+                chat: chat.clone(),
+                id,
+                sender,
+            });
+            reads::send(cx, whatsapp, unsent.collect()).await
+        }
         // Needs a new connection, so whoever holds it handles this one.
         Command::NewQr => {}
         Command::AnnouncePresence => presence::announce(cx, whatsapp).await,
