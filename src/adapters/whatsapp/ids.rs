@@ -1,0 +1,88 @@
+//! WhatsApp identifiers: `34600111222@s.whatsapp.net` (person), `111@lid` (the same person
+//! without the number) and `123@g.us` (group). One that names a device of a person
+//! (`34600111222:12@s.whatsapp.net`) never leaves this adapter: see `id` and `strip_device`.
+
+use crate::domain::{Chats, Ids, Kind};
+use whatsapp_rust::prelude::Jid;
+
+pub struct WhatsAppIds;
+
+impl Ids for WhatsAppIds {
+    fn kind(&self, id: &str) -> Kind {
+        if id.ends_with("@g.us") {
+            Kind::Group
+        } else if id.ends_with("@broadcast") || id.ends_with("@newsletter") {
+            // Statuses, broadcast lists and channels.
+            Kind::Hidden
+        } else {
+            Kind::Person
+        }
+    }
+
+    fn number(&self, id: &str) -> Option<String> {
+        let number = id.strip_suffix("@s.whatsapp.net")?;
+        Some(format!("+{number}"))
+    }
+
+    fn tag<'a>(&self, id: &'a str) -> &'a str {
+        id.split('@').next().unwrap_or(id)
+    }
+}
+
+/// The identifier Xat uses for a jid of the library.
+pub fn id(jid: &Jid) -> String {
+    strip_device(&jid.to_string())
+}
+
+/// "34600111222:12@s.whatsapp.net" -> "34600111222@s.whatsapp.net"
+pub fn strip_device(jid: &str) -> String {
+    match jid.split_once('@') {
+        Some((user, server)) => {
+            let user = user.split(':').next().unwrap_or(user);
+            format!("{user}@{server}")
+        }
+        None => jid.to_string(),
+    }
+}
+
+/// Learn the two forms of a person. The chats go under the one with the number.
+pub fn learn_lid(chats: &mut Chats, lid: &str, pn: &str) {
+    let (lid, pn) = (strip_device(lid), strip_device(pn));
+    if lid.ends_with("@lid") && lid != pn {
+        chats.add_alias(&lid, &pn);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ANA: &str = "34600000001@s.whatsapp.net";
+
+    #[test]
+    fn identifiers_say_who_they_are() {
+        assert_eq!(WhatsAppIds.kind(ANA), Kind::Person);
+        assert_eq!(WhatsAppIds.kind("111@lid"), Kind::Person);
+        assert_eq!(WhatsAppIds.kind("123@g.us"), Kind::Group);
+        assert_eq!(WhatsAppIds.kind("status@broadcast"), Kind::Hidden);
+        assert_eq!(WhatsAppIds.kind("123@newsletter"), Kind::Hidden);
+        assert_eq!(WhatsAppIds.label(ANA), "+34600000001");
+        assert_eq!(WhatsAppIds.label("111@lid"), "111");
+        assert_eq!(WhatsAppIds.number("111@lid"), None);
+    }
+
+    #[test]
+    fn the_device_is_not_part_of_the_identifier() {
+        assert_eq!(strip_device("34600000001:12@s.whatsapp.net"), ANA);
+        assert_eq!(strip_device(ANA), ANA);
+    }
+
+    #[test]
+    fn only_a_lid_is_another_form_of_a_number() {
+        let mut chats = Chats::default();
+        learn_lid(&mut chats, ANA, "34600000002@s.whatsapp.net");
+        assert_eq!(chats.canonical(ANA), ANA);
+        learn_lid(&mut chats, "111:3@lid", "34600000001:2@s.whatsapp.net");
+        assert_eq!(chats.canonical("111@lid"), ANA);
+    }
+}

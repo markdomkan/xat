@@ -1,40 +1,35 @@
-//! People tagged with `@` in a message. WhatsApp writes `@` and the user part of their jid in
-//! the text (`@34600111222`) and lists the jids apart; the apps show and type their names.
+//! People tagged with `@` in a message. The text has `@` and a tag that says who
+//! (`@34600111222`), and the people are listed apart; the apps show and type their names.
 
 /// A person tagged in a message, with the name the text shows after the `@`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mention {
     pub jid: String,
+    /// What the text that is sent has after the `@`.
+    pub tag: String,
     pub name: String,
 }
 
 /// Longest text after an `@` that is still taken as someone's name being typed.
 const MAX_QUERY: usize = 30;
 
-/// "111@lid" -> "111"
-fn user_of(jid: &str) -> &str {
-    jid.split('@').next().unwrap_or(jid)
-}
-
-/// `text` as it is shown: every `@user` of the mentioned people becomes `@name`.
+/// `text` as it is shown: every `@tag` of the mentioned people becomes `@name`.
 pub fn decode(text: &str, mentions: &[Mention]) -> String {
-    let tags = mentions
-        .iter()
-        .map(|m| (user_of(&m.jid).to_string(), m.name.as_str()));
+    let tags = mentions.iter().map(|m| (m.tag.clone(), m.name.as_str()));
     replace_tags(text, tags.collect(), false)
 }
 
-/// `text` as WhatsApp wants it, from the people picked while writing it: every `@name` becomes
-/// `@user`. Returns it with the jids of those still in it.
+/// `text` as it is sent, from the people picked while writing it: every `@name` becomes
+/// `@tag`. Returns it with the jids of those still in it.
 pub fn encode(text: &str, picked: &[Mention]) -> (String, Vec<String>) {
     let tags = picked
         .iter()
-        .map(|m| (m.name.clone(), user_of(&m.jid)))
+        .map(|m| (m.name.clone(), m.tag.as_str()))
         .collect();
     let text = replace_tags(text, tags, true);
     let mut jids: Vec<String> = Vec::new();
     for m in picked {
-        if find_tag(&text, user_of(&m.jid)) && !jids.contains(&m.jid) {
+        if find_tag(&text, m.tag.as_str()) && !jids.contains(&m.jid) {
             jids.push(m.jid.clone());
         }
     }
@@ -143,6 +138,7 @@ mod tests {
     fn who(jid: &str, name: &str) -> Mention {
         Mention {
             jid: jid.into(),
+            tag: jid.trim_end_matches("@lid").into(),
             name: name.into(),
         }
     }

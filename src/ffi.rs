@@ -15,7 +15,7 @@ use crate::application::reactions;
 use crate::application::{AppState, Avatar, Status};
 use crate::domain::{
     LinkPreview, Media, MediaKind, Mention, Msg, QUICK_REACTIONS, Quote, emoji_sections, encode,
-    group_reactions, is_group, is_media_placeholder, media_label, person_color, pretty_jid,
+    group_reactions, is_media_placeholder, media_label, person_color,
 };
 use crate::texts::{TextKey, localized, localized_with, shown};
 use std::collections::HashMap;
@@ -337,13 +337,13 @@ fn avatar(st: &AppState, jid: &str) -> Option<String> {
 
 fn header(st: &AppState, jid: &str) -> ChatHeader {
     let name = st.data.display_name(jid);
-    let group = is_group(jid);
+    let group = st.data.is_group(jid);
     let subtitle = if group {
         localized(TextKey::Group)
     } else if st.is_online(jid) {
         localized(TextKey::Online)
     } else {
-        pretty_jid(jid)
+        st.data.ids.label(jid)
     };
     ChatHeader {
         subtitle: if subtitle == name {
@@ -378,7 +378,7 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
     };
     let (sender_name, sender_key) = if from_me {
         (localized(TextKey::You), "me".to_string())
-    } else if is_group(chat_jid) {
+    } else if st.data.is_group(chat_jid) {
         let key = sender.clone().or_else(|| {
             original.and_then(|o| o.sender_jid.as_deref().map(|s| st.data.canonical(s)))
         });
@@ -386,7 +386,7 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
             .as_ref()
             .and_then(|k| st.data.names.get(k).cloned())
             .or_else(|| original.and_then(|o| o.sender.clone()))
-            .or_else(|| key.as_deref().map(pretty_jid))
+            .or_else(|| key.as_deref().map(|k| st.data.ids.label(k)))
             .unwrap_or_default();
         (name.clone(), key.unwrap_or(name))
     } else {
@@ -409,18 +409,6 @@ fn quote_item(st: &AppState, chat_jid: &str, q: &Quote) -> QuoteItem {
         media: q.kind.map(kind),
         thumb_path: q.thumb.clone(),
     }
-}
-
-/// The text as WhatsApp wants it and the jids it mentions, from what the composer says.
-fn encode_mentions(text: &str, mentions: Vec<MentionItem>) -> (String, Vec<String>) {
-    let picked: Vec<Mention> = mentions
-        .into_iter()
-        .map(|m| Mention {
-            jid: m.jid,
-            name: m.name,
-        })
-        .collect();
-    encode(text.trim(), &picked)
 }
 
 fn reaction_items(st: &AppState, m: &Msg) -> Vec<ReactionItem> {
@@ -499,6 +487,20 @@ impl WaCore {
         );
     }
 
+    /// The text as it is sent and the people it mentions, from what the composer says.
+    fn encode_mentions(&self, text: &str, mentions: Vec<MentionItem>) -> (String, Vec<String>) {
+        let ids = self.state.lock().unwrap().data.ids;
+        let picked: Vec<Mention> = mentions
+            .into_iter()
+            .map(|m| Mention {
+                tag: ids.tag(&m.jid).to_string(),
+                jid: m.jid,
+                name: m.name,
+            })
+            .collect();
+        encode(text.trim(), &picked)
+    }
+
     /// Messages saved before replies, link previews and reactions were supported have none, and our own
     /// ones had the time of this computer's clock, which may be wrong. Ask the
     /// phone once per chat to resend the recent history; the copies fill them in (see `push_message`).
@@ -507,6 +509,7 @@ impl WaCore {
         if !matches!(st.status, Status::Connected) {
             return;
         }
+        let group = st.data.is_group(jid);
         let Some(chat) = st.data.chats.get_mut(jid) else {
             return;
         };
@@ -528,7 +531,7 @@ impl WaCore {
         chat.reactions_synced = true;
         // Mentions came later too: only a recent message with a number after an `@` needs them.
         let needs_mentions = !chat.mentions_synced
-            && is_group(jid)
+            && group
             && chat.messages.iter().rev().take(100).any(|m| {
                 m.mentions.is_empty()
                     && m.text
@@ -593,9 +596,10 @@ impl WaCore {
             .try_init();
         let listener: Arc<dyn CoreListener> = Arc::from(listener);
         let notify: Notify = Arc::new(move || listener.on_change());
-        let state: Shared = Arc::new(Mutex::new(AppState::load(Arc::new(
-            JsonChats::in_data_dir(),
-        ))));
+        let state: Shared = Arc::new(Mutex::new(AppState::load(
+            Arc::new(JsonChats::in_data_dir()),
+            &whatsapp::WhatsAppIds,
+        )));
         let player = Arc::new(AudioPlayer::start(notify.clone()));
         let tx = whatsapp::spawn(Context::new(
             state.clone(),
@@ -671,7 +675,7 @@ impl WaCore {
                     last_ts: c.messages.last().map(|m| m.ts).unwrap_or(c.last_ts),
                     unread: c.unread,
                     avatar_path: avatar(&st, &c.jid),
-                    is_group: is_group(&c.jid),
+                    is_group: st.data.is_group(&c.jid),
                     name,
                 })
             })
@@ -694,10 +698,11 @@ impl WaCore {
             .iter()
             .map(|m| {
                 let sent = m.has_server_id();
-                let sender_jid = (is_group(&jid) && !m.from_me)
+                let sender_jid = (st.data.is_group(&jid) && !m.from_me)
                     .then(|| m.sender_jid.as_deref().map(|s| st.data.canonical(s)))
                     .flatten();
-                let sender_name = (is_group(&jid) && !m.from_me).then(|| st.data.sender_name(m));
+                let sender_name =
+                    (st.data.is_group(&jid) && !m.from_me).then(|| st.data.sender_name(m));
                 let color_key = sender_jid.as_deref().or(sender_name.as_deref());
                 let named = st.data.named(m);
                 let mentions = st.data.mentioned(&m.mentions);
@@ -851,7 +856,7 @@ impl WaCore {
         reply_to: Option<String>,
         link_preview: bool,
     ) {
-        let (text, mentions) = encode_mentions(&text, mentions);
+        let (text, mentions) = self.encode_mentions(&text, mentions);
         if !text.is_empty() {
             let _ = self.tx.send(Command::Send {
                 chat: jid,
@@ -905,7 +910,7 @@ impl WaCore {
         mentions: Vec<MentionItem>,
         reply_to: Option<String>,
     ) {
-        let (mut caption, mut mentions) = encode_mentions(&caption, mentions);
+        let (mut caption, mut mentions) = self.encode_mentions(&caption, mentions);
         let mut reply_to = reply_to;
         for p in paths {
             let _ = self.tx.send(Command::SendFile {
@@ -919,7 +924,7 @@ impl WaCore {
     }
 
     pub fn edit_message(&self, jid: String, id: String, text: String, mentions: Vec<MentionItem>) {
-        let (text, mentions) = encode_mentions(&text, mentions);
+        let (text, mentions) = self.encode_mentions(&text, mentions);
         if !text.is_empty() {
             let _ = self.tx.send(Command::Edit {
                 chat: jid,
@@ -1185,6 +1190,7 @@ fn merge(v: Voice) -> anyhow::Result<(Vec<f32>, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::fakes::state;
 
     const ANA: &str = "34600000001@s.whatsapp.net";
     const ME: &str = "34600000009@s.whatsapp.net";
@@ -1217,7 +1223,7 @@ mod tests {
 
     #[test]
     fn the_header_shows_online_in_place_of_the_number() {
-        let mut st = AppState::default();
+        let mut st = state();
         st.status = Status::Connected;
         st.foreground = true;
         st.open_chat(ANA);
@@ -1235,7 +1241,7 @@ mod tests {
 
     #[test]
     fn quotes_name_their_author() {
-        let mut st = AppState::default();
+        let mut st = state();
         st.data.me = vec![ME.into()];
         st.data.set_name(ANA, "Ana", true);
 
@@ -1252,7 +1258,7 @@ mod tests {
 
     #[test]
     fn reactions_name_their_people() {
-        let mut st = AppState::default();
+        let mut st = state();
         st.data.set_name(ANA, "Ana", true);
         let m: Msg = serde_json::from_value(serde_json::json!({
             "id": "a", "from_me": false, "sender": null, "text": "hi", "ts": 1, "reactions": [
@@ -1282,6 +1288,6 @@ mod tests {
             kind: Some(MediaKind::Image),
             ..quote(ANA, "")
         };
-        assert_eq!(quote_item(&AppState::default(), ANA, &q).text, "📷 Photo");
+        assert_eq!(quote_item(&state(), ANA, &q).text, "📷 Photo");
     }
 }

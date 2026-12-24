@@ -1,7 +1,7 @@
 //! Who can be tagged with `@` while a message is written.
 
 use super::AppState;
-use crate::domain::{is_group, matches, pretty_jid, typed_mention};
+use crate::domain::{matches, typed_mention};
 
 /// A participant of the open group.
 #[derive(Debug, Clone, PartialEq)]
@@ -23,7 +23,7 @@ pub fn suggestions(
     text: &str,
     cursor: usize,
 ) -> Option<(usize, Vec<Candidate>)> {
-    if !is_group(chat) {
+    if !st.data.is_group(chat) {
         return None;
     }
     let (at, query) = typed_mention(text, cursor)?;
@@ -35,11 +35,7 @@ pub fn suggestions(
         .filter_map(|jid| {
             let person = st.data.canonical(jid);
             let name = st.data.display_name(&person);
-            let number = if person.ends_with("@s.whatsapp.net") {
-                pretty_jid(&person)
-            } else {
-                String::new()
-            };
+            let number = st.data.ids.number(&person).unwrap_or_default();
             matches(&name, &number, &query).then(|| Candidate {
                 jid: jid.clone(),
                 number: if number == name {
@@ -60,15 +56,16 @@ pub fn suggestions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::fakes::state;
 
     const ANA: &str = "34600000001@s.whatsapp.net";
     const ME: &str = "34600000009@s.whatsapp.net";
     const GROUP: &str = "123@g.us";
 
     fn group() -> AppState {
-        let mut st = AppState::default();
+        let mut st = state();
         st.data.me = vec![ME.into()];
-        st.data.add_lid_mapping("111@lid", ANA);
+        st.data.add_alias("111@lid", ANA);
         st.data.set_name(ANA, "Ana", true);
         let members = ["34600000002@s.whatsapp.net", "111@lid", ME].map(String::from);
         st.members.insert(GROUP.into(), members.to_vec());

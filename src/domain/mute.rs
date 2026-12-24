@@ -73,7 +73,7 @@ mod tests {
     fn a_contact_stays_muted_when_its_number_is_known() {
         let mut st = Chats::default();
         st.set_mute(ANA_LID, mute(Mute::FOREVER, 1));
-        st.add_lid_mapping(ANA_LID, ANA);
+        st.add_alias(ANA_LID, ANA);
         assert!(st.is_muted(ANA, 10));
         assert!(st.is_muted(ANA_LID, 10));
     }

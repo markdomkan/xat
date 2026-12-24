@@ -1,6 +1,7 @@
 //! The muted chats. WhatsApp sends each change once, so a device linked before Xat stored them
 //! has to ask for all of them again.
 
+use super::ids::id;
 use crate::application::commands::Shared;
 use crate::domain::{Chats, Mute};
 use std::sync::Arc;
@@ -57,7 +58,7 @@ pub fn apply(chats: &mut Chats, update: &MuteUpdate) {
         _ => Mute::OFF,
     };
     let changed = update.timestamp.timestamp_millis();
-    chats.set_mute(&update.jid.to_string(), Mute { until, changed });
+    chats.set_mute(&id(&update.jid), Mute { until, changed });
 }
 
 #[cfg(test)]

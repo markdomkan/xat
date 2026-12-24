@@ -2,10 +2,13 @@
 
 mod client;
 mod events;
+mod ids;
 pub mod media;
 mod messages;
 mod mutes;
 mod reupload;
+
+pub use self::ids::WhatsAppIds;
 
 use self::client::Account;
 use super::storage::{data_dir, remove_account_files};

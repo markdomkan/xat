@@ -60,6 +60,7 @@ pub async fn send_unsent(cx: &Context, whatsapp: &impl WhatsApp) {
 mod tests {
     use super::super::fakes::{FakeWhatsApp, context};
     use super::*;
+    use crate::application::fakes::state;
 
     const GROUP: &str = "123@g.us";
 
@@ -93,7 +94,7 @@ mod tests {
 
     #[test]
     fn a_message_already_read_elsewhere_is_not_notified() {
-        let mut st = AppState::default();
+        let mut st = state();
         on_another_device(&mut st, &["a".into()]);
         let message = serde_json::json!({
             "id": "a", "from_me": false, "sender": null, "sender_jid": null,

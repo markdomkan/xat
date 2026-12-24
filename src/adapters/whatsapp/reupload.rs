@@ -6,8 +6,9 @@
 //! own device (`number:12@…`), so the server hands it back to us and the phone never sees it.
 //! It has to go to the account, without the device part. The receipt is built here instead.
 
+use super::ids::WhatsAppIds;
 use crate::application::ports::ExpiredMedia;
-use crate::domain::is_group;
+use crate::domain::{Ids, Kind};
 use crate::texts::{TextKey, localized, localized_with};
 use std::time::Duration;
 use tokio::time::{Instant, timeout_at};
@@ -56,10 +57,10 @@ pub async fn request(
 ) -> Result<String, String> {
     let failed = |e: &dyn std::fmt::Display| localized_with(TextKey::DownloadFailed, e.to_string());
     let chat: Jid = m.chat.parse().map_err(|e| failed(&e))?;
-    let chat_lid = m.chat_lid.and_then(|j| j.parse::<Jid>().ok());
+    let chat_lid = m.chat_alias.and_then(|j| j.parse::<Jid>().ok());
     let participant = m
         .sender
-        .filter(|_| is_group(m.chat) && !m.from_me)
+        .filter(|_| WhatsAppIds.kind(m.chat) == Kind::Group && !m.from_me)
         .and_then(|s| s.parse::<Jid>().ok());
     let targets = targets(client.lid(), client.pn(), &chat, chat_lid.as_ref());
     if targets.is_empty() {

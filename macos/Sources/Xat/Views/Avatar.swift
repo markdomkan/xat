@@ -6,6 +6,7 @@ struct Avatar: View {
     let name: String
     let path: String?
     let size: CGFloat
+    var group = false
     var fetch = true
 
     var body: some View {
@@ -19,7 +20,7 @@ struct Avatar: View {
                         LinearGradient(
                             colors: [Color(white: 0.66), Color(white: 0.52)], startPoint: .top, endPoint: .bottom))
                     if initials.isEmpty {
-                        Image(systemName: jid.hasSuffix("@g.us") ? "person.2.fill" : "person.fill")
+                        Image(systemName: group ? "person.2.fill" : "person.fill")
                             .font(.system(size: size * 0.45)).foregroundStyle(.white)
                     } else {
                         Text(initials).font(.system(size: size * 0.4, weight: .medium, design: .rounded))

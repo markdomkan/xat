@@ -1,6 +1,6 @@
 //! The chats and the rules to keep them in order.
 
-use super::jid::{is_broadcast, is_group, is_masked_number, pretty_jid, strip_device};
+use super::ids::{Ids, Kind};
 use super::mention::{Mention, decode};
 use super::message::{Msg, is_media_placeholder};
 use super::mute::Mute;
@@ -96,9 +96,11 @@ pub struct Chats {
     pub chats: HashMap<String, Chat>,
     /// jid -> best known name (address book name or push name).
     pub names: HashMap<String, String>,
-    /// LID jid -> phone-number jid, used to merge the two forms of a DM.
-    pub lid_to_pn: HashMap<String, String>,
-    /// Our own jids (phone number and LID forms), to tell our quoted messages apart.
+    /// Another identifier of a person -> the one their chat is under. The name in the file is
+    /// from when Xat only had WhatsApp.
+    #[serde(rename = "lid_to_pn")]
+    pub aliases: HashMap<String, String>,
+    /// Our own identifiers, to tell our quoted messages apart. Replies name us by the first one.
     #[serde(default)]
     pub me: Vec<String>,
     /// jid -> what the user last chose about silencing that chat.
@@ -116,35 +118,34 @@ pub struct Chats {
     /// A reaction can arrive before its message, for one when the history is still on its way.
     #[serde(default)]
     pub early_reactions: VecDeque<EarlyReaction>,
+    /// How to read the identifiers of the channel these chats are from.
+    #[serde(skip)]
+    pub ids: &'static dyn Ids,
     /// Changed since the last save.
     #[serde(skip)]
     pub dirty: bool,
 }
 
 impl Chats {
-    /// Map a LID jid to its phone-number form when known, so the same person
-    /// does not show up as two separate chats.
+    /// The identifier the chat of this person is under, so they do not show up as two separate
+    /// chats.
     pub fn canonical(&self, jid: &str) -> String {
-        canonical(&self.lid_to_pn, jid)
+        canonical(&self.aliases, jid)
     }
 
-    /// The LID form of a jid stored under its phone number, when known.
-    pub fn lid_of(&self, jid: &str) -> Option<String> {
-        self.lid_to_pn
+    /// The other identifier of a person, when known.
+    pub fn alias_of(&self, jid: &str) -> Option<String> {
+        self.aliases
             .iter()
-            .find(|(_, pn)| pn.as_str() == jid)
-            .map(|(lid, _)| lid.clone())
+            .find(|(_, id)| id.as_str() == jid)
+            .map(|(alias, _)| alias.clone())
     }
 
-    pub fn add_lid_mapping(&mut self, lid: &str, pn: &str) {
-        let (lid, pn) = (strip_device(lid), strip_device(pn));
-        if lid == pn || !lid.ends_with("@lid") {
-            return;
-        }
-        self.lid_to_pn.insert(lid.clone(), pn.clone());
-        // Merge a chat that was stored under the LID into the PN chat.
-        if let Some(old) = self.chats.remove(&lid) {
-            let chat = self.chat_mut(&pn);
+    /// `alias` and `id` are the same person. What was under the alias moves to the other one.
+    pub fn add_alias(&mut self, alias: &str, id: &str) {
+        self.aliases.insert(alias.to_string(), id.to_string());
+        if let Some(old) = self.chats.remove(alias) {
+            let chat = self.chat_mut(id);
             for m in old.messages {
                 insert_sorted(&mut chat.messages, m);
             }
@@ -154,14 +155,18 @@ impl Chats {
                 chat.name = old.name;
             }
         }
-        if let Some(mute) = self.mutes.remove(&lid) {
-            self.set_mute(&pn, mute);
+        if let Some(mute) = self.mutes.remove(alias) {
+            self.set_mute(id, mute);
         }
         self.apply_early_reactions();
-        if let Some(name) = self.names.get(&lid).cloned() {
-            self.names.entry(pn).or_insert(name);
+        if let Some(name) = self.names.get(alias).cloned() {
+            self.names.entry(id.to_string()).or_insert(name);
         }
         self.dirty = true;
+    }
+
+    pub fn is_group(&self, jid: &str) -> bool {
+        self.ids.kind(jid) == Kind::Group
     }
 
     pub fn set_name(&mut self, jid: &str, name: &str, overwrite: bool) {
@@ -197,7 +202,7 @@ impl Chats {
                 let reactions = std::mem::take(&mut existing.reactions);
                 *existing = msg;
                 for r in reactions {
-                    add_reaction(existing, r, &self.lid_to_pn);
+                    add_reaction(existing, r, &self.aliases);
                 }
                 return false;
             }
@@ -217,7 +222,7 @@ impl Chats {
                 changed = true;
             }
             for r in msg.reactions {
-                changed |= add_reaction(existing, r, &self.lid_to_pn);
+                changed |= add_reaction(existing, r, &self.aliases);
             }
             if existing.media.is_none() && msg.media.is_some() {
                 // Messages saved by early versions only kept a text placeholder ("🎤 Voice message…");
@@ -240,11 +245,11 @@ impl Chats {
             }
             return false;
         }
-        let lid_to_pn = &self.lid_to_pn;
+        let aliases = &self.aliases;
         self.early_reactions.retain(|early| {
-            let for_this = early.id == msg.id && canonical(lid_to_pn, &early.chat) == chat_jid;
+            let for_this = early.id == msg.id && canonical(aliases, &early.chat) == chat_jid;
             if for_this {
-                add_reaction(&mut msg, early.reaction.clone(), lid_to_pn);
+                add_reaction(&mut msg, early.reaction.clone(), aliases);
             }
             !for_this
         });
@@ -396,7 +401,7 @@ impl Chats {
             self.dirty = true;
             return false;
         };
-        let changed = add_reaction(m, reaction, &self.lid_to_pn);
+        let changed = add_reaction(m, reaction, &self.aliases);
         self.dirty |= changed;
         changed
     }
@@ -452,12 +457,12 @@ impl Chats {
             .and_then(|c| c.name.as_ref())
             .filter(|n| !n.is_empty() && !is_masked_number(n));
         let contact_name = self.names.get(jid).filter(|n| !is_masked_number(n));
-        let best = if is_group(jid) {
+        let best = if self.is_group(jid) {
             chat_name.or(contact_name)
         } else {
             contact_name.or(chat_name)
         };
-        best.cloned().unwrap_or_else(|| pretty_jid(jid))
+        best.cloned().unwrap_or_else(|| self.ids.label(jid))
     }
 
     /// Whether this jid is one of ours, in either of its forms.
@@ -477,6 +482,7 @@ impl Chats {
                 };
                 Mention {
                     jid: jid.clone(),
+                    tag: self.ids.tag(jid).to_string(),
                     name,
                 }
             })
@@ -504,7 +510,7 @@ impl Chats {
             .as_ref()
             .and_then(|s| self.names.get(&self.canonical(s)).cloned())
             .or_else(|| m.sender.clone())
-            .or_else(|| m.sender_jid.as_deref().map(pretty_jid))
+            .or_else(|| m.sender_jid.as_deref().map(|s| self.ids.label(s)))
             .unwrap_or_default()
     }
 
@@ -513,11 +519,16 @@ impl Chats {
         let mut v: Vec<&Chat> = self
             .chats
             .values()
-            .filter(|c| !is_broadcast(&c.jid))
+            .filter(|c| self.ids.kind(&c.jid) != Kind::Hidden)
             .collect();
         v.sort_by_key(|c| std::cmp::Reverse(c.last_ts));
         v
     }
+}
+
+/// A placeholder for a hidden number, e.g. "+34∙∙∙∙∙∙∙70".
+pub fn is_masked_number(name: &str) -> bool {
+    name.contains(['∙', '•'])
 }
 
 fn chat_entry<'a>(chats: &'a mut HashMap<String, Chat>, jid: &str) -> &'a mut Chat {
@@ -527,17 +538,15 @@ fn chat_entry<'a>(chats: &'a mut HashMap<String, Chat>, jid: &str) -> &'a mut Ch
     })
 }
 
-fn canonical(lid_to_pn: &HashMap<String, String>, jid: &str) -> String {
-    let bare = strip_device(jid);
-    lid_to_pn.get(&bare).cloned().unwrap_or(bare)
+fn canonical(aliases: &HashMap<String, String>, jid: &str) -> String {
+    aliases.get(jid).map_or(jid, String::as_str).to_string()
 }
 
 /// Replace the previous reaction of the same person, unless this one is older.
-fn add_reaction(m: &mut Msg, mut new: Reaction, lid_to_pn: &HashMap<String, String>) -> bool {
-    new.sender_jid = new.sender_jid.map(|s| canonical(lid_to_pn, &s));
-    let same_person = |old: &Reaction| {
-        old.sender_jid.as_deref().map(|s| canonical(lid_to_pn, s)) == new.sender_jid
-    };
+fn add_reaction(m: &mut Msg, mut new: Reaction, aliases: &HashMap<String, String>) -> bool {
+    new.sender_jid = new.sender_jid.map(|s| canonical(aliases, &s));
+    let same_person =
+        |old: &Reaction| old.sender_jid.as_deref().map(|s| canonical(aliases, s)) == new.sender_jid;
     if m.deleted
         || m.reactions
             .iter()
@@ -559,6 +568,7 @@ fn insert_sorted(messages: &mut Vec<Msg>, msg: Msg) {
 mod tests {
     use super::super::message::Media;
     use super::*;
+    use crate::application::fakes::chats;
 
     const ANA: &str = "34600000001@s.whatsapp.net";
     const ANA_LID: &str = "111@lid";
@@ -586,7 +596,7 @@ mod tests {
 
     #[test]
     fn messages_are_sorted_by_time() {
-        let mut st = Chats::default();
+        let mut st = chats();
         for (id, ts) in [("b", 20), ("c", 30), ("a", 10), ("b2", 20)] {
             assert!(st.push_message(ANA, msg(id, ts), false));
         }
@@ -596,7 +606,7 @@ mod tests {
 
     #[test]
     fn a_repeated_message_is_not_added_or_counted_again() {
-        let mut st = Chats::default();
+        let mut st = chats();
         assert!(st.push_message(ANA, msg("a", 1), true));
         assert!(!st.push_message(ANA, msg("a", 1), true));
         assert_eq!(ids(&st, ANA), ["a"]);
@@ -612,7 +622,7 @@ mod tests {
 
     #[test]
     fn our_messages_move_to_the_time_of_whatsapp() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.push_message(ANA, mine("question", 460), false); // clock 6 minutes ahead
         st.push_message(ANA, msg("answer", 110), true);
         assert_eq!(ids(&st, ANA), ["answer", "question"]);
@@ -631,7 +641,7 @@ mod tests {
     fn messages_sent_in_the_same_second_keep_their_order() {
         for (a, b) in [(5, 5), (20, 20), (10, 11)] {
             let sent = || {
-                let mut st = Chats::default();
+                let mut st = chats();
                 st.push_message(ANA, mine("a", a), false);
                 st.push_message(ANA, mine("b", b), false);
                 st
@@ -650,7 +660,7 @@ mod tests {
 
     #[test]
     fn a_resent_copy_corrects_the_time_of_our_messages() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.push_message(ANA, mine("question", 460), false);
         st.push_message(ANA, msg("answer", 110), false);
         st.push_message(ANA, mine("question", 0), false); // a copy without time
@@ -661,7 +671,7 @@ mod tests {
 
     #[test]
     fn a_resent_copy_fills_in_missing_media() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.push_message(
             ANA,
             Msg {
@@ -683,7 +693,7 @@ mod tests {
 
     #[test]
     fn only_received_messages_count_as_unread() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.push_message(ANA, msg("a", 1), true);
         st.push_message(
             ANA,
@@ -699,7 +709,7 @@ mod tests {
 
     #[test]
     fn the_oldest_messages_are_dropped_past_the_limit() {
-        let mut st = Chats::default();
+        let mut st = chats();
         for i in 0..=MAX_MESSAGES_PER_CHAT {
             st.push_message(ANA, msg(&i.to_string(), i as i64), false);
         }
@@ -710,7 +720,7 @@ mod tests {
 
     #[test]
     fn edits_and_deletions_reach_the_message() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.push_message(
             ANA,
             Msg {
@@ -748,7 +758,7 @@ mod tests {
 
     #[test]
     fn each_person_has_one_reaction_and_the_newest_wins() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.push_message(ANA, msg("a", 1), false);
         assert!(st.react(ANA, "a", reaction(Some(ANA), "👍", 10)));
         assert!(st.react(ANA, "a", reaction(None, "👍", 10)));
@@ -760,9 +770,9 @@ mod tests {
 
     #[test]
     fn a_reaction_waits_for_its_message() {
-        let mut st = Chats::default();
+        let mut st = chats();
         assert!(!st.react(ANA_LID, "a", reaction(Some(ANA_LID), "👍", 10)));
-        st.add_lid_mapping(ANA_LID, ANA);
+        st.add_alias(ANA_LID, ANA);
         // The same id in another chat is another message.
         st.push_message("123@g.us", msg("a", 1), false);
         st.push_message(ANA, msg("a", 1), false);
@@ -773,31 +783,27 @@ mod tests {
 
     #[test]
     fn a_reaction_finds_its_message_when_the_two_forms_of_a_contact_meet() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.push_message(ANA, msg("a", 1), false);
         st.react(ANA_LID, "a", reaction(Some(ANA_LID), "👍", 10));
-        st.add_lid_mapping(ANA_LID, ANA);
+        st.add_alias(ANA_LID, ANA);
         assert_eq!(emojis(&st), ["👍"]);
         assert!(st.early_reactions.is_empty());
     }
 
     #[test]
     fn the_two_forms_of_a_contact_react_once() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.push_message(ANA, msg("a", 1), false);
         st.react(ANA, "a", reaction(Some(ANA_LID), "👍", 10));
-        st.add_lid_mapping(ANA_LID, ANA);
-        st.react(
-            ANA_LID,
-            "a",
-            reaction(Some("34600000001:2@s.whatsapp.net"), "😂", 20),
-        );
+        st.add_alias(ANA_LID, ANA);
+        st.react(ANA_LID, "a", reaction(Some(ANA), "😂", 20));
         assert_eq!(emojis(&st), ["😂"]);
     }
 
     #[test]
     fn an_old_copy_adds_reactions_but_does_not_bring_back_removed_ones() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.push_message(ANA, msg("a", 1), false);
         st.react(ANA, "a", reaction(Some(ANA), "👍", 10));
         st.react(ANA, "a", reaction(Some(ANA), "", 20));
@@ -811,7 +817,7 @@ mod tests {
 
     #[test]
     fn a_readable_copy_keeps_the_reactions_and_a_deletion_removes_them() {
-        let mut st = Chats::default();
+        let mut st = chats();
         let waiting = Msg {
             waiting: true,
             ..msg("a", 1)
@@ -829,17 +835,17 @@ mod tests {
 
     #[test]
     fn the_two_forms_of_a_contact_become_one_chat() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.push_message(ANA_LID, msg("b", 2), true);
         st.push_message(ANA, msg("a", 1), true);
         st.set_name(ANA_LID, "Ana", false);
-        st.add_lid_mapping("111:3@lid", ANA);
+        st.add_alias(ANA_LID, ANA);
 
         assert!(!st.chats.contains_key(ANA_LID));
         assert_eq!(ids(&st, ANA), ["a", "b"]);
         assert_eq!((st.chats[ANA].unread, st.chats[ANA].last_ts), (2, 2));
         assert_eq!(st.display_name(ANA), "Ana");
-        assert_eq!(st.lid_of(ANA).as_deref(), Some(ANA_LID));
+        assert_eq!(st.alias_of(ANA).as_deref(), Some(ANA_LID));
 
         // Later messages under the old form go to the same chat.
         st.push_message(ANA_LID, msg("c", 3), false);
@@ -848,7 +854,7 @@ mod tests {
 
     #[test]
     fn a_push_name_does_not_replace_the_contact_name() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.set_name(ANA, "Ana from work", true);
         st.set_name(ANA, "ana 🌸", false);
         st.set_name(ANA, "  ", true);
@@ -857,14 +863,14 @@ mod tests {
 
     #[test]
     fn masked_numbers_are_never_shown_as_names() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.chat_mut(ANA).name = Some("+34∙∙∙∙∙∙∙01".into());
         assert_eq!(st.display_name(ANA), "+34600000001");
     }
 
     #[test]
     fn groups_show_their_subject() {
-        let mut st = Chats::default();
+        let mut st = chats();
         st.chat_mut(GROUP).name = Some("Family".into());
         st.set_name(GROUP, "other", true);
         assert_eq!(st.display_name(GROUP), "Family");
@@ -872,7 +878,7 @@ mod tests {
 
     #[test]
     fn chats_are_sorted_by_activity_without_broadcasts() {
-        let mut st = Chats::default();
+        let mut st = chats();
         for (jid, ts) in [
             (ANA, 1),
             (GROUP, 9),
@@ -895,7 +901,7 @@ mod tests {
 
     #[test]
     fn what_another_device_read_is_read_here_but_not_what_came_after() {
-        let mut st = Chats::default();
+        let mut st = chats();
         for (ts, id) in ["a", "b", "c"].iter().enumerate() {
             received(&mut st, id, ts as i64);
         }
@@ -912,7 +918,7 @@ mod tests {
 
     #[test]
     fn a_receipt_can_arrive_before_its_message() {
-        let mut st = Chats::default();
+        let mut st = chats();
         received(&mut st, "a", 1);
         st.read_on_another_device(&["b".into()]);
         assert_eq!(st.chats[ANA].unread, 1);
@@ -924,7 +930,7 @@ mod tests {
 
     #[test]
     fn a_chat_marked_as_read_keeps_the_newer_messages_unread() {
-        let mut st = Chats::default();
+        let mut st = chats();
         received(&mut st, "a", 10);
         received(&mut st, "c", 30);
         assert!(!st.marked_read_on_another_device(ANA, 20));

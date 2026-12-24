@@ -61,7 +61,7 @@ struct ConversationView: View {
             ToolbarItem(placement: .principal) {
                 if let h = model.header, let jid = model.selected {
                     HStack(spacing: 8) {
-                        Avatar(jid: jid, name: h.name, path: h.avatarPath, size: 26)
+                        Avatar(jid: jid, name: h.name, path: h.avatarPath, size: 26, group: h.isGroup)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(h.name).font(.headline).lineLimit(1)
                             if !h.subtitle.isEmpty {

@@ -1,11 +1,12 @@
 //! What WhatsApp tells us: connection changes, new messages, names and pictures.
 
 use super::client::Account;
+use super::ids::{id, learn_lid};
 use super::messages::{ingest_history, ingest_live, ingest_undecryptable};
 use super::mutes;
 use crate::application::commands::{Context, Shared};
 use crate::application::{Status, presence, reads};
-use crate::domain::{Chats, strip_device};
+use crate::domain::Chats;
 use crate::texts::{TextKey, localized};
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,7 +38,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
                 let me: Vec<String> = [client.pn(), client.lid()]
                     .into_iter()
                     .flatten()
-                    .map(|j| strip_device(&j.to_string()))
+                    .map(|j| id(&j))
                     .collect();
                 if !me.is_empty() && st.data.me != me {
                     st.data.me = me;
@@ -68,7 +69,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
         }
         Event::Presence(p) => {
             let mut st = state.lock().unwrap();
-            st.set_contact_online(&p.from.to_string(), !p.unavailable);
+            st.set_contact_online(&id(&p.from), !p.unavailable);
         }
         Event::LoggedOut(_) => {
             let mut st = state.lock().unwrap();
@@ -102,7 +103,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
         }
         Event::MarkChatAsReadUpdate(update) => {
             if let Some(until) = marked_read_until(update) {
-                let chat = update.jid.to_string();
+                let chat = id(&update.jid);
                 reads::marked_on_another_device(&mut state.lock().unwrap(), &chat, until);
             }
         }
@@ -130,7 +131,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
         }
         Event::PictureUpdate(p) => {
             // Force a re-fetch next time the avatar is shown.
-            let jid = p.jid.to_string();
+            let jid = id(&p.jid);
             cx.files.forget_picture(&jid);
             state.lock().unwrap().avatars.remove(&jid);
         }
@@ -138,14 +139,14 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
             let mut st = state.lock().unwrap();
             let a = &c.action;
             if let (Some(lid), Some(pn)) = (&a.lid_jid, &a.pn_jid) {
-                st.data.add_lid_mapping(lid, pn);
+                learn_lid(&mut st.data, lid, pn);
             }
             let name = a
                 .full_name
                 .as_deref()
                 .or(a.first_name.as_deref())
                 .unwrap_or("");
-            st.data.set_name(&c.jid.to_string(), name, true);
+            st.data.set_name(&id(&c.jid), name, true);
         }
         Event::MuteUpdate(update) => mutes::apply(&mut state.lock().unwrap().data, update),
         Event::PushNameUpdate(p) => {
@@ -153,7 +154,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
                 .lock()
                 .unwrap()
                 .data
-                .set_name(&p.jid.to_string(), &p.new_push_name, false);
+                .set_name(&id(&p.jid), &p.new_push_name, false);
         }
         _ => {}
     }
@@ -164,7 +165,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
 fn read_by_us(chats: &Chats, receipt: &Receipt) -> bool {
     match receipt.r#type {
         ReceiptType::ReadSelf => true,
-        ReceiptType::Read => chats.is_me(&receipt.source.sender.to_string()),
+        ReceiptType::Read => chats.is_me(&id(&receipt.source.sender)),
         _ => false,
     }
 }
@@ -187,18 +188,18 @@ async fn refresh_groups(client: &Client, state: &Shared) {
             for (jid, meta) in groups {
                 let mut members = Vec::new();
                 for p in &meta.participants {
-                    let member = strip_device(&p.jid.to_string());
+                    let member = id(&p.jid);
                     // Messages and contacts may know them by number, the group by LID.
                     if let Some(pn) = &p.phone_number
                         && st.data.canonical(&member) == member
                     {
-                        st.data.add_lid_mapping(&member, &pn.to_string());
+                        learn_lid(&mut st.data, &member, &id(pn));
                     }
                     members.push(member);
                 }
-                st.members.insert(jid.to_string(), members);
+                st.members.insert(id(&jid), members);
                 if !meta.subject.is_empty() {
-                    let chat = st.data.chat_mut(&jid.to_string());
+                    let chat = st.data.chat_mut(&id(&jid));
                     chat.name = Some(meta.subject.clone());
                 }
             }

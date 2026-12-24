@@ -44,7 +44,7 @@ struct ChatRow: View {
             Circle()
                 .fill(chat.unread > 0 ? (selected ? Color.white : accent) : .clear)
                 .frame(width: 9, height: 9)
-            Avatar(jid: chat.jid, name: chat.name, path: chat.avatarPath, size: 40)
+            Avatar(jid: chat.jid, name: chat.name, path: chat.avatarPath, size: 40, group: chat.isGroup)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(chat.name).font(.body.weight(.semibold)).lineLimit(1)
