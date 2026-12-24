@@ -4,7 +4,7 @@
 use super::AppState;
 use super::commands::Context;
 use super::ports::{ReactionTarget, WhatsApp};
-use crate::domain::{Reaction, is_group, same_emoji};
+use crate::domain::{Reaction, same_emoji};
 use crate::texts::{TextKey, localized_with};
 
 /// React with an emoji, or remove our reaction if it is already that one. Returns whether it
@@ -40,6 +40,7 @@ pub async fn send(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str) 
         if !st.changing_reactions.contains_key(id) {
             return; // An earlier turn already sent it.
         }
+        let in_group = st.data.is_group(chat);
         let Some(m) = st.data.find_msg_mut(chat, id) else {
             return;
         };
@@ -50,10 +51,7 @@ pub async fn send(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str) 
             chat: chat.to_string(),
             id: id.to_string(),
             from_me: m.from_me,
-            participant: m
-                .sender_jid
-                .clone()
-                .filter(|_| is_group(chat) && !m.from_me),
+            participant: m.sender_jid.clone().filter(|_| in_group && !m.from_me),
         };
         (target, mine)
     };

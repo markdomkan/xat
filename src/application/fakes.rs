@@ -1,11 +1,27 @@
 //! Stand-ins for the adapters, for the tests of the commands.
 
+use super::AppState;
 use super::commands::Context;
 use super::ports::*;
-use crate::domain::Media;
+use crate::adapters::whatsapp::WhatsAppIds;
+use crate::domain::{Chats, Media};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+
+/// Empty chats of a channel that has groups and phone numbers.
+pub fn chats() -> Chats {
+    Chats {
+        ids: &WhatsAppIds,
+        ..Default::default()
+    }
+}
+
+pub fn state() -> AppState {
+    let mut state = AppState::default();
+    state.data = chats();
+    state
+}
 
 pub fn context() -> Context {
     context_with(Arc::default())
@@ -14,7 +30,7 @@ pub fn context() -> Context {
 pub fn context_with(player: Arc<FakePlayer>) -> Context {
     let repaint = Arc::new(|| {});
     Context::new(
-        Arc::default(),
+        Arc::new(Mutex::new(state())),
         Arc::new(FakeLinks),
         Arc::new(FakeFiles),
         player,

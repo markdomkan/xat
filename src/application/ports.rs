@@ -255,8 +255,8 @@ pub struct HistoryAnchor {
 pub struct ExpiredMedia<'a> {
     pub id: &'a str,
     pub chat: &'a str,
-    /// The LID form of the chat, when it is a DM stored under the phone number.
-    pub chat_lid: Option<&'a str>,
+    /// The other identifier of the person, when it is a chat with one.
+    pub chat_alias: Option<&'a str>,
     pub from_me: bool,
     pub sender: Option<&'a str>,
     pub media: &'a Media,

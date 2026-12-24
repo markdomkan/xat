@@ -85,11 +85,11 @@ async fn reupload(
     from_me: bool,
     sender: Option<&str>,
 ) -> Result<Media, String> {
-    let chat_lid = cx.state.lock().unwrap().data.lid_of(chat);
+    let chat_alias = cx.state.lock().unwrap().data.alias_of(chat);
     let expired = ExpiredMedia {
         id,
         chat,
-        chat_lid: chat_lid.as_deref(),
+        chat_alias: chat_alias.as_deref(),
         from_me,
         sender,
         media,

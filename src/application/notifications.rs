@@ -1,7 +1,7 @@
 //! Which messages the user is told about while Xat is not in front.
 
 use super::AppState;
-use crate::domain::{is_broadcast, is_group};
+use crate::domain::Kind;
 use crate::texts::shown;
 
 /// A message that did not arrive at once is only news for this long, in seconds.
@@ -36,7 +36,10 @@ pub struct Pending {
 pub fn received(st: &mut AppState, chat: &str, id: &str, late: bool) {
     let chat = st.data.canonical(chat);
     let now = st.now();
-    if st.foreground || is_broadcast(&chat) || st.data.read_elsewhere.iter().any(|r| r == id) {
+    if st.foreground
+        || st.data.ids.kind(&chat) == Kind::Hidden
+        || st.data.read_elsewhere.iter().any(|r| r == id)
+    {
         return;
     }
     let Some(m) = st.data.find_msg(&chat, id) else {
@@ -58,7 +61,7 @@ pub fn received(st: &mut AppState, chat: &str, id: &str, late: bool) {
     let notification = Notification {
         id: id.to_string(),
         chat_name: st.data.display_name(&chat),
-        sender: is_group(&chat).then(|| st.data.sender_name(&m)),
+        sender: st.data.is_group(&chat).then(|| st.data.sender_name(&m)),
         text: shorten(text),
         chat,
     };
@@ -81,6 +84,7 @@ fn shorten(text: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::fakes::state;
     use crate::domain::Mute;
 
     const ANA: &str = "34600000001@s.whatsapp.net";
@@ -99,7 +103,7 @@ mod tests {
 
     #[test]
     fn a_new_message_shows_who_wrote_it_and_the_text() {
-        let mut st = AppState::default();
+        let mut st = state();
         st.data.set_name(ANA, "Ana", true);
         st.data.chat_mut(GROUP).name = Some("Friends".into());
         receive(&mut st, ANA, "hello", 0, false);
@@ -121,7 +125,7 @@ mod tests {
 
     #[test]
     fn nothing_is_shown_in_front_or_for_muted_chats_and_statuses() {
-        let mut st = AppState::default();
+        let mut st = state();
         receive(&mut st, "status@broadcast", "hello", 0, false);
         let mute = Mute {
             until: Mute::FOREVER,
@@ -136,7 +140,7 @@ mod tests {
 
     #[test]
     fn a_mention_of_me_is_shown_even_when_muted() {
-        let mut st = AppState::default();
+        let mut st = state();
         st.data.me = vec!["34600000009@s.whatsapp.net".into(), "9@lid".into()];
         st.data.set_name(ANA, "Ana", true);
         let mute = Mute {
@@ -160,7 +164,7 @@ mod tests {
 
     #[test]
     fn our_own_messages_are_not_shown() {
-        let mut st = AppState::default();
+        let mut st = state();
         let mine = serde_json::json!({
             "id": "a", "from_me": true, "sender": null, "text": "hi", "ts": st.now()
         });
@@ -173,7 +177,7 @@ mod tests {
     #[test]
     fn what_arrives_late_is_shown_only_if_it_is_recent() {
         for (age, late, shown) in [(3600, true, 0), (30, true, 1), (3600, false, 1)] {
-            let mut st = AppState::default();
+            let mut st = state();
             receive(&mut st, ANA, "hello", age, late);
             assert_eq!(st.notifications.show.len(), shown, "{age} {late}");
         }
@@ -181,7 +185,7 @@ mod tests {
 
     #[test]
     fn reading_a_chat_removes_its_notifications() {
-        let mut st = AppState::default();
+        let mut st = state();
         receive(&mut st, ANA, "hello", 0, false);
         receive(&mut st, GROUP, "hello", 0, false);
         st.foreground = true;

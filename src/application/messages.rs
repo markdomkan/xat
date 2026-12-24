@@ -5,7 +5,7 @@ use super::AppState;
 use super::commands::Context;
 use super::ports::{Outgoing, ReplyTo, WhatsApp, WhatsAppError};
 use super::previews;
-use crate::domain::{LinkPreview, Media, MediaKind, Msg, Quote, first_link, is_group};
+use crate::domain::{LinkPreview, Media, MediaKind, Msg, Quote, first_link};
 use crate::texts::{Language, TextKey, localized_with};
 
 pub async fn send_text(
@@ -175,12 +175,8 @@ fn reply_context(st: &AppState, chat: &str, id: &str) -> Option<(ReplyTo, Quote)
         return None;
     }
     let participant = if original.from_me {
-        let me = &st.data.me;
-        me.iter()
-            .find(|j| j.ends_with("@s.whatsapp.net"))
-            .or(me.first())
-            .cloned()
-    } else if is_group(&chat) {
+        st.data.me.first().cloned()
+    } else if st.data.is_group(&chat) {
         original.sender_jid.clone()
     } else {
         Some(chat.clone())
@@ -400,7 +396,7 @@ mod tests {
     #[tokio::test]
     async fn our_own_messages_are_quoted_with_our_number() {
         let (cx, whatsapp) = (context(), FakeWhatsApp::default());
-        cx.state.lock().unwrap().data.me = vec!["9@lid".into(), ME.into()];
+        cx.state.lock().unwrap().data.me = vec![ME.into(), "9@lid".into()];
         send_text(&cx, &whatsapp, ANA, "one", &[], None, true).await;
         send_text(&cx, &whatsapp, ANA, "two", &[], Some("sent-1".into()), true).await;
         assert_eq!(whatsapp.calls()[1], format!("text two > sent-1 of {ME}"));

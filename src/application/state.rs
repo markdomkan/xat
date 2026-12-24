@@ -4,7 +4,7 @@ use super::notifications::{self, Pending};
 use super::opening::{AfterDownload, FileToOpen};
 use super::ports::{ChatRepository, LoadError};
 use super::previews::Preview;
-use crate::domain::{Chats, Reaction, is_person};
+use crate::domain::{Chats, Ids, Kind, Reaction};
 use crate::texts::{TextKey, localized, localized_with};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -83,7 +83,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn load(repository: Arc<dyn ChatRepository>) -> Self {
+    pub fn load(repository: Arc<dyn ChatRepository>, ids: &'static dyn Ids) -> Self {
         let mut state = Self::default();
         match repository.load() {
             Ok(chats) => state.data = chats,
@@ -100,6 +100,7 @@ impl AppState {
                 });
             }
         }
+        state.data.ids = ids;
         state.repository = Some(repository);
         state
     }
@@ -178,9 +179,11 @@ impl AppState {
     /// Who we want to know about: the other person in the open chat. Only in front, because
     /// WhatsApp tells nothing about others to who is not online.
     pub fn contact_to_follow(&self) -> Option<String> {
-        self.open_chat
-            .clone()
-            .filter(|jid| self.foreground && is_person(jid) && !self.data.me.contains(jid))
+        self.open_chat.clone().filter(|jid| {
+            self.foreground
+                && self.data.ids.kind(jid) == Kind::Person
+                && !self.data.me.contains(jid)
+        })
     }
 
     /// WhatsApp says that someone came online or left.
@@ -234,6 +237,7 @@ impl AppState {
         *self = Self {
             status: std::mem::take(&mut self.status),
             data: Chats {
+                ids: self.data.ids,
                 dirty: true,
                 ..Default::default()
             },
@@ -250,6 +254,8 @@ impl AppState {
 mod tests {
     use super::super::ports::SaveError;
     use super::*;
+    use crate::adapters::whatsapp::WhatsAppIds;
+    use crate::application::fakes::{chats, state};
     use std::sync::Mutex;
 
     const ANA: &str = "34600000001@s.whatsapp.net";
@@ -269,7 +275,7 @@ mod tests {
                 .lock()
                 .unwrap()
                 .take()
-                .map_or(Ok(Chats::default()), Err)
+                .map_or(Ok(chats()), Err)
         }
 
         fn save(&self, _: &Chats) -> Result<(), SaveError> {
@@ -285,7 +291,7 @@ mod tests {
 
     fn started(repository: FakeRepository) -> (AppState, Arc<FakeRepository>) {
         let repository = Arc::new(repository);
-        (AppState::load(repository.clone()), repository)
+        (AppState::load(repository.clone(), &WhatsAppIds), repository)
     }
 
     #[test]
@@ -360,7 +366,7 @@ mod tests {
         let mut st = AppState {
             status: Status::Connected,
             foreground: true,
-            ..Default::default()
+            ..state()
         };
         assert!(st.open_chat(jid));
         st
@@ -395,7 +401,7 @@ mod tests {
     #[test]
     fn a_contact_is_known_without_the_number_too() {
         let mut st = viewing(ANA);
-        st.data.add_lid_mapping("111@lid", ANA);
+        st.data.add_alias("111@lid", ANA);
         st.set_contact_online("111@lid", true);
         assert!(st.is_online(ANA));
     }
@@ -426,7 +432,7 @@ mod tests {
 
     #[test]
     fn messages_are_read_only_in_front() {
-        let mut st = AppState::default();
+        let mut st = state();
         for id in ["old", "new"] {
             let message = serde_json::json!({
                 "id": id, "from_me": false, "sender": null, "text": "hi", "ts": 1
@@ -446,7 +452,7 @@ mod tests {
 
     #[test]
     fn the_codes_of_one_connection_share_a_deadline() {
-        let mut st = AppState::default();
+        let mut st = state();
         let qr = |code: &str, expires_at| Status::Qr {
             code: code.into(),
             expires_at,
@@ -466,7 +472,7 @@ mod tests {
     fn pairing_restarts_only_after_the_codes_expire() {
         let mut st = AppState {
             status: Status::Connected,
-            ..Default::default()
+            ..state()
         };
         assert!(!st.restart_pairing());
         assert_eq!(st.status, Status::Connected);

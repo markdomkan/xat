@@ -3,7 +3,7 @@
 
 pub mod commands;
 #[cfg(test)]
-mod fakes;
+pub mod fakes;
 mod media;
 pub mod mentions;
 mod messages;
