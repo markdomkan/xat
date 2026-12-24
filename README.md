@@ -100,6 +100,12 @@ Stored in the OS data dir (`~/Library/Application Support/xat` on macOS, `%APPDA
 - `whatsapp.db` — session keys (SQLite). Anyone with this file can impersonate this linked device; keep it private.
 - `chats.json` — cached chats and messages (last 500 per chat).
 
+To try Xat without touching your real chats, set `XAT_DATA_DIR` to another folder. That copy starts empty and asks for its own QR code. It works from 0.7.0 on: older versions ignore it and open your real chats. Never copy `whatsapp.db` there: two copies with the same session break it. On Windows, quit the other Xat first, because only one can be open. On macOS, run the program inside the app:
+
+```sh
+XAT_DATA_DIR=~/xat-test ~/Applications/Xat.app/Contents/MacOS/Xat
+```
+
 Log out in Settings to delete the session, the chats and the files from this folder. Unlinking the device from your phone deletes the session and the chats.
 
 ## Features
