@@ -21,6 +21,8 @@ const MAX_EARLY_REACTIONS: usize = 1000;
 pub struct Chat {
     pub jid: String,
     pub name: Option<String>,
+    /// Saved apart, one by one.
+    #[serde(default, skip_serializing)]
     pub messages: Vec<Msg>,
     pub unread: u32,
     /// Unix seconds of the last activity, used for sorting.
@@ -93,6 +95,8 @@ pub struct EarlyReaction {
 /// Every chat and the names of the people in them.
 #[derive(Default, Serialize, Deserialize)]
 pub struct Chats {
+    /// Saved apart, one by one.
+    #[serde(default, skip_serializing)]
     pub chats: HashMap<String, Chat>,
     /// jid -> best known name (address book name or push name).
     pub names: HashMap<String, String>,

@@ -109,7 +109,7 @@ The rules are in `.editorconfig`, `.swift-format` and `[lints]` in `Cargo.toml`.
 Stored in the OS data dir (`~/Library/Application Support/xat` on macOS, `%APPDATA%\xat` on Windows):
 
 - `whatsapp.db` — session keys (SQLite). Anyone with this file can impersonate this linked device; keep it private.
-- `chats.json` — cached chats and messages (last 500 per chat).
+- `chats-whatsapp.db` — cached chats and messages (last 500 per chat). Version 0.6.0 and older used `chats.json`, which is imported the first time and left as it was.
 
 To try Xat without touching your real chats, set `XAT_DATA_DIR` to another folder. That copy starts empty and asks for its own QR code. It works from 0.7.0 on: older versions ignore it and open your real chats. Never copy `whatsapp.db` there: two copies with the same session break it. On Windows, quit the other Xat first, because only one can be open. On macOS, run the program inside the app:
 

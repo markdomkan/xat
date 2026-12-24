@@ -71,7 +71,7 @@ fn disconnected(cx: &Context, reason: String) {
     cx.receive(vec![Incoming::Disconnected { reason }]);
 }
 
-/// The protocol store (device keys, sessions). Chats live separately in chats.json.
+/// The protocol store (device keys, sessions). The chats are apart, in `chats_db`.
 fn session_files() -> Vec<PathBuf> {
     let dir = data_dir();
     [

@@ -1,9 +1,10 @@
 //! Swift-facing API (UniFFI). The UI pulls snapshots (`chats`, `messages`, …)
 //! and the core calls `CoreListener::on_change` whenever something changed.
 
+use crate::adapters::chats_db::ChatsDb;
 use crate::adapters::files::DiskFiles;
 use crate::adapters::player::AudioPlayer;
-use crate::adapters::storage::JsonChats;
+use crate::adapters::storage::data_dir;
 use crate::adapters::web::WebPreviews;
 use crate::adapters::{audio, whatsapp};
 use crate::application::commands::{Command, Context, Notify, Shared};
@@ -475,8 +476,12 @@ impl WaCore {
             .try_init();
         let listener: Arc<dyn CoreListener> = Arc::from(listener);
         let notify: Notify = Arc::new(move || listener.on_change());
+        let dir = data_dir();
         let state: Shared = Arc::new(Mutex::new(AppState::load(
-            Arc::new(JsonChats::in_data_dir()),
+            Arc::new(ChatsDb::new(
+                dir.join("chats-whatsapp.db"),
+                dir.join("chats.json"),
+            )),
             &whatsapp::WhatsAppIds,
         )));
         keep_saved(state.clone());
