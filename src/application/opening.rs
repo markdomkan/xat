@@ -100,7 +100,7 @@ fn act(
 #[cfg(test)]
 mod tests {
     use super::super::commands::Context;
-    use super::super::fakes::{FakePlayer, FakeWhatsApp, context_with};
+    use super::super::fakes::{FakeChannel, FakePlayer, context_with};
     use super::super::media::download;
     use super::*;
     use std::sync::Arc;
@@ -140,7 +140,7 @@ mod tests {
         let (cx, player) = with_media("Voice");
         assert!(ask(&cx, PLAY));
         assert!(player.0.lock().unwrap().is_empty());
-        download(&cx, &FakeWhatsApp::default(), ANA, "a").await;
+        download(&cx, &FakeChannel::default(), ANA, "a").await;
         assert_eq!(*player.0.lock().unwrap(), ["a /files/a 0.5"]);
         // It is here now, so it plays at once.
         assert!(!ask(&cx, PLAY));
@@ -151,7 +151,7 @@ mod tests {
     async fn a_document_opens_once_and_only_in_its_chat() {
         let (cx, _) = with_media("Document");
         assert!(ask(&cx, AfterDownload::Open));
-        download(&cx, &FakeWhatsApp::default(), ANA, "a").await;
+        download(&cx, &FakeChannel::default(), ANA, "a").await;
         assert!(files(&cx, "other").is_empty());
         assert_eq!(files(&cx, ANA), ["/files/a"]);
         assert!(files(&cx, ANA).is_empty());
@@ -161,9 +161,9 @@ mod tests {
     async fn nothing_opens_after_a_failed_download() {
         let (cx, _) = with_media("Document");
         ask(&cx, AfterDownload::Open);
-        download(&cx, &FakeWhatsApp::offline(), ANA, "a").await;
+        download(&cx, &FakeChannel::offline(), ANA, "a").await;
         // Downloaded later for another reason: the old click is forgotten.
-        download(&cx, &FakeWhatsApp::default(), ANA, "a").await;
+        download(&cx, &FakeChannel::default(), ANA, "a").await;
         assert!(files(&cx, ANA).is_empty());
     }
 
@@ -174,7 +174,7 @@ mod tests {
         assert!(seen(&with_media("Sticker").0));
         let (cx, _) = with_media("Image");
         assert!(seen(&cx));
-        download(&cx, &FakeWhatsApp::offline(), ANA, "a").await;
+        download(&cx, &FakeChannel::offline(), ANA, "a").await;
         assert!(!seen(&cx));
     }
 

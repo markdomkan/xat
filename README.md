@@ -55,7 +55,7 @@ flowchart LR
 ```
 
 - `src/domain`: chats, messages and people, and their rules. It depends on nothing else.
-- `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports.rs`.
+- `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports.rs`. A channel only has to send text; each other feature (reactions, edits, files…) is a trait it may implement.
 - `src/adapters`: the real implementations. Only `adapters/whatsapp` knows the protocol.
 - `src/ffi.rs`: what the apps see, exported with UniFFI. The apps pull snapshots, and the core calls `on_change` when something changed.
 - `macos/Sources/Xat`: `Models` (state, tested) and `Views` (SwiftUI). `XatCore` holds the generated bindings.

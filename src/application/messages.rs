@@ -3,14 +3,14 @@
 
 use super::AppState;
 use super::commands::Context;
-use super::ports::{Outgoing, ReplyTo, WhatsApp, WhatsAppError};
+use super::ports::{Attachments, Channel, ChannelError, Deletions, Edits, Outgoing, ReplyTo};
 use super::previews;
 use crate::domain::{LinkPreview, Media, MediaKind, Msg, Quote, first_link};
 use crate::texts::{Language, TextKey, localized_with};
 
 pub async fn send_text(
     cx: &Context,
-    whatsapp: &impl WhatsApp,
+    channel: &dyn Channel,
     chat: &str,
     text: &str,
     mentions: &[String],
@@ -35,7 +35,7 @@ pub async fn send_text(
         }
         (cx.repaint)();
     }
-    let sent = whatsapp
+    let sent = channel
         .send_text(chat, text, mentions, reply.as_ref(), card.as_deref())
         .await;
     finish_send(cx, chat, &id, sent);
@@ -43,7 +43,7 @@ pub async fn send_text(
 
 pub async fn send_file(
     cx: &Context,
-    whatsapp: &impl WhatsApp,
+    attachments: &dyn Attachments,
     chat: &str,
     file: Outgoing,
     caption: String,
@@ -64,7 +64,7 @@ pub async fn send_file(
     };
     let attached = Some((media, &file));
     let (id, reply) = show_sending(cx, chat, &caption, mentions, attached, reply_to);
-    let sent = whatsapp
+    let sent = attachments
         .send_media(chat, &file, &caption, mentions, reply.as_ref())
         .await;
     {
@@ -140,7 +140,7 @@ fn show_sending(
 }
 
 /// Replace the optimistic local id with the server id (or mark as failed).
-fn finish_send(cx: &Context, chat: &str, local_id: &str, result: Result<String, WhatsAppError>) {
+fn finish_send(cx: &Context, chat: &str, local_id: &str, result: Result<String, ChannelError>) {
     let mut st = cx.state.lock().unwrap();
     if let Some(m) = st.data.find_msg_mut(chat, local_id) {
         match result {
@@ -204,7 +204,7 @@ fn reply_context(st: &AppState, chat: &str, id: &str) -> Option<(ReplyTo, Quote)
 
 pub async fn edit(
     cx: &Context,
-    whatsapp: &impl WhatsApp,
+    edits: &dyn Edits,
     chat: &str,
     id: &str,
     text: &str,
@@ -219,7 +219,7 @@ pub async fn edit(
         st.data.apply_edit(chat, id, text, mentions);
         old
     };
-    if let Err(e) = whatsapp.edit(chat, id, text, mentions).await {
+    if let Err(e) = edits.edit(chat, id, text, mentions).await {
         let mut st = cx.state.lock().unwrap();
         if let (Some(m), Some((text, mentions, edited))) = (st.data.find_msg_mut(chat, id), old) {
             m.text = text;
@@ -230,8 +230,8 @@ pub async fn edit(
     }
 }
 
-pub async fn delete_for_everyone(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str) {
-    match whatsapp.delete_for_everyone(chat, id).await {
+pub async fn delete_for_everyone(cx: &Context, deletions: &dyn Deletions, chat: &str, id: &str) {
+    match deletions.delete_for_everyone(chat, id).await {
         Ok(()) => cx.state.lock().unwrap().data.apply_revoke(chat, id),
         Err(e) => cx.toast(localized_with(TextKey::CouldNotDelete, e.to_string())),
     }
@@ -239,7 +239,7 @@ pub async fn delete_for_everyone(cx: &Context, whatsapp: &impl WhatsApp, chat: &
 
 pub async fn delete_for_me(
     cx: &Context,
-    whatsapp: &impl WhatsApp,
+    deletions: &dyn Deletions,
     chat: &str,
     id: &str,
     from_me: bool,
@@ -250,14 +250,14 @@ pub async fn delete_for_me(
     if id.starts_with("local-") {
         return;
     }
-    if let Err(e) = whatsapp.delete_for_me(chat, id, from_me, sender, ts).await {
+    if let Err(e) = deletions.delete_for_me(chat, id, from_me, sender, ts).await {
         log::warn!("delete for me sync failed: {e}");
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::fakes::{FakeWhatsApp, context};
+    use super::super::fakes::{FakeChannel, context};
     use super::*;
 
     const ANA: &str = "34600000001@s.whatsapp.net";
@@ -301,20 +301,20 @@ mod tests {
 
     #[tokio::test]
     async fn a_sent_text_gets_the_id_of_whatsapp() {
-        let (cx, whatsapp) = (context(), FakeWhatsApp::default());
-        send_text(&cx, &whatsapp, ANA, "hello", &[], None, true).await;
+        let (cx, channel) = (context(), FakeChannel::default());
+        send_text(&cx, &channel, ANA, "hello", &[], None, true).await;
         let m = last(&cx, ANA);
         assert_eq!(
             (m.id.as_str(), m.text.as_str(), m.from_me),
             ("sent-1", "hello", true)
         );
-        assert_eq!(whatsapp.calls(), ["text hello"]);
+        assert_eq!(channel.calls(), ["text hello"]);
     }
 
     #[tokio::test]
     async fn a_text_that_fails_stays_in_the_chat_with_the_reason() {
-        let (cx, whatsapp) = (context(), FakeWhatsApp::offline());
-        send_text(&cx, &whatsapp, ANA, "hello", &[], None, true).await;
+        let (cx, channel) = (context(), FakeChannel::offline());
+        send_text(&cx, &channel, ANA, "hello", &[], None, true).await;
         let m = last(&cx, ANA);
         assert!(!m.has_server_id());
         assert_eq!(m.text, "hello\n⚠ Not sent: offline");
@@ -323,10 +323,10 @@ mod tests {
     #[tokio::test]
     async fn the_time_of_a_sent_text_does_not_depend_on_the_clock() {
         for clock_error in [360, -360] {
-            let (cx, whatsapp) = (context(), FakeWhatsApp::default());
+            let (cx, channel) = (context(), FakeChannel::default());
             // What this computer would call "now", if its clock were wrong.
             let real = chrono::Utc::now().timestamp() - clock_error;
-            send_text(&cx, &whatsapp, ANA, "question", &[], None, true).await;
+            send_text(&cx, &channel, ANA, "question", &[], None, true).await;
             {
                 let mut st = cx.state.lock().unwrap();
                 st.set_clock(real);
@@ -334,7 +334,7 @@ mod tests {
             }
             assert_eq!(last(&cx, ANA).ts, real);
             // The next one is right even before it is confirmed.
-            send_text(&cx, &whatsapp, ANA, "more", &[], None, true).await;
+            send_text(&cx, &channel, ANA, "more", &[], None, true).await;
             let m = last(&cx, ANA);
             assert_eq!(m.text, "more");
             assert!((m.ts - real).abs() <= 1);
@@ -343,18 +343,18 @@ mod tests {
 
     #[tokio::test]
     async fn a_time_confirmed_before_the_id_is_known_is_used() {
-        let (cx, whatsapp) = (context(), FakeWhatsApp::default());
+        let (cx, channel) = (context(), FakeChannel::default());
         cx.state.lock().unwrap().confirm_time("sent-1", 100);
-        send_text(&cx, &whatsapp, ANA, "hello", &[], None, true).await;
+        send_text(&cx, &channel, ANA, "hello", &[], None, true).await;
         assert_eq!(last(&cx, ANA).ts, 100);
     }
 
     #[tokio::test]
     async fn a_link_goes_out_with_its_card_unless_it_was_closed() {
-        let (cx, whatsapp) = (context(), FakeWhatsApp::default());
+        let (cx, channel) = (context(), FakeChannel::default());
         send_text(
             &cx,
-            &whatsapp,
+            &channel,
             ANA,
             "see https://example.com",
             &[],
@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(last(&cx, ANA).link.unwrap().title, "Title");
         send_text(
             &cx,
-            &whatsapp,
+            &channel,
             ANA,
             "see https://example.com",
             &[],
@@ -375,7 +375,7 @@ mod tests {
         .await;
         assert!(last(&cx, ANA).link.is_none());
         assert_eq!(
-            whatsapp.calls(),
+            channel.calls(),
             [
                 "text see https://example.com + card",
                 "text see https://example.com"
@@ -385,21 +385,21 @@ mod tests {
 
     #[tokio::test]
     async fn a_reply_quotes_the_original_message() {
-        let (cx, whatsapp) = (context(), FakeWhatsApp::default());
+        let (cx, channel) = (context(), FakeChannel::default());
         received(&cx, GROUP, "q", "question");
-        send_text(&cx, &whatsapp, GROUP, "answer", &[], Some("q".into()), true).await;
+        send_text(&cx, &channel, GROUP, "answer", &[], Some("q".into()), true).await;
         let quote = last(&cx, GROUP).quote.unwrap();
         assert_eq!((quote.id.as_str(), quote.text.as_str()), ("q", "question"));
-        assert_eq!(whatsapp.calls(), [format!("text answer > q of {ANA}")]);
+        assert_eq!(channel.calls(), [format!("text answer > q of {ANA}")]);
     }
 
     #[tokio::test]
     async fn our_own_messages_are_quoted_with_our_number() {
-        let (cx, whatsapp) = (context(), FakeWhatsApp::default());
+        let (cx, channel) = (context(), FakeChannel::default());
         cx.state.lock().unwrap().data.me = vec![ME.into(), "9@lid".into()];
-        send_text(&cx, &whatsapp, ANA, "one", &[], None, true).await;
-        send_text(&cx, &whatsapp, ANA, "two", &[], Some("sent-1".into()), true).await;
-        assert_eq!(whatsapp.calls()[1], format!("text two > sent-1 of {ME}"));
+        send_text(&cx, &channel, ANA, "one", &[], None, true).await;
+        send_text(&cx, &channel, ANA, "two", &[], Some("sent-1".into()), true).await;
+        assert_eq!(channel.calls()[1], format!("text two > sent-1 of {ME}"));
     }
 
     #[test]
@@ -416,8 +416,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_sent_photo_keeps_a_local_copy() {
-        let (cx, whatsapp) = (context(), FakeWhatsApp::default());
-        send_file(&cx, &whatsapp, ANA, photo(), "caption".into(), &[], None).await;
+        let (cx, channel) = (context(), FakeChannel::default());
+        send_file(&cx, &channel, ANA, photo(), "caption".into(), &[], None).await;
         let m = last(&cx, ANA);
         let media = m.media.unwrap();
         assert_eq!((m.id.as_str(), m.text.as_str()), ("sent-1", "caption"));
@@ -430,12 +430,12 @@ mod tests {
     async fn an_edit_that_fails_is_undone() {
         let cx = context();
         received(&cx, ANA, "a", "old");
-        edit(&cx, &FakeWhatsApp::offline(), ANA, "a", "new", &[]).await;
+        edit(&cx, &FakeChannel::offline(), ANA, "a", "new", &[]).await;
         let m = last(&cx, ANA);
         assert_eq!((m.text.as_str(), m.edited), ("old", false));
         assert!(cx.state.lock().unwrap().toast.is_some());
 
-        edit(&cx, &FakeWhatsApp::default(), ANA, "a", "new", &[]).await;
+        edit(&cx, &FakeChannel::default(), ANA, "a", "new", &[]).await;
         let m = last(&cx, ANA);
         assert_eq!((m.text.as_str(), m.edited), ("new", true));
     }
@@ -444,9 +444,9 @@ mod tests {
     async fn a_message_is_deleted_for_everyone_only_if_whatsapp_agrees() {
         let cx = context();
         received(&cx, ANA, "a", "text");
-        delete_for_everyone(&cx, &FakeWhatsApp::offline(), ANA, "a").await;
+        delete_for_everyone(&cx, &FakeChannel::offline(), ANA, "a").await;
         assert!(!last(&cx, ANA).deleted);
-        delete_for_everyone(&cx, &FakeWhatsApp::default(), ANA, "a").await;
+        delete_for_everyone(&cx, &FakeChannel::default(), ANA, "a").await;
         assert!(last(&cx, ANA).deleted);
     }
 }

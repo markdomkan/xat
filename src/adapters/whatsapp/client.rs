@@ -1,12 +1,14 @@
-//! The `WhatsApp` port on top of the `whatsapp-rust` client.
+//! The ports of a channel on top of the `whatsapp-rust` client.
 
 use super::{media, reupload};
 use crate::application::ports::{
-    DownloadError, ExpiredMedia, Fetched, HistoryAnchor, Outgoing, ReactionTarget, ReplyTo,
-    SentMedia, WhatsApp, WhatsAppError,
+    Attachments, Channel, ChannelError, Deletions, DownloadError, Edits, ExpiredMedia, Fetched,
+    History, HistoryAnchor, Outgoing, Pictures, Presence, ReactionTarget, Reactions, ReadReceipts,
+    ReplyTo, SentMedia,
 };
 use crate::domain::Media;
 use crate::texts::{TextKey, localized_with};
+use async_trait::async_trait;
 use std::sync::Arc;
 use whatsapp_rust::UploadOptions;
 use whatsapp_rust::prelude::*;
@@ -15,13 +17,13 @@ use whatsapp_rust::waproto::buffa::MessageField;
 #[derive(Clone)]
 pub struct Account(pub Arc<Client>);
 
-fn error(e: impl std::fmt::Display) -> WhatsAppError {
-    WhatsAppError(e.to_string())
+fn error(e: impl std::fmt::Display) -> ChannelError {
+    ChannelError(e.to_string())
 }
 
-fn parse(jid: &str) -> Result<Jid, WhatsAppError> {
+fn parse(jid: &str) -> Result<Jid, ChannelError> {
     jid.parse()
-        .map_err(|e| WhatsAppError(format!("invalid chat {jid}: {e}")))
+        .map_err(|e| ChannelError(format!("invalid chat {jid}: {e}")))
 }
 
 /// What goes beside the body of an outgoing message: what it answers and who it mentions.
@@ -106,7 +108,8 @@ impl Account {
     }
 }
 
-impl WhatsApp for Account {
+#[async_trait]
+impl Channel for Account {
     async fn log_out(&self) {
         self.0.logout().await;
     }
@@ -118,7 +121,7 @@ impl WhatsApp for Account {
         mentions: &[String],
         reply_to: Option<&ReplyTo>,
         card: Option<&Fetched>,
-    ) -> Result<String, WhatsAppError> {
+    ) -> Result<String, ChannelError> {
         let jid = parse(chat)?;
         let context = outgoing_context(reply_to, mentions);
         let body = match (card, context) {
@@ -130,6 +133,41 @@ impl WhatsApp for Account {
         Ok(sent.message_id)
     }
 
+    fn attachments(&self) -> Option<&dyn Attachments> {
+        Some(self)
+    }
+
+    fn edits(&self) -> Option<&dyn Edits> {
+        Some(self)
+    }
+
+    fn deletions(&self) -> Option<&dyn Deletions> {
+        Some(self)
+    }
+
+    fn reactions(&self) -> Option<&dyn Reactions> {
+        Some(self)
+    }
+
+    fn read_receipts(&self) -> Option<&dyn ReadReceipts> {
+        Some(self)
+    }
+
+    fn history(&self) -> Option<&dyn History> {
+        Some(self)
+    }
+
+    fn presence(&self) -> Option<&dyn Presence> {
+        Some(self)
+    }
+
+    fn pictures(&self) -> Option<&dyn Pictures> {
+        Some(self)
+    }
+}
+
+#[async_trait]
+impl Attachments for Account {
     async fn send_media(
         &self,
         chat: &str,
@@ -137,14 +175,14 @@ impl WhatsApp for Account {
         caption: &str,
         mentions: &[String],
         reply_to: Option<&ReplyTo>,
-    ) -> Result<SentMedia, WhatsAppError> {
+    ) -> Result<SentMedia, ChannelError> {
         let jid = parse(chat)?;
         let kind = media::media_type(file.kind);
         let up = self
             .0
             .upload(file.data.clone(), kind, UploadOptions::default())
             .await
-            .map_err(|e| WhatsAppError(format!("upload failed: {e}")))?;
+            .map_err(|e| ChannelError(format!("upload failed: {e}")))?;
         let mut msg = media::build_message(file, &up, caption);
         let proto = media::stored_proto(&msg);
         if let Some(context) = outgoing_context(reply_to, mentions) {
@@ -157,13 +195,40 @@ impl WhatsApp for Account {
         })
     }
 
+    async fn download(&self, media: &Media) -> Result<Vec<u8>, DownloadError> {
+        media::download(&self.0, media).await.map_err(|e| {
+            if media::is_expired(&e) {
+                DownloadError::Expired(e.to_string())
+            } else {
+                DownloadError::Failed(e.to_string())
+            }
+        })
+    }
+
+    async fn reupload(&self, expired: &ExpiredMedia<'_>) -> Result<Media, ChannelError> {
+        let failed = |e: &str| ChannelError(localized_with(TextKey::DownloadFailed, e.to_string()));
+        let key = media::media_key(expired.media).ok_or_else(|| failed("the media has no key"))?;
+        let direct_path = reupload::request(&self.0, expired, &key)
+            .await
+            .map_err(ChannelError)?;
+        let proto = media::with_direct_path(expired.media, &direct_path)
+            .ok_or_else(|| failed("could not update the media path"))?;
+        Ok(Media {
+            proto,
+            ..expired.media.clone()
+        })
+    }
+}
+
+#[async_trait]
+impl Edits for Account {
     async fn edit(
         &self,
         chat: &str,
         id: &str,
         text: &str,
         mentions: &[String],
-    ) -> Result<(), WhatsAppError> {
+    ) -> Result<(), ChannelError> {
         let body = match outgoing_context(None, mentions) {
             Some(context) => wa::Message::text_with_context(text, context),
             None => wa::Message::text(text),
@@ -174,22 +239,11 @@ impl WhatsApp for Account {
             .map_err(error)?;
         Ok(())
     }
+}
 
-    async fn react(&self, target: &ReactionTarget, emoji: &str) -> Result<(), WhatsAppError> {
-        let key = wa::MessageKey {
-            remote_jid: Some(target.chat.clone()),
-            from_me: Some(target.from_me),
-            id: Some(target.id.clone()),
-            participant: target.participant.clone(),
-        };
-        self.0
-            .send_reaction(parse(&target.chat)?, key, emoji)
-            .await
-            .map_err(error)?;
-        Ok(())
-    }
-
-    async fn delete_for_everyone(&self, chat: &str, id: &str) -> Result<(), WhatsAppError> {
+#[async_trait]
+impl Deletions for Account {
+    async fn delete_for_everyone(&self, chat: &str, id: &str) -> Result<(), ChannelError> {
         let who = whatsapp_rust::send::RevokeType::Sender;
         self.0
             .revoke_message(parse(chat)?, id.to_string(), who)
@@ -204,7 +258,7 @@ impl WhatsApp for Account {
         from_me: bool,
         sender: Option<&str>,
         ts: i64,
-    ) -> Result<(), WhatsAppError> {
+    ) -> Result<(), ChannelError> {
         let sender = sender.and_then(|s| s.parse::<Jid>().ok());
         self.0
             .chat_actions()
@@ -213,13 +267,33 @@ impl WhatsApp for Account {
             .map_err(error)?;
         Ok(())
     }
+}
 
+#[async_trait]
+impl Reactions for Account {
+    async fn react(&self, target: &ReactionTarget, emoji: &str) -> Result<(), ChannelError> {
+        let key = wa::MessageKey {
+            remote_jid: Some(target.chat.clone()),
+            from_me: Some(target.from_me),
+            id: Some(target.id.clone()),
+            participant: target.participant.clone(),
+        };
+        self.0
+            .send_reaction(parse(&target.chat)?, key, emoji)
+            .await
+            .map_err(error)?;
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl ReadReceipts for Account {
     async fn mark_read(
         &self,
         chat: &str,
         sender: Option<&str>,
         ids: &[String],
-    ) -> Result<(), WhatsAppError> {
+    ) -> Result<(), ChannelError> {
         let sender = sender.and_then(|s| s.parse::<Jid>().ok());
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
         self.0
@@ -228,13 +302,16 @@ impl WhatsApp for Account {
             .map_err(error)?;
         Ok(())
     }
+}
 
+#[async_trait]
+impl History for Account {
     async fn request_history(
         &self,
         chat: &str,
         anchor: &HistoryAnchor,
         count: i32,
-    ) -> Result<(), WhatsAppError> {
+    ) -> Result<(), ChannelError> {
         self.0
             .fetch_message_history(
                 &parse(chat)?,
@@ -247,36 +324,14 @@ impl WhatsApp for Account {
             .map_err(error)?;
         Ok(())
     }
+}
 
-    async fn download(&self, media: &Media) -> Result<Vec<u8>, DownloadError> {
-        media::download(&self.0, media).await.map_err(|e| {
-            if media::is_expired(&e) {
-                DownloadError::Expired(e.to_string())
-            } else {
-                DownloadError::Failed(e.to_string())
-            }
-        })
-    }
-
-    async fn reupload(&self, expired: &ExpiredMedia<'_>) -> Result<Media, WhatsAppError> {
-        let failed =
-            |e: &str| WhatsAppError(localized_with(TextKey::DownloadFailed, e.to_string()));
-        let key = media::media_key(expired.media).ok_or_else(|| failed("the media has no key"))?;
-        let direct_path = reupload::request(&self.0, expired, &key)
-            .await
-            .map_err(WhatsAppError)?;
-        let proto = media::with_direct_path(expired.media, &direct_path)
-            .ok_or_else(|| failed("could not update the media path"))?;
-        Ok(Media {
-            proto,
-            ..expired.media.clone()
-        })
-    }
-
-    async fn set_online(&self, online: bool) -> Result<(), WhatsAppError> {
+#[async_trait]
+impl Presence for Account {
+    async fn set_online(&self, online: bool) -> Result<(), ChannelError> {
         // While the QR code is shown there is a connection, but no account to announce.
         if !self.0.is_logged_in() {
-            return Err(WhatsAppError("not logged in".into()));
+            return Err(ChannelError("not logged in".into()));
         }
         let presence = self.0.presence();
         let set = if online {
@@ -287,9 +342,9 @@ impl WhatsApp for Account {
         set.map_err(error)
     }
 
-    async fn set_following(&self, jid: &str, following: bool) -> Result<(), WhatsAppError> {
+    async fn set_following(&self, jid: &str, following: bool) -> Result<(), ChannelError> {
         if !self.0.is_logged_in() {
-            return Err(WhatsAppError("not logged in".into()));
+            return Err(ChannelError("not logged in".into()));
         }
         let (jid, presence) = (parse(jid)?, self.0.presence());
         let set = if following {
@@ -299,8 +354,11 @@ impl WhatsApp for Account {
         };
         set.map_err(error)
     }
+}
 
-    async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, WhatsAppError> {
+#[async_trait]
+impl Pictures for Account {
+    async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, ChannelError> {
         let found = self
             .0
             .contacts()

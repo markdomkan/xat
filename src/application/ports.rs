@@ -2,7 +2,7 @@
 //! tests replace them with fakes.
 
 use crate::domain::{Chats, Media, MediaKind};
-use std::future::Future;
+use async_trait::async_trait;
 use std::path::{Path, PathBuf};
 
 /// Keeps the chats between runs.
@@ -103,109 +103,154 @@ pub trait Player: Send + Sync {
     fn play(&self, id: &str, path: &str, from: f32);
 }
 
-/// The linked WhatsApp account.
-pub trait WhatsApp: Send + Sync {
+/// An account of a messaging service. This is all a channel needs: connecting and receiving are
+/// up to its adapter. Each other feature is a trait of its own, for the channels that have it.
+#[async_trait]
+pub trait Channel: Send + Sync {
     /// Unlink this computer and end the session, even when the phone can't be told (offline).
-    fn log_out(&self) -> impl Future<Output = ()> + Send;
+    async fn log_out(&self);
 
     /// Send a text, with the preview `card` of its link if there is one. Returns the message id.
-    fn send_text(
+    async fn send_text(
         &self,
         chat: &str,
         text: &str,
         mentions: &[String],
         reply_to: Option<&ReplyTo>,
         card: Option<&Fetched>,
-    ) -> impl Future<Output = Result<String, WhatsAppError>> + Send;
+    ) -> Result<String, ChannelError>;
 
-    fn send_media(
+    fn attachments(&self) -> Option<&dyn Attachments> {
+        None
+    }
+
+    fn edits(&self) -> Option<&dyn Edits> {
+        None
+    }
+
+    fn deletions(&self) -> Option<&dyn Deletions> {
+        None
+    }
+
+    fn reactions(&self) -> Option<&dyn Reactions> {
+        None
+    }
+
+    fn read_receipts(&self) -> Option<&dyn ReadReceipts> {
+        None
+    }
+
+    fn history(&self) -> Option<&dyn History> {
+        None
+    }
+
+    fn presence(&self) -> Option<&dyn Presence> {
+        None
+    }
+
+    fn pictures(&self) -> Option<&dyn Pictures> {
+        None
+    }
+}
+
+/// Photos, videos, voice messages and other files.
+#[async_trait]
+pub trait Attachments: Send + Sync {
+    async fn send_media(
         &self,
         chat: &str,
         file: &Outgoing,
         caption: &str,
         mentions: &[String],
         reply_to: Option<&ReplyTo>,
-    ) -> impl Future<Output = Result<SentMedia, WhatsAppError>> + Send;
+    ) -> Result<SentMedia, ChannelError>;
 
-    fn edit(
+    async fn download(&self, media: &Media) -> Result<Vec<u8>, DownloadError>;
+
+    /// Ask the phone to upload expired media again. Returns the media with its new location,
+    /// or an error for the user.
+    async fn reupload(&self, expired: &ExpiredMedia<'_>) -> Result<Media, ChannelError>;
+}
+
+/// Change a message that was sent.
+#[async_trait]
+pub trait Edits: Send + Sync {
+    async fn edit(
         &self,
         chat: &str,
         id: &str,
         text: &str,
         mentions: &[String],
-    ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
+    ) -> Result<(), ChannelError>;
+}
 
-    /// React to a message with an emoji; an empty one removes the reaction.
-    fn react(
-        &self,
-        target: &ReactionTarget,
-        emoji: &str,
-    ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
-
-    fn delete_for_everyone(
-        &self,
-        chat: &str,
-        id: &str,
-    ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
+/// Delete messages.
+#[async_trait]
+pub trait Deletions: Send + Sync {
+    async fn delete_for_everyone(&self, chat: &str, id: &str) -> Result<(), ChannelError>;
 
     /// Delete it on the other devices of this account.
-    fn delete_for_me(
+    async fn delete_for_me(
         &self,
         chat: &str,
         id: &str,
         from_me: bool,
         sender: Option<&str>,
         ts: i64,
-    ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
+    ) -> Result<(), ChannelError>;
+}
 
+/// React to messages with emojis.
+#[async_trait]
+pub trait Reactions: Send + Sync {
+    /// React to a message with an emoji; an empty one removes the reaction.
+    async fn react(&self, target: &ReactionTarget, emoji: &str) -> Result<(), ChannelError>;
+}
+
+/// Say what was read.
+#[async_trait]
+pub trait ReadReceipts: Send + Sync {
     /// `sender` is needed in groups.
-    fn mark_read(
+    async fn mark_read(
         &self,
         chat: &str,
         sender: Option<&str>,
         ids: &[String],
-    ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
+    ) -> Result<(), ChannelError>;
+}
 
+/// Ask for older messages.
+#[async_trait]
+pub trait History: Send + Sync {
     /// Ask the phone to resend `count` messages older than `anchor`.
-    fn request_history(
+    async fn request_history(
         &self,
         chat: &str,
         anchor: &HistoryAnchor,
         count: i32,
-    ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
+    ) -> Result<(), ChannelError>;
+}
 
-    fn download(
-        &self,
-        media: &Media,
-    ) -> impl Future<Output = Result<Vec<u8>, DownloadError>> + Send;
-
-    /// Ask the phone to upload expired media again. Returns the media with its new location,
-    /// or an error for the user.
-    fn reupload(
-        &self,
-        expired: &ExpiredMedia<'_>,
-    ) -> impl Future<Output = Result<Media, WhatsAppError>> + Send;
-
+/// Who is online.
+#[async_trait]
+pub trait Presence: Send + Sync {
     /// Whether others see the user as online. Lasts until the connection ends.
-    fn set_online(&self, online: bool) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
+    async fn set_online(&self, online: bool) -> Result<(), ChannelError>;
 
     /// Whether WhatsApp tells us when this person comes online or leaves. It only does while the
     /// user is online too. Asking again gets their current state again.
-    fn set_following(
-        &self,
-        jid: &str,
-        following: bool,
-    ) -> impl Future<Output = Result<(), WhatsAppError>> + Send;
+    async fn set_following(&self, jid: &str, following: bool) -> Result<(), ChannelError>;
+}
 
-    fn profile_picture(
-        &self,
-        jid: &str,
-    ) -> impl Future<Output = Result<Option<Vec<u8>>, WhatsAppError>> + Send;
+/// Profile pictures.
+#[async_trait]
+pub trait Pictures: Send + Sync {
+    async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, ChannelError>;
 }
 
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
-pub struct WhatsAppError(pub String);
+pub struct ChannelError(pub String);
 
 #[derive(Debug, thiserror::Error)]
 pub enum DownloadError {

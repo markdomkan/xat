@@ -3,11 +3,11 @@
 use super::Avatar;
 use super::commands::Context;
 use super::opening;
-use super::ports::{DownloadError, ExpiredMedia, SavedPicture, WhatsApp};
+use super::ports::{Attachments, DownloadError, ExpiredMedia, Pictures, SavedPicture};
 use crate::domain::Media;
 use crate::texts::{TextKey, localized_with};
 
-pub async fn download(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str) {
+pub async fn download(cx: &Context, attachments: &dyn Attachments, chat: &str, id: &str) {
     let permit = cx.downloads.acquire().await;
     let (media, from_me, sender) = {
         let mut st = cx.state.lock().unwrap();
@@ -24,7 +24,7 @@ pub async fn download(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &s
         st.downloading.insert(id.to_string());
         found
     };
-    let data = match whatsapp.download(&media).await {
+    let data = match attachments.download(&media).await {
         Ok(data) => Ok(data),
         // Only an expired reference is worth a re-upload; other errors (network) are shown as is.
         Err(DownloadError::Expired(e)) => {
@@ -33,13 +33,22 @@ pub async fn download(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &s
             drop(permit);
             cx.state.lock().unwrap().asking_phone.insert(id.to_string());
             (cx.repaint)();
-            let fresh = reupload(cx, whatsapp, chat, id, &media, from_me, sender.as_deref()).await;
+            let fresh = reupload(
+                cx,
+                attachments,
+                chat,
+                id,
+                &media,
+                from_me,
+                sender.as_deref(),
+            )
+            .await;
             cx.state.lock().unwrap().asking_phone.remove(id);
             (cx.repaint)();
             match fresh {
                 Ok(fresh) => {
                     let _permit = cx.downloads.acquire().await;
-                    whatsapp
+                    attachments
                         .download(&fresh)
                         .await
                         .map_err(|e| localized_with(TextKey::DownloadFailed, e.to_string()))
@@ -78,7 +87,7 @@ pub async fn download(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &s
 /// Get a new location for expired media from the phone and store it, so later downloads use it.
 async fn reupload(
     cx: &Context,
-    whatsapp: &impl WhatsApp,
+    attachments: &dyn Attachments,
     chat: &str,
     id: &str,
     media: &Media,
@@ -94,7 +103,7 @@ async fn reupload(
         sender,
         media,
     };
-    let fresh = whatsapp
+    let fresh = attachments
         .reupload(&expired)
         .await
         .map_err(|e| e.to_string())?;
@@ -109,13 +118,13 @@ async fn reupload(
     Ok(fresh)
 }
 
-pub async fn fetch_picture(cx: &Context, whatsapp: &impl WhatsApp, jid: &str) {
+pub async fn fetch_picture(cx: &Context, pictures: &dyn Pictures, jid: &str) {
     let _permit = cx.pictures.acquire().await;
     let saved = cx.files.picture(jid);
     let path = match saved {
         SavedPicture::Recent(path) => Some(path),
         SavedPicture::NoPicture => None,
-        SavedPicture::Old(_) | SavedPicture::Unknown => match whatsapp.profile_picture(jid).await {
+        SavedPicture::Old(_) | SavedPicture::Unknown => match pictures.profile_picture(jid).await {
             Ok(jpeg) => cx
                 .files
                 .save_picture(jid, jpeg.as_deref())
@@ -139,7 +148,7 @@ pub async fn fetch_picture(cx: &Context, whatsapp: &impl WhatsApp, jid: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::fakes::{FakeWhatsApp, context};
+    use super::super::fakes::{FakeChannel, context};
     use super::*;
 
     const ANA: &str = "34600000001@s.whatsapp.net";
@@ -170,17 +179,17 @@ mod tests {
     #[tokio::test]
     async fn a_downloaded_file_is_kept() {
         let cx = with_photo("good");
-        download(&cx, &FakeWhatsApp::default(), ANA, "a").await;
+        download(&cx, &FakeChannel::default(), ANA, "a").await;
         assert_eq!(photo(&cx).local.as_deref(), Some("/files/a"));
         assert!(cx.state.lock().unwrap().downloading.is_empty());
     }
 
     #[tokio::test]
     async fn expired_media_is_asked_to_the_phone() {
-        let (cx, whatsapp) = (with_photo("expired"), FakeWhatsApp::default());
-        download(&cx, &whatsapp, ANA, "a").await;
+        let (cx, channel) = (with_photo("expired"), FakeChannel::default());
+        download(&cx, &channel, ANA, "a").await;
         assert_eq!(
-            whatsapp.calls(),
+            channel.calls(),
             ["download expired", "reupload a", "download good"]
         );
         assert_eq!(photo(&cx).local.as_deref(), Some("/files/a"));
@@ -191,9 +200,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_failed_download_is_reported_and_not_asked_to_the_phone() {
-        let (cx, whatsapp) = (with_photo("good"), FakeWhatsApp::offline());
-        download(&cx, &whatsapp, ANA, "a").await;
-        assert_eq!(whatsapp.calls(), ["download good"]);
+        let (cx, channel) = (with_photo("good"), FakeChannel::offline());
+        download(&cx, &channel, ANA, "a").await;
+        assert_eq!(channel.calls(), ["download good"]);
         let st = cx.state.lock().unwrap();
         assert!(st.failed.contains("a") && st.downloading.is_empty());
         assert_eq!(st.toast.as_deref(), Some("Download failed: offline"));
@@ -201,16 +210,16 @@ mod tests {
 
     #[tokio::test]
     async fn a_file_that_is_downloading_is_not_downloaded_twice() {
-        let (cx, whatsapp) = (with_photo("good"), FakeWhatsApp::default());
+        let (cx, channel) = (with_photo("good"), FakeChannel::default());
         cx.state.lock().unwrap().downloading.insert("a".into());
-        download(&cx, &whatsapp, ANA, "a").await;
-        assert!(whatsapp.calls().is_empty());
+        download(&cx, &channel, ANA, "a").await;
+        assert!(channel.calls().is_empty());
     }
 
     #[tokio::test]
     async fn a_profile_picture_is_fetched_when_none_is_saved() {
         let cx = context();
-        fetch_picture(&cx, &FakeWhatsApp::default(), ANA).await;
+        fetch_picture(&cx, &FakeChannel::default(), ANA).await;
         let found = cx.state.lock().unwrap().avatars[ANA].clone();
         assert_eq!(found, Avatar::Path(format!("/pictures/{ANA}")));
     }
@@ -218,8 +227,8 @@ mod tests {
     #[tokio::test]
     async fn an_old_picture_is_shown_when_whatsapp_does_not_answer() {
         let cx = context();
-        fetch_picture(&cx, &FakeWhatsApp::offline(), "old").await;
-        fetch_picture(&cx, &FakeWhatsApp::offline(), ANA).await;
+        fetch_picture(&cx, &FakeChannel::offline(), "old").await;
+        fetch_picture(&cx, &FakeChannel::offline(), ANA).await;
         let st = cx.state.lock().unwrap();
         assert_eq!(st.avatars["old"], Avatar::Path("/pictures/old".into()));
         assert_eq!(st.avatars[ANA], Avatar::None);
