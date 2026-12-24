@@ -180,12 +180,13 @@ impl AppState {
         }
     }
 
-    /// The user opened this chat. Returns whether it is another one than before.
-    pub fn open_chat(&mut self, jid: &str) -> bool {
-        if self.open_chat.as_deref() == Some(jid) {
+    /// The user opened this chat, or `None` if it is one of another channel. Returns whether that
+    /// changes what was open here.
+    pub fn open_chat(&mut self, jid: Option<&str>) -> bool {
+        if self.open_chat.as_deref() == jid {
             return false;
         }
-        self.open_chat = Some(jid.to_string());
+        self.open_chat = jid.map(Into::into);
         self.contact_online = false;
         true
     }
@@ -391,7 +392,7 @@ mod tests {
             foreground: true,
             ..state()
         };
-        assert!(st.open_chat(jid));
+        assert!(st.open_chat(Some(jid)));
         st
     }
 
@@ -402,7 +403,7 @@ mod tests {
         st.set_contact_online(ANA, true);
         assert!(st.is_online(ANA));
         // Opened again to read a new message.
-        assert!(!st.open_chat(ANA));
+        assert!(!st.open_chat(Some(ANA)));
         assert!(st.is_online(ANA));
         st.set_contact_online(ANA, false);
         assert!(!st.is_online(ANA));
@@ -414,10 +415,10 @@ mod tests {
         st.set_contact_online(BERTA, true);
         assert!(!st.is_online(ANA) && !st.is_online(BERTA));
         st.set_contact_online(ANA, true);
-        st.open_chat(BERTA);
+        st.open_chat(Some(BERTA));
         assert!(!st.is_online(ANA) && !st.is_online(BERTA));
         // Back to the first one: unknown until WhatsApp says it again.
-        st.open_chat(ANA);
+        st.open_chat(Some(ANA));
         assert!(!st.is_online(ANA));
     }
 

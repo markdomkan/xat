@@ -2,7 +2,7 @@
 //! it fetches the page, reads its Open Graph tags and attaches title, description and
 //! thumbnails to the message, so receivers never contact the site. Xat does the same.
 
-use super::storage::{media_dir, safe_name};
+use super::storage::{Folder, safe_name};
 use crate::application::ports::{Fetched, LinkPreviews, PreviewError};
 use crate::domain::absolute;
 use std::collections::HashMap;
@@ -24,17 +24,17 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-/// Reads the pages from this computer.
-pub struct WebPreviews;
+/// Reads the pages from this computer, and keeps their images in the folder of the channel.
+pub struct WebPreviews(pub Folder);
 
 impl LinkPreviews for WebPreviews {
     fn fetch(&self, link: &str) -> Result<Fetched, PreviewError> {
-        fetch(link).map_err(|e| PreviewError(e.to_string()))
+        fetch(link, &self.0).map_err(|e| PreviewError(e.to_string()))
     }
 }
 
 /// Fetch the page behind `matched` and build its preview.
-fn fetch(matched: &str) -> anyhow::Result<Fetched> {
+fn fetch(matched: &str, folder: &Folder) -> anyhow::Result<Fetched> {
     let agent = agent();
     let url = absolute(matched).replace(' ', "%20");
     let resp = agent
@@ -98,7 +98,7 @@ fn fetch(matched: &str) -> anyhow::Result<Fetched> {
         .map(|h| &h.0)
         .or(thumb.as_ref())
         .and_then(|bytes| {
-            let path = media_dir().join(format!(
+            let path = folder.media().join(format!(
                 "preview-{}.jpg",
                 safe_name(&format!("{:016x}", fnv(matched)))
             ));
@@ -394,6 +394,8 @@ mod live {
     #[test]
     #[ignore]
     fn fetch_real_pages() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = super::Folder::new(dir.path().into());
         for u in [
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             "https://github.com/jlucaso1/whatsapp-rust",
@@ -401,7 +403,7 @@ mod live {
             "https://es.wikipedia.org/wiki/Tortosa",
             "https://www.rust-lang.org",
         ] {
-            match super::fetch(u) {
+            match super::fetch(u, &folder) {
                 Ok(f) => println!(
                     "OK {u}\n  title={:?}\n  desc={:?}\n  thumb={:?} hq={:?} wide={}",
                     f.title,

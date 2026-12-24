@@ -139,7 +139,7 @@ mod tests {
     }
 
     async fn open(cx: &Context, channel: &FakeChannel, jid: &str) {
-        assert!(cx.state.lock().unwrap().open_chat(jid));
+        assert!(cx.state.lock().unwrap().open_chat(Some(jid)));
         follow_contact(cx, channel).await;
     }
 

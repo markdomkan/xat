@@ -51,6 +51,7 @@ flowchart LR
   win[Windows<br/>WinUI] --> ffi
 
   subgraph APP[Use cases]
+    accounts[accounts<br/>one for each channel]
     commands[commands<br/>runs what the user asks]
     messages[messages<br/>send, edit, delete]
     reactions[reactions<br/>react]
@@ -62,7 +63,8 @@ flowchart LR
     mentions[mentions<br/>suggest who to mention]
     state[state<br/>what the apps show]
   end
-  ffi --> commands & mentions & state
+  ffi --> accounts & mentions
+  accounts --> commands & state
   commands --> messages & reactions & reads & presence & history & media & previews
 
   subgraph PORTS[Ports: traits]
@@ -111,7 +113,7 @@ flowchart LR
   classDef incomings fill:#fcc2d7,stroke:#c2255c,color:#40091f
   classDef domains fill:#ffec99,stroke:#f08c00,color:#3a2a00,stroke-width:3px
   class mac,win,ffi apps
-  class commands,messages,reactions,reads,presence,history,media,previews,mentions,state usecases
+  class accounts,commands,messages,reactions,reads,presence,history,media,previews,mentions,state usecases
   class channel,optional,files,player,links,repo ports
   class whatsapp,simulated,disk,sound,web,sqlite adapters
   class incoming,notifications incomings

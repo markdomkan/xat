@@ -11,7 +11,7 @@ mod reupload;
 pub use self::ids::WhatsAppIds;
 
 use self::client::Account;
-use super::storage::{data_dir, remove_account_files};
+use super::storage::{Folder, data_dir};
 use crate::application::commands::{self, Command, Context};
 use crate::application::incoming::Incoming;
 use crate::application::presence;
@@ -26,6 +26,13 @@ use whatsapp_rust::prelude::*;
 /// Contacts stop seeing us online after a while unless we say it again. WhatsApp does not say how
 /// long that is, and other clients report as little as ten seconds.
 const ONLINE_EVERY: Duration = Duration::from_secs(10);
+
+pub const NAME: &str = "whatsapp";
+
+/// It was the first channel, so its files are not in a folder of their own.
+pub fn folder() -> Folder {
+    Folder::new(data_dir())
+}
 
 /// Connects on its own thread and runs the commands sent to it.
 pub fn spawn(cx: Context) -> mpsc::UnboundedSender<Command> {
@@ -53,7 +60,7 @@ async fn run(cx: Context, mut rx: mpsc::UnboundedReceiver<Command>) {
                 wipe_session().await;
                 // Only when the user asked for it: WhatsApp can end a session for other reasons.
                 if by == LogOut::ByUser {
-                    remove_account_files(&data_dir());
+                    folder().clear();
                 }
                 cx.receive(vec![Incoming::Starting]);
             }
@@ -79,7 +86,7 @@ fn disconnected(cx: &Context, reason: String) {
 
 /// The protocol store (device keys, sessions). The chats are apart, in `chats_db`.
 fn session_files() -> Vec<PathBuf> {
-    let dir = data_dir();
+    let folder = folder();
     [
         "whatsapp.db",
         "whatsapp.db-wal",
@@ -87,7 +94,7 @@ fn session_files() -> Vec<PathBuf> {
         "whatsapp.db-journal",
     ]
     .iter()
-    .map(|f| dir.join(f))
+    .map(|f| folder.file(f))
     .collect()
 }
 
@@ -115,7 +122,7 @@ enum LogOut {
 
 /// Runs one linked-device session.
 async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> End {
-    let db = data_dir().join("whatsapp.db");
+    let db = folder().file("whatsapp.db");
     let backend = match SqliteStore::new(db.to_string_lossy().as_ref()).await {
         Ok(b) => b,
         Err(e) => {

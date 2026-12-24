@@ -21,10 +21,10 @@ sealed class FakeCore : IWaCore
     public PlaybackState Now = new(null, false, 0, 0);
     public readonly List<string> Calls = [];
 
-    public CoreStatus Status() => CurrentStatus;
+    public AccountItem[] Accounts() => [new("whatsapp", CurrentStatus)];
     public string Version() => "1.2.3";
-    public void LogOut() => Calls.Add("log out");
-    public void NewQr() => Calls.Add("new qr");
+    public void LogOut(string channel) => Calls.Add($"log out of {channel}");
+    public void NewQr(string channel) => Calls.Add($"new qr for {channel}");
     public ChatItem[] Chats(string query) => [.. ChatList.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];
     public ChatHeader ChatHeader(string jid) => new(jid, "", null, false);
     public MessageItem[] Messages(string jid) => MessageList;
@@ -66,7 +66,7 @@ sealed class FakeCore : IWaCore
     public void SendFiles(string jid, string[] paths, string caption, MentionItem[] mentions, string? replyTo) =>
         Calls.Add($"files {string.Join(' ', paths)} caption {caption}, reply {replyTo ?? "-"}{Tagged(mentions)}");
     static string Tagged(MentionItem[] mentions) => string.Concat(mentions.Select(m => $" @{m.Jid}"));
-    public DraftLink? ComposerLink(string text, bool fetch) => text.Length == 0 ? null : Link;
+    public DraftLink? ComposerLink(string jid, string text, bool fetch) => text.Length == 0 ? null : Link;
     public void EditMessage(string jid, string id, string text, MentionItem[] mentions) => Calls.Add($"edit {id} {text}{Tagged(mentions)}");
     public void ToggleReaction(string jid, string id, string emoji) => Calls.Add($"react {id} {emoji}");
     public string[] QuickReactions() => ["👍", "🙏"];

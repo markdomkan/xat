@@ -6,10 +6,11 @@ use crate::adapters::files::DiskFiles;
 use crate::adapters::player::AudioPlayer;
 #[cfg(debug_assertions)]
 use crate::adapters::simulated;
-use crate::adapters::storage::data_dir;
+use crate::adapters::storage::Folder;
 use crate::adapters::web::WebPreviews;
 use crate::adapters::{audio, whatsapp};
-use crate::application::commands::{Command, Context, Notify, Shared};
+use crate::application::accounts::{self, Account};
+use crate::application::commands::{Command, Context, Notify};
 use crate::application::history;
 use crate::application::mentions;
 use crate::application::opening::{self, AfterDownload};
@@ -17,8 +18,8 @@ use crate::application::previews::{self, Preview};
 use crate::application::reactions;
 use crate::application::{AppState, Avatar, Status, keep_saved};
 use crate::domain::{
-    LinkPreview, Media, MediaKind, Mention, Msg, QUICK_REACTIONS, Quote, emoji_sections, encode,
-    group_reactions, media_label, person_color,
+    Chat, LinkPreview, Media, MediaKind, Mention, Msg, QUICK_REACTIONS, Quote, emoji_sections,
+    encode, group_reactions, media_label, person_color,
 };
 use crate::texts::{TextKey, localized, localized_with, shown};
 use std::collections::HashMap;
@@ -63,6 +64,16 @@ pub enum MediaType {
     Sticker,
 }
 
+/// The user's account in a channel.
+#[derive(uniffi::Record, Clone, PartialEq)]
+pub struct AccountItem {
+    /// Pass it back to log out or to ask for another QR code.
+    pub channel: String,
+    pub status: CoreStatus,
+}
+
+/// The `jid` of the chats and people that the core gives is to be passed back as it is: it also
+/// says which account they are from.
 #[derive(uniffi::Record, Clone)]
 pub struct ChatItem {
     pub jid: String,
@@ -74,7 +85,7 @@ pub struct ChatItem {
     pub is_group: bool,
 }
 
-#[derive(uniffi::Record, Clone)]
+#[derive(uniffi::Record, Clone, Default)]
 pub struct ChatHeader {
     pub name: String,
     pub subtitle: String,
@@ -300,8 +311,7 @@ enum Voice {
 
 #[derive(uniffi::Object)]
 pub struct WaCore {
-    state: Shared,
-    tx: UnboundedSender<Command>,
+    accounts: Vec<Account>,
     player: Arc<AudioPlayer>,
     notify: Notify,
     voice: Mutex<Option<Voice>>,
@@ -319,6 +329,48 @@ fn kind(k: MediaKind) -> MediaType {
         MediaKind::Document => MediaType::Document,
         MediaKind::Sticker => MediaType::Sticker,
     }
+}
+
+fn status(st: &AppState) -> CoreStatus {
+    match &st.status {
+        Status::Starting => CoreStatus::Starting,
+        Status::Qr { code, expires_at } => CoreStatus::Qr {
+            code: code.clone(),
+            expires_at: *expires_at,
+        },
+        Status::QrExpired => CoreStatus::QrExpired,
+        Status::Syncing => CoreStatus::Syncing,
+        Status::Connected => CoreStatus::Connected,
+        Status::Disconnected(m) => CoreStatus::Disconnected { message: m.clone() },
+        Status::LoggedOut => CoreStatus::LoggedOut,
+    }
+}
+
+/// The chats of an account whose name has `query`, in lower case, and when each was last active.
+fn chat_items(account: &Account, query: &str) -> Vec<(i64, ChatItem)> {
+    let st = account.state();
+    let item = |c: &Chat| {
+        let name = st.data.display_name(&c.jid);
+        if !name.to_lowercase().contains(query) {
+            return None;
+        }
+        let last = c.messages.last();
+        let item = ChatItem {
+            jid: account.key(&c.jid),
+            preview: last.map(|m| st.data.named(m).summary()).unwrap_or_default(),
+            last_ts: last.map_or(c.last_ts, |m| m.ts),
+            unread: c.unread,
+            avatar_path: avatar(&st, &c.jid),
+            is_group: st.data.is_group(&c.jid),
+            name,
+        };
+        Some((c.last_ts, item))
+    };
+    st.data
+        .sorted_chats()
+        .into_iter()
+        .filter_map(item)
+        .collect()
 }
 
 fn avatar(st: &AppState, jid: &str) -> Option<String> {
@@ -419,26 +471,76 @@ fn reaction_items(st: &AppState, m: &Msg) -> Vec<ReactionItem> {
         .collect()
 }
 
+fn whatsapp() -> Setup {
+    let folder = whatsapp::folder();
+    let chats = ChatsDb::new(folder.file("chats-whatsapp.db"), folder.file("chats.json"));
+    Setup {
+        channel: whatsapp::NAME,
+        state: AppState::load(Arc::new(chats), &whatsapp::WhatsAppIds),
+        folder,
+        connect: whatsapp::spawn,
+    }
+}
+
+#[cfg(debug_assertions)]
+fn simulated() -> Setup {
+    let mut state = AppState::default();
+    state.data.ids = &simulated::SimulatedIds;
+    Setup {
+        channel: simulated::NAME,
+        state,
+        folder: simulated::folder(),
+        connect: simulated::spawn,
+    }
+}
+
+/// What it takes to start an account.
+struct Setup {
+    channel: &'static str,
+    state: AppState,
+    folder: Folder,
+    connect: fn(Context) -> UnboundedSender<Command>,
+}
+
+/// The text as it is sent and the people it mentions, from what the composer says.
+fn encode_mentions(
+    account: &Account,
+    text: &str,
+    mentions: Vec<MentionItem>,
+) -> (String, Vec<String>) {
+    let ids = account.state().data.ids;
+    let picked: Vec<Mention> = mentions
+        .into_iter()
+        .map(|m| Mention {
+            tag: ids.tag(&m.jid).to_string(),
+            jid: m.jid,
+            name: m.name,
+        })
+        .collect();
+    encode(text.trim(), &picked)
+}
+
 impl WaCore {
-    /// `connect` starts the channel.
-    fn start(
-        state: AppState,
-        notify: Notify,
-        connect: impl FnOnce(Context) -> UnboundedSender<Command>,
-    ) -> Arc<Self> {
-        let state: Shared = Arc::new(Mutex::new(state));
-        keep_saved(state.clone());
+    fn start(notify: Notify, setups: Vec<Setup>) -> Arc<Self> {
         let player = Arc::new(AudioPlayer::start(notify.clone()));
-        let tx = connect(Context::new(
-            state.clone(),
-            Arc::new(WebPreviews),
-            Arc::new(DiskFiles),
-            player.clone(),
-            notify.clone(),
-        ));
+        let start = |setup: Setup| {
+            let state = Arc::new(Mutex::new(setup.state));
+            keep_saved(state.clone());
+            let commands = (setup.connect)(Context::new(
+                state.clone(),
+                Arc::new(WebPreviews(setup.folder.clone())),
+                Arc::new(DiskFiles(setup.folder)),
+                player.clone(),
+                notify.clone(),
+            ));
+            Account {
+                channel: setup.channel,
+                state,
+                commands,
+            }
+        };
         Arc::new(Self {
-            state,
-            tx,
+            accounts: setups.into_iter().map(start).collect(),
             player,
             notify,
             voice: Mutex::new(None),
@@ -446,32 +548,30 @@ impl WaCore {
         })
     }
 
-    fn with_file(&self, chat: String, id: String, what: AfterDownload) {
-        let mut st = self.state.lock().unwrap();
-        let download = opening::request(&mut st, self.player.as_ref(), &chat, &id, what);
-        drop(st);
+    /// The account of a chat or a person, and their id in its channel.
+    fn find<'a>(&'a self, jid: &'a str) -> Option<(&'a Account, &'a str)> {
+        accounts::find(&self.accounts, jid)
+    }
+
+    fn account(&self, channel: &str) -> Option<&Account> {
+        self.accounts.iter().find(|a| a.channel == channel)
+    }
+
+    fn with_file(&self, jid: &str, id: String, what: AfterDownload) {
+        let Some((account, chat)) = self.find(jid) else {
+            return;
+        };
+        let player = self.player.as_ref();
+        let download = opening::request(&mut account.state(), player, chat, &id, what);
         if download {
-            let _ = self.tx.send(Command::Download { chat, id });
+            let chat = chat.to_string();
+            account.send(Command::Download { chat, id });
         }
         (self.notify)();
     }
 
     fn is_playing(&self, id: &str) -> bool {
         self.player.now().id.as_deref() == Some(id)
-    }
-
-    /// The text as it is sent and the people it mentions, from what the composer says.
-    fn encode_mentions(&self, text: &str, mentions: Vec<MentionItem>) -> (String, Vec<String>) {
-        let ids = self.state.lock().unwrap().data.ids;
-        let picked: Vec<Mention> = mentions
-            .into_iter()
-            .map(|m| Mention {
-                tag: ids.tag(&m.jid).to_string(),
-                jid: m.jid,
-                name: m.name,
-            })
-            .collect();
-        encode(text.trim(), &picked)
     }
 
     fn waveform(&self, id: &str, md: &Media) -> Vec<u8> {
@@ -505,20 +605,10 @@ impl WaCore {
         let listener: Arc<dyn CoreListener> = Arc::from(listener);
         let notify: Notify = Arc::new(move || listener.on_change());
         #[cfg(debug_assertions)]
-        if let Ok(features) = std::env::var("XAT_SIMULATED") {
-            let mut state = AppState::default();
-            state.data.ids = &simulated::SimulatedIds;
-            return Self::start(state, notify, |cx| simulated::spawn(cx, features));
+        if std::env::var_os("XAT_SIMULATED").is_some() {
+            return Self::start(notify, vec![simulated()]);
         }
-        let dir = data_dir();
-        let state = AppState::load(
-            Arc::new(ChatsDb::new(
-                dir.join("chats-whatsapp.db"),
-                dir.join("chats.json"),
-            )),
-            &whatsapp::WhatsAppIds,
-        );
-        Self::start(state, notify, whatsapp::spawn)
+        Self::start(notify, vec![whatsapp()])
     }
 
     /// Version of Xat, the same in both apps.
@@ -526,72 +616,56 @@ impl WaCore {
         env!("CARGO_PKG_VERSION").to_string()
     }
 
-    /// Unlink this computer and delete what it keeps of the account. The status goes to
-    /// `LoggedOut` and then shows a new QR code.
-    pub fn log_out(&self) {
-        let _ = self.tx.send(Command::LogOut);
+    pub fn accounts(&self) -> Vec<AccountItem> {
+        self.accounts
+            .iter()
+            .map(|account| AccountItem {
+                channel: account.channel.to_string(),
+                status: status(&account.state()),
+            })
+            .collect()
     }
 
-    pub fn status(&self) -> CoreStatus {
-        match &self.state.lock().unwrap().status {
-            Status::Starting => CoreStatus::Starting,
-            Status::Qr { code, expires_at } => CoreStatus::Qr {
-                code: code.clone(),
-                expires_at: *expires_at,
-            },
-            Status::QrExpired => CoreStatus::QrExpired,
-            Status::Syncing => CoreStatus::Syncing,
-            Status::Connected => CoreStatus::Connected,
-            Status::Disconnected(m) => CoreStatus::Disconnected { message: m.clone() },
-            Status::LoggedOut => CoreStatus::LoggedOut,
+    /// Unlink this computer from an account and delete what it keeps of it. Its status goes to
+    /// `LoggedOut` and then shows a new QR code.
+    pub fn log_out(&self, channel: String) {
+        if let Some(account) = self.account(&channel) {
+            account.send(Command::LogOut);
         }
     }
 
     /// Connect again for new pairing codes, after the last ones expired.
-    pub fn new_qr(&self) {
-        if self.state.lock().unwrap().restart_pairing() {
-            let _ = self.tx.send(Command::NewQr);
+    pub fn new_qr(&self, channel: String) {
+        if let Some(account) = self.account(&channel)
+            && account.state().restart_pairing()
+        {
+            account.send(Command::NewQr);
             (self.notify)();
         }
     }
 
     /// Chats sorted by recent activity, filtered by `query` (case-insensitive name match).
     pub fn chats(&self, query: String) -> Vec<ChatItem> {
-        let st = self.state.lock().unwrap();
-        let q = query.to_lowercase();
-        st.data
-            .sorted_chats()
-            .into_iter()
-            .filter_map(|c| {
-                let name = st.data.display_name(&c.jid);
-                if !q.is_empty() && !name.to_lowercase().contains(&q) {
-                    return None;
-                }
-                Some(ChatItem {
-                    jid: c.jid.clone(),
-                    preview: c
-                        .messages
-                        .last()
-                        .map(|m| st.data.named(m).summary())
-                        .unwrap_or_default(),
-                    last_ts: c.messages.last().map(|m| m.ts).unwrap_or(c.last_ts),
-                    unread: c.unread,
-                    avatar_path: avatar(&st, &c.jid),
-                    is_group: st.data.is_group(&c.jid),
-                    name,
-                })
-            })
-            .collect()
+        let query = query.to_lowercase();
+        let all = self.accounts.iter();
+        let mut chats: Vec<_> = all.flat_map(|a| chat_items(a, &query)).collect();
+        chats.sort_by_key(|(active, _)| std::cmp::Reverse(*active));
+        chats.into_iter().map(|(_, chat)| chat).collect()
     }
 
     pub fn chat_header(&self, jid: String) -> ChatHeader {
-        let st = self.state.lock().unwrap();
-        header(&st, &jid)
+        let found = self.find(&jid);
+        found.map_or_else(ChatHeader::default, |(account, jid)| {
+            header(&account.state(), jid)
+        })
     }
 
     pub fn messages(&self, jid: String) -> Vec<MessageItem> {
-        let st = self.state.lock().unwrap();
-        let Some(chat) = st.data.chats.get(&jid) else {
+        let Some((account, jid)) = self.find(&jid) else {
+            return vec![];
+        };
+        let st = account.state();
+        let Some(chat) = st.data.chats.get(jid) else {
             return vec![];
         };
         let now = st.now();
@@ -600,18 +674,18 @@ impl WaCore {
             .iter()
             .map(|m| {
                 let sent = m.has_server_id();
-                let sender_jid = (st.data.is_group(&jid) && !m.from_me)
+                let sender_jid = (st.data.is_group(jid) && !m.from_me)
                     .then(|| m.sender_jid.as_deref().map(|s| st.data.canonical(s)))
                     .flatten();
                 let sender_name =
-                    (st.data.is_group(&jid) && !m.from_me).then(|| st.data.sender_name(m));
+                    (st.data.is_group(jid) && !m.from_me).then(|| st.data.sender_name(m));
                 let color_key = sender_jid.as_deref().or(sender_name.as_deref());
                 let named = st.data.named(m);
                 let mentions = st.data.mentioned(&m.mentions);
                 MessageItem {
-                    sender_color: person_color(color_key.unwrap_or(&jid)),
+                    sender_color: person_color(color_key.unwrap_or(jid)),
                     sender_avatar_path: sender_jid.as_deref().and_then(|s| avatar(&st, s)),
-                    sender_jid,
+                    sender_jid: sender_jid.map(|s| account.key(&s)),
                     id: m.id.clone(),
                     from_me: m.from_me,
                     sender_name,
@@ -651,7 +725,7 @@ impl WaCore {
                     quote: if m.deleted {
                         None
                     } else {
-                        m.quote.as_ref().map(|q| quote_item(&st, &jid, q))
+                        m.quote.as_ref().map(|q| quote_item(&st, jid, q))
                     },
                     link: if m.deleted {
                         None
@@ -667,59 +741,82 @@ impl WaCore {
 
     /// The user has this chat on screen: mark it as read, and follow whether its contact is online.
     pub fn open_chat(&self, jid: String) {
-        let mut st = self.state.lock().unwrap();
-        for (anchor, count) in history::to_repair(&mut st, &jid) {
-            let _ = self.tx.send(Command::FetchHistory {
-                chat: jid.clone(),
+        let Some((opened, jid)) = self.find(&jid) else {
+            return;
+        };
+        for account in &self.accounts {
+            let here = (account.channel == opened.channel).then_some(jid);
+            if account.state().open_chat(here) {
+                account.send(Command::FollowContact);
+            }
+        }
+        let chat = jid.to_string();
+        let mut st = opened.state();
+        for (anchor, count) in history::to_repair(&mut st, jid) {
+            let chat = chat.clone();
+            opened.send(Command::FetchHistory {
+                chat,
                 anchor,
                 count,
             });
         }
-        if st.open_chat(&jid) {
-            let _ = self.tx.send(Command::FollowContact);
-        }
-        if let Some(ids) = st.read_chat(&jid) {
-            let _ = self.tx.send(Command::MarkRead { chat: jid, ids });
+        if let Some(ids) = st.read_chat(jid) {
+            opened.send(Command::MarkRead { chat, ids });
         }
     }
 
     /// Xat came to the front, or left it: others see the user online only while it is there.
     pub fn set_foreground(&self, foreground: bool) {
-        let mut st = self.state.lock().unwrap();
-        if st.foreground != foreground {
-            st.foreground = foreground;
-            st.forget_contact_online();
-            let _ = self.tx.send(Command::AnnouncePresence);
-            drop(st);
+        let mut changed = false;
+        for account in &self.accounts {
+            let mut st = account.state();
+            if st.foreground != foreground {
+                changed = true;
+                st.foreground = foreground;
+                st.forget_contact_online();
+                account.send(Command::AnnouncePresence);
+            }
+        }
+        if changed {
             // The app opens its chat again, so what arrived meanwhile is read now.
             (self.notify)();
         }
     }
 
     pub fn request_avatar(&self, jid: String) {
-        let mut st = self.state.lock().unwrap();
+        let Some((account, jid)) = self.find(&jid) else {
+            return;
+        };
+        let jid = jid.to_string();
+        let mut st = account.state();
         if !st.avatars.contains_key(&jid) {
             st.avatars.insert(jid.clone(), Avatar::Loading);
-            let _ = self.tx.send(Command::FetchAvatar { jid });
+            account.send(Command::FetchAvatar { jid });
         }
     }
 
     /// The message is on screen: pictures and stickers download by themselves.
     pub fn message_seen(&self, jid: String, id: String) {
-        if opening::downloads_when_seen(&self.state.lock().unwrap(), &jid, &id) {
-            let _ = self.tx.send(Command::Download { chat: jid, id });
+        if let Some((account, chat)) = self.find(&jid)
+            && opening::downloads_when_seen(&account.state(), chat, &id)
+        {
+            let chat = chat.to_string();
+            account.send(Command::Download { chat, id });
         }
     }
 
     /// Open the file of a message, downloading it first if needed. When it is ready,
     /// `take_files_to_open` returns it.
     pub fn open_file(&self, jid: String, id: String) {
-        self.with_file(jid, id, AfterDownload::Open);
+        self.with_file(&jid, id, AfterDownload::Open);
     }
 
     /// Files of this chat that are ready for the app to open, once.
     pub fn take_files_to_open(&self, jid: String) -> Vec<FileItem> {
-        opening::take_files(&mut self.state.lock().unwrap(), &jid)
+        let Some((account, chat)) = self.find(&jid) else {
+            return vec![];
+        };
+        opening::take_files(&mut account.state(), chat)
             .into_iter()
             .map(|f| FileItem {
                 path: f.path,
@@ -735,8 +832,9 @@ impl WaCore {
         text: String,
         cursor: u32,
     ) -> Option<MentionSuggestions> {
-        let st = self.state.lock().unwrap();
-        let (at, people) = mentions::suggestions(&st, &jid, &text, cursor as usize)?;
+        let (account, chat) = self.find(&jid)?;
+        let st = account.state();
+        let (at, people) = mentions::suggestions(&st, chat, &text, cursor as usize)?;
         Some(MentionSuggestions {
             start: at as u32,
             people: people
@@ -744,7 +842,7 @@ impl WaCore {
                 .map(|c| MentionCandidate {
                     color: person_color(&c.person),
                     avatar_path: avatar(&st, &c.person),
-                    avatar_jid: c.person,
+                    avatar_jid: account.key(&c.person),
                     jid: c.jid,
                     name: c.name,
                     number: c.number,
@@ -763,10 +861,13 @@ impl WaCore {
         reply_to: Option<String>,
         link_preview: bool,
     ) {
-        let (text, mentions) = self.encode_mentions(&text, mentions);
+        let Some((account, chat)) = self.find(&jid) else {
+            return;
+        };
+        let (text, mentions) = encode_mentions(account, &text, mentions);
         if !text.is_empty() {
-            let _ = self.tx.send(Command::Send {
-                chat: jid,
+            account.send(Command::Send {
+                chat: chat.to_string(),
                 text,
                 mentions,
                 reply_to,
@@ -775,14 +876,15 @@ impl WaCore {
         }
     }
 
-    /// Preview card for the first link in a draft. With `fetch`, starts building it when it
+    /// Preview card for the first link in a draft for this chat. With `fetch`, starts building it when it
     /// is new (call that after a pause in typing, not on every key); without, only reports
     /// what is known. `None` when there is no link or the page has nothing to show.
-    pub fn composer_link(&self, text: String, fetch: bool) -> Option<DraftLink> {
+    pub fn composer_link(&self, jid: String, text: String, fetch: bool) -> Option<DraftLink> {
+        let (account, _) = self.find(&jid)?;
         let link = crate::domain::first_link(&text)?.to_string();
-        let mut st = self.state.lock().unwrap();
+        let mut st = account.state();
         if fetch && previews::claim(&mut st, &link) {
-            let _ = self.tx.send(Command::FetchPreview { link: link.clone() });
+            account.send(Command::FetchPreview { link: link.clone() });
         }
         match st.previews.get(&link)? {
             Preview::Loading => Some(DraftLink {
@@ -817,11 +919,14 @@ impl WaCore {
         mentions: Vec<MentionItem>,
         reply_to: Option<String>,
     ) {
-        let (mut caption, mut mentions) = self.encode_mentions(&caption, mentions);
+        let Some((account, chat)) = self.find(&jid) else {
+            return;
+        };
+        let (mut caption, mut mentions) = encode_mentions(account, &caption, mentions);
         let mut reply_to = reply_to;
         for p in paths {
-            let _ = self.tx.send(Command::SendFile {
-                chat: jid.clone(),
+            account.send(Command::SendFile {
+                chat: chat.to_string(),
                 path: PathBuf::from(p),
                 caption: std::mem::take(&mut caption),
                 mentions: std::mem::take(&mut mentions),
@@ -831,10 +936,13 @@ impl WaCore {
     }
 
     pub fn edit_message(&self, jid: String, id: String, text: String, mentions: Vec<MentionItem>) {
-        let (text, mentions) = self.encode_mentions(&text, mentions);
+        let Some((account, chat)) = self.find(&jid) else {
+            return;
+        };
+        let (text, mentions) = encode_mentions(account, &text, mentions);
         if !text.is_empty() {
-            let _ = self.tx.send(Command::Edit {
-                chat: jid,
+            account.send(Command::Edit {
+                chat: chat.to_string(),
                 id,
                 text,
                 mentions,
@@ -844,9 +952,11 @@ impl WaCore {
 
     /// React to a message, or remove our reaction if it already is that emoji.
     pub fn toggle_reaction(&self, jid: String, id: String, emoji: String) {
-        let changed = reactions::toggle(&mut self.state.lock().unwrap(), &jid, &id, &emoji);
-        if changed {
-            let _ = self.tx.send(Command::React { chat: jid, id });
+        if let Some((account, chat)) = self.find(&jid)
+            && reactions::toggle(&mut account.state(), chat, &id, &emoji)
+        {
+            let chat = chat.to_string();
+            account.send(Command::React { chat, id });
             (self.notify)();
         }
     }
@@ -875,23 +985,24 @@ impl WaCore {
     }
 
     pub fn delete_for_everyone(&self, jid: String, id: String) {
-        let _ = self.tx.send(Command::DeleteForEveryone { chat: jid, id });
+        if let Some((account, chat)) = self.find(&jid) {
+            let chat = chat.to_string();
+            account.send(Command::DeleteForEveryone { chat, id });
+        }
     }
 
     pub fn delete_for_me(&self, jid: String, id: String) {
-        let info = {
-            let mut st = self.state.lock().unwrap();
-            st.data
-                .find_msg_mut(&jid, &id)
-                .map(|m| (m.from_me, m.sender_jid.clone(), m.ts))
+        let Some((account, chat)) = self.find(&jid) else {
+            return;
         };
-        if let Some((from_me, sender, ts)) = info {
-            let _ = self.tx.send(Command::DeleteForMe {
-                chat: jid,
+        let st = account.state();
+        if let Some(m) = st.data.find_msg(chat, &id) {
+            account.send(Command::DeleteForMe {
+                chat: chat.to_string(),
+                from_me: m.from_me,
+                sender: m.sender_jid.clone(),
+                ts: m.ts,
                 id,
-                from_me,
-                sender,
-                ts,
             });
         }
     }
@@ -899,26 +1010,26 @@ impl WaCore {
     /// Messages to tell the user about, and chats whose notifications are no longer needed, once.
     /// The core decides which: only new ones, while Xat is not in front, of chats not muted.
     pub fn take_notifications(&self) -> NotificationChanges {
-        let pending = std::mem::take(&mut self.state.lock().unwrap().notifications);
-        NotificationChanges {
-            remove: pending.read,
-            show: pending
-                .show
-                .into_iter()
-                .map(|n| NotificationItem {
-                    jid: n.chat,
-                    id: n.id,
-                    chat_name: n.chat_name,
-                    sender: n.sender,
-                    text: n.text,
-                })
-                .collect(),
+        let mut changes = NotificationChanges::default();
+        for account in &self.accounts {
+            let pending = std::mem::take(&mut account.state().notifications);
+            let read = pending.read.iter().map(|chat| account.key(chat));
+            changes.remove.extend(read);
+            let show = pending.show.into_iter().map(|n| NotificationItem {
+                jid: account.key(&n.chat),
+                id: n.id,
+                chat_name: n.chat_name,
+                sender: n.sender,
+                text: n.text,
+            });
+            changes.show.extend(show);
         }
+        changes
     }
 
     /// Error or info message for the UI to show once.
     pub fn take_toast(&self) -> Option<String> {
-        self.state.lock().unwrap().toast.take()
+        self.accounts.iter().find_map(|a| a.state().toast.take())
     }
 
     // ── Playback ──────────────────────────────────────────────────────────
@@ -929,7 +1040,7 @@ impl WaCore {
         if self.is_playing(&id) {
             self.player.toggle_pause();
         } else {
-            self.with_file(jid, id, AfterDownload::Play { from: 0.0 });
+            self.with_file(&jid, id, AfterDownload::Play { from: 0.0 });
         }
     }
 
@@ -942,7 +1053,7 @@ impl WaCore {
             }
         } else {
             let from = fraction as f32;
-            self.with_file(jid, id, AfterDownload::Play { from });
+            self.with_file(&jid, id, AfterDownload::Play { from });
         }
     }
 
@@ -1030,11 +1141,12 @@ impl WaCore {
 
     pub fn voice_send(&self, jid: String, reply_to: Option<String>) -> Option<String> {
         self.player.stop();
+        let (account, chat) = self.find(&jid)?;
         let v = self.voice.lock().unwrap().take()?;
         match merge(v) {
             Ok((samples, rate)) if samples.len() > rate as usize / 2 => {
-                let _ = self.tx.send(Command::SendVoice {
-                    chat: jid,
+                account.send(Command::SendVoice {
+                    chat: chat.to_string(),
                     samples,
                     rate,
                     reply_to,
@@ -1070,7 +1182,9 @@ impl WaCore {
     }
 
     pub fn save(&self) {
-        self.state.lock().unwrap().save();
+        for account in &self.accounts {
+            account.state().save();
+        }
     }
 }
 
@@ -1108,6 +1222,69 @@ mod tests {
             .unwrap()
     }
 
+    /// Two channels with the same people in them.
+    fn two_accounts() -> (tempfile::TempDir, Arc<WaCore>) {
+        let dir = tempfile::tempdir().unwrap();
+        let setup = |channel| Setup {
+            channel,
+            folder: Folder::new(dir.path().join(channel)),
+            ..simulated()
+        };
+        let core = WaCore::start(Arc::new(|| {}), vec![setup("one"), setup("two")]);
+        until(|| core.chats(String::new()).len() == 4);
+        (dir, core)
+    }
+
+    fn until(done: impl Fn() -> bool) {
+        for _ in 0..500 {
+            if done() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("not in time");
+    }
+
+    #[test]
+    fn a_message_goes_to_the_account_of_its_chat() {
+        let (_dir, core) = two_accounts();
+        core.send_text("two/ana".into(), "hi".into(), vec![], None, false);
+        until(|| core.messages("two/ana".into()).len() == 3);
+        assert_eq!(core.messages("one/ana".into()).len(), 1);
+        assert_eq!(core.chats("ana".into()).len(), 2);
+        assert!(core.messages("three/ana".into()).is_empty());
+    }
+
+    #[test]
+    fn only_one_chat_is_open_in_all_the_accounts() {
+        let (_dir, core) = two_accounts();
+        core.set_foreground(true);
+        core.open_chat("one/ana".into());
+        core.open_chat("two/ana".into());
+        let follows = |i: usize| core.accounts[i].state().contact_to_follow();
+        assert_eq!((follows(0), follows(1)), (None, Some("ana".into())));
+        let unread = |jid: &str| {
+            let chats = core.chats(String::new());
+            chats.iter().find(|c| c.jid == jid).unwrap().unread
+        };
+        assert_eq!((unread("one/ana"), unread("two/ana")), (0, 0));
+        assert_eq!(unread("one/group-dinner"), 1);
+    }
+
+    #[test]
+    fn logging_out_of_one_account_leaves_the_others() {
+        let (_dir, core) = two_accounts();
+        for chat in ["one/ana", "two/ana"] {
+            core.send_text(chat.into(), "hi".into(), vec![], None, false);
+            until(|| core.messages(chat.into()).len() == 3);
+        }
+        core.log_out("one".into());
+        until(|| core.messages("one/ana".into()).len() == 1);
+        assert_eq!(core.messages("two/ana".into()).len(), 3);
+        let connected = |a: &AccountItem| a.status == CoreStatus::Connected;
+        until(|| core.accounts().iter().all(connected));
+    }
+
     #[test]
     fn a_link_shows_its_host() {
         let link = |url: &str| {
@@ -1133,7 +1310,7 @@ mod tests {
         let mut st = state();
         st.status = Status::Connected;
         st.foreground = true;
-        st.open_chat(ANA);
+        st.open_chat(Some(ANA));
         let subtitle = |st: &AppState| header(st, ANA).subtitle;
         // Without a name, the number is already the title.
         assert_eq!(subtitle(&st), "");
