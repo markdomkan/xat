@@ -494,7 +494,7 @@ public sealed partial class MainWindow : Window
 
     void OnDragOver(object sender, DragEventArgs e)
     {
-        if (!Model.HasSelection || Model.IsSettingsOpen || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        if (!Model.Composer.CanAttach || !Model.HasSelection || Model.IsSettingsOpen || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.DragUIOverride.Caption = Texts.T(TextKey.Attach);
         DropHint.Visibility = Visibility.Visible;

@@ -15,6 +15,7 @@ public class ComposerViewModelTests
     {
         composer = new(core);
         composer.Open(Ana);
+        composer.TakesFiles = true;
     }
 
     [TestMethod]
@@ -26,6 +27,14 @@ public class ComposerViewModelTests
         CollectionAssert.AreEqual(new[] { $"text one\ntwo to {Ana}, reply a, preview True" }, core.Calls);
         Assert.AreEqual("", composer.Draft);
         Assert.IsFalse(composer.IsReplying);
+    }
+
+    [TestMethod]
+    public void OnlyTextWhereTheChatTakesNoFiles()
+    {
+        composer.TakesFiles = false;
+        composer.Attach(["/a.jpg"]);
+        Assert.IsFalse(composer.CanAttach || composer.CanRecord || composer.HasAttachments);
     }
 
     [TestMethod]

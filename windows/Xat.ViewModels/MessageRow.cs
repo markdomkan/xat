@@ -13,7 +13,7 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
     public MessageItem Item { get; } = item;
     public bool FirstOfDay { get; } = firstOfDay;
     public string Id => Item.Id;
-    public bool CanReply => !Item.Deleted && !Item.Sending;
+    public bool CanReply => Item.CanReply;
 
     /// Whether this row already shows `fresh`. Records compare by value except for arrays, which
     /// compare by reference: plain `Equals` is never true because of the reactions and the waveform.

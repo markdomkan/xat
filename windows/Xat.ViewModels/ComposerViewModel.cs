@@ -42,6 +42,11 @@ public sealed partial class ComposerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsEditing), nameof(CanAttach), nameof(EditedText), nameof(CanSend), nameof(CanRecord))]
     public partial MessageItem? Editing { get; private set; }
 
+    /// Whether files and voice messages can be sent to this chat.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAttach), nameof(CanRecord))]
+    public partial bool TakesFiles { get; set; }
+
     /// The message the next text, file or voice note answers.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsReplying), nameof(ReplySummary), nameof(Placeholder))]
@@ -91,13 +96,13 @@ public sealed partial class ComposerViewModel : ObservableObject
     public event Action<int>? CursorMoved;
 
     public bool IsEditing => Editing != null;
-    public bool CanAttach => !IsEditing;
+    public bool CanAttach => TakesFiles && !IsEditing;
     public string EditedText => Editing?.Text ?? "";
     public bool IsReplying => ReplyingTo != null;
     public string ReplySummary => ReplyingTo?.Summary ?? "";
     public bool HasAttachments => Attachments.Count > 0;
     public bool CanSend => Draft.Trim().Length > 0 || HasAttachments || IsEditing;
-    public bool CanRecord => !CanSend;
+    public bool CanRecord => TakesFiles && !CanSend;
     public string Placeholder => HasAttachments ? Texts.T(TextKey.AddCaption) : IsReplying ? Texts.T(TextKey.Reply) : Texts.T(TextKey.MessagePlaceholder);
 
     public bool HasLink => DraftLink != null;
@@ -183,7 +188,7 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public void Attach(IEnumerable<string> paths)
     {
-        if (chat == null || IsEditing) return;
+        if (chat == null || !CanAttach) return;
         foreach (var path in paths)
             if (path.Length > 0 && !Attachments.Contains(path)) Attachments.Add(path);
     }

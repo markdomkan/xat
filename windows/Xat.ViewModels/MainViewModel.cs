@@ -117,6 +117,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
         if (Selected != null)
         {
             Header = core.ChatHeader(Selected);
+            Composer.TakesFiles = Header.CanAttach;
             SyncMessages(core.Messages(Selected), Header.IsGroup);
             // Viewing the chat: keep it marked as read (the core waits until Xat is in front).
             if (Chats.FirstOrDefault(c => c.Jid == Selected)?.HasUnread == true) core.OpenChat(Selected);
