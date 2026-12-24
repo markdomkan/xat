@@ -143,6 +143,9 @@ impl Chats {
 
     /// `alias` and `id` are the same person. What was under the alias moves to the other one.
     pub fn add_alias(&mut self, alias: &str, id: &str) {
+        if self.aliases.get(alias).is_some_and(|known| known == id) {
+            return;
+        }
         self.aliases.insert(alias.to_string(), id.to_string());
         if let Some(old) = self.chats.remove(alias) {
             let chat = self.chat_mut(id);

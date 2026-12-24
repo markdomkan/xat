@@ -7,15 +7,15 @@ use crate::adapters::storage::JsonChats;
 use crate::adapters::web::WebPreviews;
 use crate::adapters::{audio, whatsapp};
 use crate::application::commands::{Command, Context, Notify, Shared};
+use crate::application::history;
 use crate::application::mentions;
 use crate::application::opening::{self, AfterDownload};
-use crate::application::ports::HistoryAnchor;
 use crate::application::previews::{self, Preview};
 use crate::application::reactions;
 use crate::application::{AppState, Avatar, Status};
 use crate::domain::{
     LinkPreview, Media, MediaKind, Mention, Msg, QUICK_REACTIONS, Quote, emoji_sections, encode,
-    group_reactions, is_media_placeholder, media_label, person_color,
+    group_reactions, media_label, person_color,
 };
 use crate::texts::{TextKey, localized, localized_with, shown};
 use std::collections::HashMap;
@@ -304,8 +304,6 @@ pub struct WaCore {
     voice: Mutex<Option<Voice>>,
     /// Waveforms by message id, decoded once from the message or the file.
     waveforms: Mutex<HashMap<String, Vec<u8>>>,
-    /// Chats whose old placeholder media we already asked the phone for.
-    repaired: Mutex<std::collections::HashSet<String>>,
 }
 
 fn kind(k: MediaKind) -> MediaType {
@@ -317,14 +315,6 @@ fn kind(k: MediaKind) -> MediaType {
         MediaKind::Voice => MediaType::Voice,
         MediaKind::Document => MediaType::Document,
         MediaKind::Sticker => MediaType::Sticker,
-    }
-}
-
-fn anchor_at(m: &Msg) -> HistoryAnchor {
-    HistoryAnchor {
-        id: m.id.clone(),
-        from_me: m.from_me,
-        ts: m.ts,
     }
 }
 
@@ -441,52 +431,6 @@ impl WaCore {
         self.player.now().id.as_deref() == Some(id)
     }
 
-    /// Messages saved by early versions only have a text placeholder for their media. Ask the
-    /// phone to resend the stretch of history that contains them (once per chat per session);
-    /// the copies arrive as a history sync and fill in the media.
-    fn repair_old_media(&self, jid: &str) {
-        if !self.repaired.lock().unwrap().insert(jid.to_string()) {
-            return;
-        }
-        let st = self.state.lock().unwrap();
-        let Some(chat) = st.data.chats.get(jid) else {
-            return;
-        };
-        let msgs = &chat.messages;
-        let broken: Vec<usize> = msgs
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| {
-                m.media.is_none() && m.has_server_id() && is_media_placeholder(&m.text)
-            })
-            .map(|(i, _)| i)
-            .collect();
-        let (Some(&oldest), Some(&newest)) = (broken.first(), broken.last()) else {
-            return;
-        };
-        // Anchor on the message just after the newest placeholder and walk back in pages.
-        const PAGE: usize = 50;
-        let mut anchor = (newest + 1).min(msgs.len() - 1);
-        let mut requests = 0;
-        while requests < 20 {
-            let a = &msgs[anchor];
-            let _ = self.tx.send(Command::FetchHistory {
-                chat: jid.to_string(),
-                anchor: anchor_at(a),
-                count: PAGE as i32,
-            });
-            requests += 1;
-            if anchor <= oldest || anchor < PAGE {
-                break;
-            }
-            anchor -= PAGE;
-        }
-        log::info!(
-            "requested {requests} history page(s) to restore {} old media message(s)",
-            broken.len()
-        );
-    }
-
     /// The text as it is sent and the people it mentions, from what the composer says.
     fn encode_mentions(&self, text: &str, mentions: Vec<MentionItem>) -> (String, Vec<String>) {
         let ids = self.state.lock().unwrap().data.ids;
@@ -499,71 +443,6 @@ impl WaCore {
             })
             .collect();
         encode(text.trim(), &picked)
-    }
-
-    /// Messages saved before replies, link previews and reactions were supported have none, and our own
-    /// ones had the time of this computer's clock, which may be wrong. Ask the
-    /// phone once per chat to resend the recent history; the copies fill them in (see `push_message`).
-    fn sync_quotes(&self, jid: &str) {
-        let mut st = self.state.lock().unwrap();
-        if !matches!(st.status, Status::Connected) {
-            return;
-        }
-        let group = st.data.is_group(jid);
-        let Some(chat) = st.data.chats.get_mut(jid) else {
-            return;
-        };
-        // Link previews came later: chats saved before then only need the resend if a
-        // recent message has a link.
-        let needs_links =
-            !chat.links_synced
-                && chat.messages.iter().rev().take(100).any(|m| {
-                    m.link.is_none() && (m.text.contains("http") || m.text.contains("www."))
-                });
-        chat.links_synced = true;
-        // The newest message is not resent, so wait until it is one we received: those always
-        // have the right time.
-        let needs_times = !chat.times_synced && chat.messages.last().is_some_and(|m| !m.from_me);
-        if needs_times {
-            chat.times_synced = true;
-        }
-        let needs_reactions = !chat.reactions_synced;
-        chat.reactions_synced = true;
-        // Mentions came later too: only a recent message with a number after an `@` needs them.
-        let needs_mentions = !chat.mentions_synced
-            && group
-            && chat.messages.iter().rev().take(100).any(|m| {
-                m.mentions.is_empty()
-                    && m.text
-                        .split('@')
-                        .skip(1)
-                        .any(|after| after.starts_with(|c: char| c.is_ascii_digit()))
-            });
-        chat.mentions_synced = true;
-        let needs_resend = needs_links || needs_times || needs_reactions || needs_mentions;
-        if chat.quotes_synced && !needs_resend {
-            return;
-        }
-        chat.quotes_synced = true;
-        // Anchor on the newest message (it is not resent itself) and walk back two pages.
-        const PAGE: usize = 50;
-        let msgs: Vec<_> = chat
-            .messages
-            .iter()
-            .rev()
-            .filter(|m| m.has_server_id())
-            .step_by(PAGE)
-            .take(2)
-            .cloned()
-            .collect();
-        st.data.dirty = true;
-        for a in msgs {
-            let _ = self.tx.send(Command::FetchHistory {
-                chat: jid.to_string(),
-                anchor: anchor_at(&a),
-                count: PAGE as i32,
-            });
-        }
     }
 
     fn waveform(&self, id: &str, md: &Media) -> Vec<u8> {
@@ -615,7 +494,6 @@ impl WaCore {
             notify,
             voice: Mutex::new(None),
             waveforms: Mutex::new(HashMap::new()),
-            repaired: Mutex::default(),
         })
     }
 
@@ -765,9 +643,14 @@ impl WaCore {
 
     /// The user has this chat on screen: mark it as read, and follow whether its contact is online.
     pub fn open_chat(&self, jid: String) {
-        self.repair_old_media(&jid);
-        self.sync_quotes(&jid);
         let mut st = self.state.lock().unwrap();
+        for (anchor, count) in history::to_repair(&mut st, &jid) {
+            let _ = self.tx.send(Command::FetchHistory {
+                chat: jid.clone(),
+                anchor,
+                count,
+            });
+        }
         if st.open_chat(&jid) {
             let _ = self.tx.send(Command::FollowContact);
         }

@@ -38,6 +38,29 @@ pub enum Incoming {
     SamePerson { alias: String, id: String },
     /// The name that someone gives themselves.
     OwnName { id: String, name: String },
+    /// The name that the user gave to someone.
+    ContactName { id: String, name: String },
+    /// A message from before, which counts for nothing new.
+    OldMessage { chat: String, msg: Msg },
+    /// What the history says of a chat, after its messages.
+    ChatSummary {
+        chat: String,
+        name: Option<String>,
+        unread: Option<u32>,
+        last_ts: i64,
+    },
+    /// Everyone in a group, as the group knows them.
+    Group {
+        id: String,
+        name: Option<String>,
+        members: Vec<String>,
+    },
+}
+
+pub fn apply_all(st: &mut AppState, events: Vec<Incoming>) {
+    for event in events {
+        apply(st, event);
+    }
 }
 
 pub fn apply(st: &mut AppState, event: Incoming) {
@@ -87,5 +110,27 @@ pub fn apply(st: &mut AppState, event: Incoming) {
         }
         Incoming::SamePerson { alias, id } => st.data.add_alias(&alias, &id),
         Incoming::OwnName { id, name } => st.data.set_name(&id, &name, false),
+        Incoming::ContactName { id, name } => st.data.set_name(&id, &name, true),
+        Incoming::OldMessage { chat, msg } => {
+            st.data.push_message(&chat, msg, false);
+        }
+        Incoming::ChatSummary {
+            chat,
+            name,
+            unread,
+            last_ts,
+        } => {
+            let chat = st.data.canonical(&chat);
+            let chat = st.data.chat_mut(&chat);
+            chat.last_ts = chat.last_ts.max(last_ts);
+            chat.unread = unread.unwrap_or(chat.unread);
+            chat.name = name.or(chat.name.take());
+        }
+        Incoming::Group { id, name, members } => {
+            if name.is_some() {
+                st.data.chat_mut(&id).name = name;
+            }
+            st.members.insert(id, members);
+        }
     }
 }

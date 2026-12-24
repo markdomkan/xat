@@ -3,7 +3,7 @@
 //! (`34600111222:12@s.whatsapp.net`) never leaves this adapter: see `id` and `strip_device`.
 
 use crate::application::incoming::Incoming;
-use crate::domain::{Chats, Ids, Kind};
+use crate::domain::{Ids, Kind};
 use whatsapp_rust::prelude::Jid;
 
 pub struct WhatsAppIds;
@@ -52,13 +52,6 @@ pub fn same_person(lid: &str, pn: &str) -> Option<Incoming> {
     (alias.ends_with("@lid") && alias != id).then_some(Incoming::SamePerson { alias, id })
 }
 
-/// Learn the two forms of a person.
-pub fn learn_lid(chats: &mut Chats, lid: &str, pn: &str) {
-    if let Some(Incoming::SamePerson { alias, id }) = same_person(lid, pn) {
-        chats.add_alias(&alias, &id);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,10 +78,13 @@ mod tests {
 
     #[test]
     fn only_a_lid_is_another_form_of_a_number() {
-        let mut chats = Chats::default();
-        learn_lid(&mut chats, ANA, "34600000002@s.whatsapp.net");
-        assert_eq!(chats.canonical(ANA), ANA);
-        learn_lid(&mut chats, "111:3@lid", "34600000001:2@s.whatsapp.net");
-        assert_eq!(chats.canonical("111@lid"), ANA);
+        assert!(same_person(ANA, "34600000002@s.whatsapp.net").is_none());
+        assert!(same_person("111@lid", "111@lid").is_none());
+        let Some(Incoming::SamePerson { alias, id }) =
+            same_person("111:3@lid", "34600000001:2@s.whatsapp.net")
+        else {
+            panic!("they are the same person");
+        };
+        assert_eq!((alias.as_str(), id.as_str()), ("111@lid", ANA));
     }
 }

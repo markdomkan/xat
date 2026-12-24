@@ -64,6 +64,8 @@ pub struct AppState {
     pub foreground: bool,
     /// Group jid -> the jids of its participants, as the group knows them (runtime only).
     pub members: HashMap<String, Vec<String>>,
+    /// Chats whose lost media was asked for (runtime only).
+    pub repaired: HashSet<String>,
     /// The chat on screen.
     open_chat: Option<String>,
     /// The person in the open chat is online, as far as WhatsApp tells us.
