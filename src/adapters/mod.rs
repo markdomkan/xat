@@ -4,6 +4,8 @@ pub mod audio;
 pub mod chats_db;
 pub mod files;
 pub mod player;
+#[cfg(debug_assertions)]
+pub mod simulated;
 pub mod storage;
 pub mod web;
 pub mod whatsapp;

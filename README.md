@@ -117,6 +117,8 @@ To try Xat without touching your real chats, set `XAT_DATA_DIR` to another folde
 XAT_DATA_DIR=~/xat-test ~/Applications/Xat.app/Contents/MacOS/Xat
 ```
 
+To try it without any account, a debug build of the core has a simulated channel: invented people who answer, no network, and nothing is saved. `XAT_SIMULATED` turns it on and lists the features it has, by the names of the methods of `Channel` in `src/application/ports.rs`. Empty, it can only send and receive text. Set `XAT_DATA_DIR` too, because pictures and files are still kept in Xat's folder.
+
 Log out in Settings to delete the session, the chats and the files from this folder. Unlinking the device from your phone deletes the session and the chats.
 
 ## Features

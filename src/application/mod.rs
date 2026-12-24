@@ -3,6 +3,8 @@
 
 pub mod commands;
 #[cfg(test)]
+pub mod contract;
+#[cfg(test)]
 pub mod fakes;
 pub mod history;
 pub mod incoming;

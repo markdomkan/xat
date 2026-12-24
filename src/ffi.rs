@@ -4,6 +4,8 @@
 use crate::adapters::chats_db::ChatsDb;
 use crate::adapters::files::DiskFiles;
 use crate::adapters::player::AudioPlayer;
+#[cfg(debug_assertions)]
+use crate::adapters::simulated;
 use crate::adapters::storage::data_dir;
 use crate::adapters::web::WebPreviews;
 use crate::adapters::{audio, whatsapp};
@@ -418,6 +420,32 @@ fn reaction_items(st: &AppState, m: &Msg) -> Vec<ReactionItem> {
 }
 
 impl WaCore {
+    /// `connect` starts the channel.
+    fn start(
+        state: AppState,
+        notify: Notify,
+        connect: impl FnOnce(Context) -> UnboundedSender<Command>,
+    ) -> Arc<Self> {
+        let state: Shared = Arc::new(Mutex::new(state));
+        keep_saved(state.clone());
+        let player = Arc::new(AudioPlayer::start(notify.clone()));
+        let tx = connect(Context::new(
+            state.clone(),
+            Arc::new(WebPreviews),
+            Arc::new(DiskFiles),
+            player.clone(),
+            notify.clone(),
+        ));
+        Arc::new(Self {
+            state,
+            tx,
+            player,
+            notify,
+            voice: Mutex::new(None),
+            waveforms: Mutex::new(HashMap::new()),
+        })
+    }
+
     fn with_file(&self, chat: String, id: String, what: AfterDownload) {
         let mut st = self.state.lock().unwrap();
         let download = opening::request(&mut st, self.player.as_ref(), &chat, &id, what);
@@ -476,31 +504,21 @@ impl WaCore {
             .try_init();
         let listener: Arc<dyn CoreListener> = Arc::from(listener);
         let notify: Notify = Arc::new(move || listener.on_change());
+        #[cfg(debug_assertions)]
+        if let Ok(features) = std::env::var("XAT_SIMULATED") {
+            let mut state = AppState::default();
+            state.data.ids = &simulated::SimulatedIds;
+            return Self::start(state, notify, |cx| simulated::spawn(cx, features));
+        }
         let dir = data_dir();
-        let state: Shared = Arc::new(Mutex::new(AppState::load(
+        let state = AppState::load(
             Arc::new(ChatsDb::new(
                 dir.join("chats-whatsapp.db"),
                 dir.join("chats.json"),
             )),
             &whatsapp::WhatsAppIds,
-        )));
-        keep_saved(state.clone());
-        let player = Arc::new(AudioPlayer::start(notify.clone()));
-        let tx = whatsapp::spawn(Context::new(
-            state.clone(),
-            Arc::new(WebPreviews),
-            Arc::new(DiskFiles),
-            player.clone(),
-            notify.clone(),
-        ));
-        Arc::new(Self {
-            state,
-            tx,
-            player,
-            notify,
-            voice: Mutex::new(None),
-            waveforms: Mutex::new(HashMap::new()),
-        })
+        );
+        Self::start(state, notify, whatsapp::spawn)
     }
 
     /// Version of Xat, the same in both apps.
