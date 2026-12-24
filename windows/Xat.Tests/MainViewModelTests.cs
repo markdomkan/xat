@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using uniffi.xat_core;
@@ -167,6 +168,29 @@ public class MainViewModelTests
         core.MessageList = [];
         model.Refresh();
         Assert.IsEmpty(model.Messages);
+    }
+
+    [TestMethod]
+    public void NewMessagesNeverEmptyTheList()
+    {
+        core.MessageList = [Message("a"), Message("b"), Message("c")];
+        model.Select(Ana);
+        var rows = model.Messages.ToArray();
+        var emptied = false;
+        model.Messages.CollectionChanged += (_, e) => emptied |= e.Action == NotifyCollectionChangedAction.Reset;
+        // The oldest one leaves, as in a long conversation.
+        core.MessageList = [Message("b"), Message("c"), Message("d")];
+        model.Refresh();
+        Assert.AreSame(rows[2], model.Messages[1]);
+        // One arrives late, between the others.
+        core.MessageList = [Message("b"), Message("late"), Message("c"), Message("d")];
+        model.Refresh();
+        CollectionAssert.AreEqual(new[] { "b", "late", "c", "d" }, model.Messages.Select(m => m.Id).ToArray());
+        // Two change places.
+        core.MessageList = [Message("b"), Message("c"), Message("late"), Message("d")];
+        model.Refresh();
+        CollectionAssert.AreEqual(new[] { "b", "c", "late", "d" }, model.Messages.Select(m => m.Id).ToArray());
+        Assert.IsFalse(emptied);
     }
 
     [TestMethod]

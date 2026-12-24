@@ -233,18 +233,27 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
             updated[i] = keeps ? old! : rows.Message(fresh[i], first, isGroup);
         }
 
-        // Fast path for the common case: same rows, a few changed, or new ones appended.
-        var common = 0;
-        while (common < Messages.Count && common < updated.Length && Messages[common].Id == updated[common].Id) common++;
-        if (common < Messages.Count && common < updated.Length)
+        // Change the list in place: emptying it throws away where the user had scrolled to. In a long
+        // conversation every new message pushes the oldest one out, so the first rows do move.
+        var kept = updated.Select(m => m.Id).ToHashSet();
+        for (var i = Messages.Count - 1; i >= 0; i--)
+            if (!kept.Contains(Messages[i].Id)) Messages.RemoveAt(i);
+        for (var i = 0; i < updated.Length; i++)
         {
-            Messages.Clear();
-            common = 0;
+            if (i < Messages.Count && Messages[i].Id == updated[i].Id)
+            {
+                if (!ReferenceEquals(Messages[i], updated[i])) Messages[i] = updated[i];
+                continue;
+            }
+            // New here, or it changed places.
+            for (var j = i + 1; j < Messages.Count; j++)
+            {
+                if (Messages[j].Id != updated[i].Id) continue;
+                Messages.RemoveAt(j);
+                break;
+            }
+            Messages.Insert(i, updated[i]);
         }
-        for (var i = 0; i < common; i++)
-            if (!ReferenceEquals(Messages[i], updated[i])) Messages[i] = updated[i];
-        while (Messages.Count > updated.Length) Messages.RemoveAt(Messages.Count - 1);
-        for (var i = common; i < updated.Length; i++) Messages.Add(updated[i]);
     }
 
     /// The row is on screen: the core downloads pictures and stickers by itself.
