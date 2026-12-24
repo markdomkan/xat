@@ -1,5 +1,6 @@
 //! What the apps show: the chats plus what only matters while Xat runs.
 
+use super::commands::Shared;
 use super::notifications::{self, Pending};
 use super::opening::{AfterDownload, FileToOpen};
 use super::ports::{ChatRepository, LoadError};
@@ -10,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+const SAVE_EVERY: Duration = Duration::from_secs(3);
 const MAX_EARLY_TIMES: usize = 32;
 /// WhatsApp hands out six pairing codes: the first lasts what it says, and the other five 20
 /// seconds each. They replace one another on screen, so the user only sees one deadline.
@@ -82,6 +84,16 @@ pub struct AppState {
     pub changing_reactions: HashMap<String, Option<Reaction>>,
     /// Link previews built for the composer, by link as written (runtime only).
     pub previews: HashMap<String, Preview>,
+}
+
+/// Save what changes from now on, every few seconds.
+pub fn keep_saved(state: Shared) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(SAVE_EVERY);
+            state.lock().unwrap().save();
+        }
+    });
 }
 
 impl AppState {

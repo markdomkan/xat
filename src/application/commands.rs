@@ -128,6 +128,11 @@ impl Context {
         }
     }
 
+    /// Whether the muted chats have already arrived once: from then on, only the changes do.
+    pub fn has_all_mutes(&self) -> bool {
+        self.state.lock().unwrap().data.mutes_synced
+    }
+
     pub fn toast(&self, text: impl Into<String>) {
         self.state.lock().unwrap().toast = Some(text.into());
     }

@@ -18,4 +18,4 @@ pub mod reactions;
 pub mod reads;
 mod state;
 
-pub use state::{AppState, Avatar, Status};
+pub use state::{AppState, Avatar, Status, keep_saved};
