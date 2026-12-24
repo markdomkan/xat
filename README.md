@@ -47,12 +47,82 @@ The core decides; the apps only show its state and tell it what the user does.
 
 ```mermaid
 flowchart LR
-  mac[macOS: views and models] --> ffi[src/ffi.rs]
-  win[Windows: window and view models] --> ffi
-  ffi --> app[src/application: use cases and ports]
-  adapters[src/adapters: WhatsApp, disk, web, audio] -. implement the ports .-> app
-  app --> domain[src/domain: rules]
+  mac[macOS<br/>SwiftUI] --> ffi[UniFFI<br/>ffi.rs]
+  win[Windows<br/>WinUI] --> ffi
+
+  subgraph APP[Use cases]
+    commands[commands<br/>runs what the user asks]
+    messages[messages<br/>send, edit, delete]
+    reactions[reactions<br/>react]
+    reads[reads<br/>mark as read]
+    presence[presence<br/>online]
+    history[history<br/>fetch older messages]
+    media[media and opening<br/>download, open, play, pictures]
+    previews[previews<br/>link cards]
+    mentions[mentions<br/>suggest who to mention]
+    state[state<br/>what the apps show]
+  end
+  ffi --> commands & mentions & state
+  commands --> messages & reactions & reads & presence & history & media & previews
+
+  subgraph PORTS[Ports: traits]
+    channel{{Channel<br/>send text, log out}}
+    optional{{Optional for a channel<br/>Attachments, Edits, Deletions,<br/>Reactions, ReadReceipts,<br/>Presence, Pictures, History}}
+    files{{MediaFiles}}
+    player{{Player}}
+    links{{LinkPreviews}}
+    repo{{ChatRepository}}
+  end
+  commands --> channel
+  messages --> channel & optional & files
+  reactions & reads & presence & history --> optional
+  media --> optional & files & player
+  previews --> links
+  state --> repo
+
+  subgraph ADAPT[Adapters]
+    whatsapp[WhatsApp]
+    simulated[Simulated channel]
+    disk[Disk]
+    sound[Audio]
+    web[Web]
+    sqlite[(SQLite)]
+  end
+  channel & optional -.- whatsapp & simulated
+  files -.- disk
+  player -.- sound
+  links -.- web
+  repo -.- sqlite
+
+  subgraph IN[What comes in]
+    incoming[incoming<br/>messages, edits, reads...]
+    notifications[notifications<br/>what to notify]
+  end
+  whatsapp & simulated == events ==> incoming
+  incoming --> notifications
+
+  domain([Domain: chats, people, messages<br/>and their rules])
+  APP --> domain
+
+  classDef apps fill:#a5d8ff,stroke:#1971c2,color:#10243a
+  classDef usecases fill:#b2f2bb,stroke:#2f9e44,color:#10301a
+  classDef ports fill:#d0bfff,stroke:#6741d9,color:#241046
+  classDef adapters fill:#ffd8a8,stroke:#e8590c,color:#3d1c00
+  classDef incomings fill:#fcc2d7,stroke:#c2255c,color:#40091f
+  classDef domains fill:#ffec99,stroke:#f08c00,color:#3a2a00,stroke-width:3px
+  class mac,win,ffi apps
+  class commands,messages,reactions,reads,presence,history,media,previews,mentions,state usecases
+  class channel,optional,files,player,links,repo ports
+  class whatsapp,simulated,disk,sound,web,sqlite adapters
+  class incoming,notifications incomings
+  class domain domains
+  style APP fill:transparent,stroke:#2f9e44
+  style PORTS fill:transparent,stroke:#6741d9
+  style ADAPT fill:transparent,stroke:#e8590c
+  style IN fill:transparent,stroke:#c2255c
 ```
+
+Dotted lines mean "implements". Recording voice notes is left out: it uses the microphone directly, with no port.
 
 - `src/domain`: chats, messages and people, and their rules. It depends on nothing else.
 - `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports.rs`. A channel only has to send text; each other feature (reactions, edits, files…) is a trait it may implement.
