@@ -73,6 +73,11 @@ pub enum Incoming {
         chat: String,
         id: String,
     },
+    /// The user deleted it only for them, on another device.
+    DeletedForMe {
+        chat: String,
+        id: String,
+    },
     /// `reaction` has no sender when it is ours, from another device.
     Reacted {
         chat: String,
@@ -226,6 +231,10 @@ pub fn apply(st: &mut AppState, event: Incoming) {
             }
         }
         Incoming::Deleted { chat, id } => st.data.apply_revoke(&chat, &id),
+        Incoming::DeletedForMe { chat, id } => {
+            let chat = st.data.canonical(&chat);
+            st.data.remove_message(&chat, &id);
+        }
         Incoming::Reacted { chat, id, reaction } => {
             let ours = reaction.sender_jid.is_none();
             if st.data.react(&chat, &id, reaction) && ours {
