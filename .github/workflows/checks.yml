@@ -1,6 +1,7 @@
 name: Checks
 
-# Format, linters and tests, and nothing else, so the answer comes fast.
+# Format, linters and tests, and nothing else, so the answer comes fast. Only the ones that the change
+# needs run: scripts/check.sh decides, here and on your own computer.
 # build.yml builds the complete apps when a tag is pushed.
 on:
   pull_request:
@@ -21,33 +22,68 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.list.outputs.rust }}
+      texts: ${{ steps.list.outputs.texts }}
+      swift: ${{ steps.list.outputs.swift }}
+      csharp: ${{ steps.list.outputs.csharp }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A pull request and a merge to main: the first parent is what was there before.
+          fetch-depth: 2
+      - id: list
+        run: ./scripts/check.sh --list --base HEAD^1 | tee -a "$GITHUB_OUTPUT"
+
   # One job for both, because the C# tests need the core that the Rust ones compile. The view models and
   # their tests do not need Windows. The window itself does: only build.yml compiles it.
   rust-csharp:
+    needs: changes
+    if: >-
+      needs.changes.outputs.rust == 'true' || needs.changes.outputs.texts == 'true' ||
+      needs.changes.outputs.csharp == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
+        if: needs.changes.outputs.csharp == 'true'
         with:
           dotnet-version: 10.0.x
       - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
-      - run: cargo fmt --check
-      - run: dotnet format whitespace windows --folder --verify-no-changes
+      - if: needs.changes.outputs.rust == 'true'
+        run: cargo fmt --check
+      - if: needs.changes.outputs.csharp == 'true'
+        run: dotnet format whitespace windows --folder --verify-no-changes
       - run: sudo apt-get update -q && sudo apt-get install -y -q libasound2-dev
       - uses: Swatinem/rust-cache@v2
         with:
           # The script installs a tool that the cache keeps.
           key: ${{ hashFiles('windows/bindings.ps1') }}
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
-      - run: cargo build --locked --lib
-      - run: ./windows/bindings.ps1 -Library target/debug/libxat_core.so
+          # A run that compiles only a part must not leave the cache that the others start from.
+          save-if: ${{ needs.changes.outputs.rust == 'true' }}
+      - if: needs.changes.outputs.rust == 'true'
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - if: needs.changes.outputs.rust == 'true'
+        run: cargo test --locked
+      # A change to a view can put a text in it: this test catches it without the rest of the core ones.
+      - if: needs.changes.outputs.rust != 'true' && needs.changes.outputs.texts == 'true'
+        run: cargo test --locked --test ui_texts
+      - if: needs.changes.outputs.csharp == 'true'
+        run: cargo build --locked --lib
+      - if: needs.changes.outputs.csharp == 'true'
+        run: ./windows/bindings.ps1 -Library target/debug/libxat_core.so
         shell: pwsh
-      - run: dotnet test windows/Xat.Tests
+      - if: needs.changes.outputs.csharp == 'true'
+        run: dotnet test windows/Xat.Tests
 
   # `swift test` compiles the whole app, without optimizing it or making the bundle.
   swift:
+    needs: changes
+    if: needs.changes.outputs.swift == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
