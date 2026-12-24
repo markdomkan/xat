@@ -131,7 +131,7 @@ public sealed partial class ComposerViewModel : ObservableObject
         }
         else
         {
-            var link = core.ComposerLink(text, false)?.Link;
+            var link = core.ComposerLink(chat, text, false)?.Link;
             core.SendText(chat, text, [.. mentions], ReplyingTo?.Id, dismissedLink == null || link != dismissedLink);
         }
         Clear();
@@ -257,7 +257,7 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public void RefreshLink(bool fetch = false)
     {
-        var fresh = chat != null && !IsEditing && !HasAttachments ? core.ComposerLink(Draft, fetch) : null;
+        var fresh = chat != null && !IsEditing && !HasAttachments ? core.ComposerLink(chat, Draft, fetch) : null;
         DraftLink = fresh?.Link == dismissedLink ? null : fresh;
     }
 

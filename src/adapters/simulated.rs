@@ -2,6 +2,7 @@
 //! features it is given, so the apps can be seen with any combination of them. Nothing is saved.
 //! Only in development builds.
 
+use super::storage::{Folder, data_dir};
 use crate::application::commands::{self, Command, Context};
 use crate::application::incoming::Incoming;
 use crate::application::ports::{
@@ -40,8 +41,15 @@ pub struct Simulated {
     uploads: Mutex<HashMap<String, Vec<u8>>>,
 }
 
-/// `features` are the names of the methods of `Channel`, separated by commas.
-pub fn spawn(cx: Context, features: String) -> mpsc::UnboundedSender<Command> {
+pub const NAME: &str = "simulated";
+
+pub fn folder() -> Folder {
+    Folder::new(data_dir().join(NAME))
+}
+
+/// `XAT_SIMULATED` has the names of the methods of `Channel` for its features, separated by commas.
+pub fn spawn(cx: Context) -> mpsc::UnboundedSender<Command> {
+    let features = std::env::var("XAT_SIMULATED").unwrap_or_default();
     let (tx, mut rx) = mpsc::unbounded_channel();
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");

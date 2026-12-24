@@ -1,7 +1,7 @@
 //! The files of the messages: reading what the user sends and keeping what arrives.
 
 use super::audio;
-use super::storage::{avatar_dir, media_dir, safe_name};
+use super::storage::{Folder, safe_name};
 use crate::application::ports::{FileError, MediaFiles, Outgoing, SavedPicture};
 use crate::domain::{Media, MediaKind};
 use std::path::{Path, PathBuf};
@@ -10,8 +10,8 @@ use std::time::Duration;
 /// How long a profile picture is used before asking for it again.
 const PICTURE_AGE: Duration = Duration::from_secs(3 * 24 * 3600);
 
-/// Xat's folder on this computer.
-pub struct DiskFiles;
+/// The folder of a channel on this computer.
+pub struct DiskFiles(pub Folder);
 
 impl MediaFiles for DiskFiles {
     fn prepare(&self, path: &Path) -> Result<Outgoing, FileError> {
@@ -36,21 +36,21 @@ impl MediaFiles for DiskFiles {
     }
 
     fn save(&self, id: &str, media: &Media, data: &[u8]) -> Result<String, FileError> {
-        write(&local_path(id, media), data)
+        write(&self.0.media().join(file_name(id, media)), data)
     }
 
     fn save_thumbnail(&self, id: &str, jpeg: &[u8]) -> Result<String, FileError> {
         write(
-            &media_dir().join(format!("{}.thumb.jpg", safe_name(id))),
+            &self.0.media().join(format!("{}.thumb.jpg", safe_name(id))),
             jpeg,
         )
     }
 
     fn picture(&self, jid: &str) -> SavedPicture {
-        let path = picture_path(jid);
+        let path = self.picture_path(jid);
         if is_recent(&path) {
             SavedPicture::Recent(path.to_string_lossy().into_owned())
-        } else if is_recent(&no_picture_mark(jid)) {
+        } else if is_recent(&self.no_picture_mark(jid)) {
             SavedPicture::NoPicture
         } else if path.exists() {
             SavedPicture::Old(path.to_string_lossy().into_owned())
@@ -62,20 +62,20 @@ impl MediaFiles for DiskFiles {
     fn save_picture(&self, jid: &str, jpeg: Option<&[u8]>) -> Result<Option<String>, FileError> {
         match jpeg {
             Some(jpeg) => {
-                let path = write(&picture_path(jid), jpeg)?;
-                let _ = std::fs::remove_file(no_picture_mark(jid));
+                let path = write(&self.picture_path(jid), jpeg)?;
+                let _ = std::fs::remove_file(self.no_picture_mark(jid));
                 Ok(Some(path))
             }
             None => {
-                write(&no_picture_mark(jid), b"")?;
+                write(&self.no_picture_mark(jid), b"")?;
                 Ok(None)
             }
         }
     }
 
     fn forget_picture(&self, jid: &str) {
-        let _ = std::fs::remove_file(picture_path(jid));
-        let _ = std::fs::remove_file(no_picture_mark(jid));
+        let _ = std::fs::remove_file(self.picture_path(jid));
+        let _ = std::fs::remove_file(self.no_picture_mark(jid));
     }
 }
 
@@ -84,13 +84,16 @@ fn write(path: &Path, data: &[u8]) -> Result<String, FileError> {
     Ok(path.to_string_lossy().into_owned())
 }
 
-fn picture_path(jid: &str) -> PathBuf {
-    avatar_dir().join(format!("{}.jpg", safe_name(jid)))
-}
+impl DiskFiles {
+    fn picture_path(&self, jid: &str) -> PathBuf {
+        let name = format!("{}.jpg", safe_name(jid));
+        self.0.pictures().join(name)
+    }
 
-/// An empty file that remembers that this person has no picture.
-fn no_picture_mark(jid: &str) -> PathBuf {
-    picture_path(jid).with_extension("none")
+    /// An empty file that remembers that this person has no picture.
+    fn no_picture_mark(&self, jid: &str) -> PathBuf {
+        self.picture_path(jid).with_extension("none")
+    }
 }
 
 fn is_recent(path: &Path) -> bool {
@@ -99,7 +102,7 @@ fn is_recent(path: &Path) -> bool {
         .is_ok_and(|t| t.elapsed().unwrap_or_default() < PICTURE_AGE)
 }
 
-fn local_path(msg_id: &str, media: &Media) -> PathBuf {
+fn file_name(msg_id: &str, media: &Media) -> String {
     let ext = media
         .file_name
         .as_deref()
@@ -121,7 +124,7 @@ fn local_path(msg_id: &str, media: &Media) -> PathBuf {
         ),
         None => safe_name(msg_id),
     };
-    media_dir().join(format!("{stem}.{ext}"))
+    format!("{stem}.{ext}")
 }
 
 fn ext_for_mime(mime: &str) -> &'static str {

@@ -55,7 +55,7 @@ final class ComposerModel {
                 jid: chat, paths: attachments.map(\.path), caption: text, mentions: mentions,
                 replyTo: replyingTo?.id)
         } else if !text.isEmpty {
-            let link = core.composerLink(text: text, fetch: false)?.link
+            let link = core.composerLink(jid: chat, text: text, fetch: false)?.link
             let wantsPreview = dismissedLink == nil || link != dismissedLink
             core.sendText(
                 jid: chat, text: text, mentions: mentions, replyTo: replyingTo?.id, linkPreview: wantsPreview)
@@ -173,8 +173,8 @@ final class ComposerModel {
 
     func refreshLink(fetch: Bool = false) {
         var fresh: DraftLink?
-        if editing == nil, attachments.isEmpty, chat != nil {
-            fresh = core.composerLink(text: draft, fetch: fetch)
+        if editing == nil, attachments.isEmpty, let chat {
+            fresh = core.composerLink(jid: chat, text: draft, fetch: fetch)
         }
         if let link = fresh?.link, link == dismissedLink { fresh = nil }
         if fresh != draftLink { draftLink = fresh }

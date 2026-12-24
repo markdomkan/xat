@@ -156,6 +156,6 @@ struct AppModelTests {
         model.refresh()
         #expect(model.canLogOut && model.logOutWarning.contains(t(.logOutOffline)))
         model.logOut()
-        #expect(core.calls.contains("log out") && model.version == "1.2.3")
+        #expect(core.calls.contains("log out of whatsapp") && model.version == "1.2.3")
     }
 }

@@ -108,6 +108,9 @@ pub trait Player: Send + Sync {
 
 /// An account of a messaging service. This is all a channel needs: connecting and receiving are
 /// up to its adapter. Each other feature is a trait of its own, for the channels that have it.
+///
+/// The ids it gives to messages are unique in the account. A service that counts them in each chat
+/// needs an adapter that puts both together.
 #[async_trait]
 pub trait Channel: Send + Sync {
     /// Unlink this computer and end the session, even when the phone can't be told (offline).

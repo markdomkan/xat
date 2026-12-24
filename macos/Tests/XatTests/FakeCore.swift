@@ -17,10 +17,10 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
     var recording = RecordingState(active: false, paused: false, seconds: 0, level: 0)
     var calls: [String] = []
 
-    func status() -> CoreStatus { currentStatus }
+    func accounts() -> [AccountItem] { [AccountItem(channel: "whatsapp", status: currentStatus)] }
     func version() -> String { "1.2.3" }
-    func logOut() { calls.append("log out") }
-    func newQr() { calls.append("new qr") }
+    func logOut(channel: String) { calls.append("log out of \(channel)") }
+    func newQr(channel: String) { calls.append("new qr for \(channel)") }
     func chats(query: String) -> [ChatItem] {
         chatList.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }
@@ -63,7 +63,7 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
         let files = paths.joined(separator: " ")
         calls.append("files \(files) caption \(caption), reply \(replyTo ?? "-")\(tagged(mentions))")
     }
-    func composerLink(text: String, fetch: Bool) -> DraftLink? { text.isEmpty ? nil : link }
+    func composerLink(jid: String, text: String, fetch: Bool) -> DraftLink? { text.isEmpty ? nil : link }
     func editMessage(jid: String, id: String, text: String, mentions: [MentionItem]) {
         calls.append("edit \(id) \(text)\(tagged(mentions))")
     }

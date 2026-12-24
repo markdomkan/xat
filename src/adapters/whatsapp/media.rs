@@ -1,7 +1,8 @@
 //! Media helpers: extracting media metadata from incoming messages, persisting
 //! what is needed to download it later, and building outgoing media messages.
 
-use crate::adapters::storage::{media_dir, safe_name};
+use super::folder;
+use crate::adapters::storage::safe_name;
 use crate::application::ports::Outgoing;
 use crate::domain::{Media, MediaKind};
 use base64::Engine;
@@ -13,7 +14,9 @@ const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 
 pub fn write_thumb(msg_id: &str, bytes: &Option<Vec<u8>>, ext: &str) -> Option<String> {
     let bytes = bytes.as_ref().filter(|b| !b.is_empty())?;
-    let path = media_dir().join(format!("{}.thumb.{ext}", safe_name(msg_id)));
+    let path = folder()
+        .media()
+        .join(format!("{}.thumb.{ext}", safe_name(msg_id)));
     if !path.exists() {
         std::fs::write(&path, bytes).ok()?;
     }

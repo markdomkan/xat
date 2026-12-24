@@ -28,6 +28,8 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     static readonly TimeSpan ToastTime = TimeSpan.FromSeconds(4);
 
     readonly HashSet<string> avatarsRequested = [];
+    /// The channel of the account. The app shows only one for now.
+    string channel = "";
 
     public ComposerViewModel Composer { get; } = new(core);
     public VoiceViewModel Voice { get; } = new(core);
@@ -108,7 +110,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     /// Bring everything up to date with the core.
     public void Refresh()
     {
-        Status = core.Status();
+        if (core.Accounts() is [var account, ..]) (channel, Status) = (account.Channel, account.Status);
         if (Status is CoreStatus.Qr or CoreStatus.LoggedOut) ForgetAccount();
         UpdateQrCountdown(DateTimeOffset.UtcNow);
         SyncChats();
@@ -139,7 +141,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
 
     public void CloseSettings() => IsSettingsOpen = false;
 
-    public void LogOut() => core.LogOut();
+    public void LogOut() => core.LogOut(channel);
 
     /// Nothing of the last account stays on screen for the next one.
     void ForgetAccount()
@@ -167,7 +169,7 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
     }
 
     /// New pairing codes, after the last ones expired.
-    public void NewQr() => core.NewQr();
+    public void NewQr() => core.NewQr(channel);
 
     /// Others see the user online only while Xat is in front.
     public void SetForeground(bool foreground) => core.SetForeground(foreground);

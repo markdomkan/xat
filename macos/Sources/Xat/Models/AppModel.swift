@@ -11,6 +11,8 @@ final class AppModel {
     let swipe = SwipeModel()
 
     private(set) var status: CoreStatus = .starting
+    /// The channel of the account. The app shows only one for now.
+    private var channel = ""
     private(set) var chats: [ChatItem] = []
     var search = "" { didSet { refreshChats() } }
     var selected: String? { didSet { if selected != oldValue { chatChanged() } } }
@@ -55,7 +57,7 @@ final class AppModel {
     }
 
     /// New pairing codes, after the last ones expired.
-    func newQr() { core.newQr() }
+    func newQr() { core.newQr(channel: channel) }
 
     /// Unread total for the Dock icon, like Messages.
     var badge: String {
@@ -65,7 +67,10 @@ final class AppModel {
 
     func refresh() {
         let wasConnected = status == .connected
-        status = core.status()
+        if let account = core.accounts().first {
+            channel = account.channel
+            status = account.status
+        }
         switch status {
         case .qr, .loggedOut: forgetAccount()
         default: break
@@ -146,7 +151,7 @@ final class AppModel {
     }
 
     func logOut() {
-        core.logOut()
+        core.logOut(channel: channel)
     }
 
     // MARK: Messages

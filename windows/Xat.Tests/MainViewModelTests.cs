@@ -54,7 +54,7 @@ public class MainViewModelTests
         model.Refresh();
         Assert.AreEqual((false, true), (model.HasQr, model.IsQrExpired));
         model.NewQr();
-        CollectionAssert.Contains(core.Calls, "new qr");
+        CollectionAssert.Contains(core.Calls, "new qr for whatsapp");
     }
 
     [TestMethod]
@@ -310,7 +310,7 @@ public class MainViewModelTests
         model.Refresh();
         Assert.Contains(Texts.T(TextKey.LogOutOffline), model.LogOutWarning);
         model.LogOut();
-        CollectionAssert.Contains(core.Calls, "log out");
+        CollectionAssert.Contains(core.Calls, "log out of whatsapp");
         Assert.AreEqual("1.2.3", model.Version);
     }
 }
