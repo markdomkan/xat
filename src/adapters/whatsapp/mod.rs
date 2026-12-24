@@ -12,8 +12,8 @@ pub use self::ids::WhatsAppIds;
 
 use self::client::Account;
 use super::storage::{data_dir, remove_account_files};
-use crate::application::Status;
 use crate::application::commands::{self, Command, Context};
+use crate::application::incoming::Incoming;
 use crate::texts::{TextKey, localized_with};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -39,15 +39,6 @@ pub fn spawn(cx: Context) -> mpsc::UnboundedSender<Command> {
 }
 
 async fn run(cx: Context, mut rx: mpsc::UnboundedReceiver<Command>) {
-    // Periodically flush chats to disk.
-    let state = cx.state.clone();
-    tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(Duration::from_secs(3)).await;
-            state.lock().unwrap().save();
-        }
-    });
-
     loop {
         match session(&cx, &mut rx).await {
             // The device was unlinked: its credentials are dead, so wipe them and start over
@@ -58,8 +49,7 @@ async fn run(cx: Context, mut rx: mpsc::UnboundedReceiver<Command>) {
                 if by == LogOut::ByUser {
                     remove_account_files(&data_dir());
                 }
-                cx.state.lock().unwrap().status = Status::Starting;
-                (cx.repaint)();
+                cx.receive(vec![Incoming::Starting]);
             }
             End::NewQr => {}
             End::Stop => break,
@@ -77,8 +67,8 @@ enum End {
 }
 
 fn disconnected(cx: &Context, reason: String) {
-    cx.state.lock().unwrap().status = Status::Disconnected(reason);
-    (cx.repaint)();
+    let reason = Some(reason);
+    cx.receive(vec![Incoming::Disconnected { reason }]);
 }
 
 /// The protocol store (device keys, sessions). Chats live separately in chats.json.
@@ -128,8 +118,9 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> End
         }
     };
 
-    let mutes_synced = cx.state.lock().unwrap().data.mutes_synced;
-    if !mutes_synced && let Err(e) = mutes::forget_version(&backend).await {
+    if !cx.has_all_mutes()
+        && let Err(e) = mutes::forget_version(&backend).await
+    {
         log::warn!("the muted chats will not be asked for: {e}");
     }
 
@@ -147,7 +138,6 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> End
                     logged_out.notify_one();
                 }
                 events::handle(&cx, &event, &client).await;
-                (cx.repaint)();
             }
         })
         .build()

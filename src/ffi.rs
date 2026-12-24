@@ -12,7 +12,7 @@ use crate::application::mentions;
 use crate::application::opening::{self, AfterDownload};
 use crate::application::previews::{self, Preview};
 use crate::application::reactions;
-use crate::application::{AppState, Avatar, Status};
+use crate::application::{AppState, Avatar, Status, keep_saved};
 use crate::domain::{
     LinkPreview, Media, MediaKind, Mention, Msg, QUICK_REACTIONS, Quote, emoji_sections, encode,
     group_reactions, media_label, person_color,
@@ -479,6 +479,7 @@ impl WaCore {
             Arc::new(JsonChats::in_data_dir()),
             &whatsapp::WhatsAppIds,
         )));
+        keep_saved(state.clone());
         let player = Arc::new(AudioPlayer::start(notify.clone()));
         let tx = whatsapp::spawn(Context::new(
             state.clone(),

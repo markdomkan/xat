@@ -2,8 +2,9 @@
 //! has to ask for all of them again.
 
 use super::ids::id;
-use crate::application::commands::Shared;
-use crate::domain::{Chats, Mute};
+use crate::application::commands::Context;
+use crate::application::incoming::Incoming;
+use crate::domain::Mute;
 use std::sync::Arc;
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::sync_task::MajorSyncTask;
@@ -28,8 +29,8 @@ pub async fn forget_version(store: &impl AppSyncStore) -> Result<(), StoreError>
 }
 
 /// Ask for all the settings, unless it was already done. The mutes arrive as events.
-pub async fn fetch(client: &Arc<Client>, state: &Shared) {
-    if state.lock().unwrap().data.mutes_synced {
+pub async fn fetch(cx: Context, client: Arc<Client>) {
+    if cx.has_all_mutes() {
         return;
     }
     client
@@ -41,24 +42,23 @@ pub async fn fetch(client: &Arc<Client>, state: &Shared) {
     // The library only logs its errors, but then there is still no version.
     let store = client.persistence_manager().backend();
     match store.get_version(SETTINGS.as_str()).await {
-        Ok(settings) if settings.version > 0 => {
-            let mut st = state.lock().unwrap();
-            st.data.mutes_synced = true;
-            st.data.dirty = true;
-        }
+        Ok(settings) if settings.version > 0 => cx.receive(vec![Incoming::AllMutes]),
         Ok(_) => log::warn!("the muted chats did not arrive; asking again on the next connection"),
         Err(e) => log::warn!("could not check the muted chats: {e}"),
     }
 }
 
-pub fn apply(chats: &mut Chats, update: &MuteUpdate) {
+pub fn muted(update: &MuteUpdate) -> Incoming {
     let until = match (update.action.muted, update.action.mute_end_timestamp) {
         (Some(true), Some(ms)) if ms > 0 => ms / 1000,
         (Some(true), _) => Mute::FOREVER,
         _ => Mute::OFF,
     };
     let changed = update.timestamp.timestamp_millis();
-    chats.set_mute(&id(&update.jid), Mute { until, changed });
+    Incoming::Muted {
+        chat: id(&update.jid),
+        mute: Mute { until, changed },
+    }
 }
 
 #[cfg(test)]
@@ -83,14 +83,13 @@ mod tests {
 
     #[test]
     fn mutes_are_read_with_their_end() {
-        let mut chats = Chats::default();
-        apply(&mut chats, &update(true, Some(20_000), 1));
-        assert!(chats.is_muted(ANA, 19));
-        assert!(!chats.is_muted(ANA, 20));
-        apply(&mut chats, &update(true, Some(-1), 2));
-        assert!(chats.is_muted(ANA, i64::MAX - 1));
-        apply(&mut chats, &update(false, Some(0), 3));
-        assert!(!chats.is_muted(ANA, 0));
+        let until = |update: MuteUpdate| match muted(&update) {
+            Incoming::Muted { chat, mute } if chat == ANA => mute.until,
+            other => panic!("not a mute of Ana: {other:?}"),
+        };
+        assert_eq!(until(update(true, Some(20_000), 1)), 20);
+        assert_eq!(until(update(true, Some(-1), 2)), Mute::FOREVER);
+        assert_eq!(until(update(false, Some(0), 3)), Mute::OFF);
     }
 
     #[tokio::test]
