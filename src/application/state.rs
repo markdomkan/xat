@@ -248,6 +248,11 @@ impl AppState {
             read: self.data.chats.keys().cloned().collect(),
             show: Vec::new(),
         };
+        if let Some(repository) = &self.repository
+            && let Err(e) = repository.clear()
+        {
+            log::error!("{e}");
+        }
         *self = Self {
             status: std::mem::take(&mut self.status),
             data: Chats {
@@ -299,6 +304,10 @@ mod tests {
                 return Err(SaveError("disk full".into()));
             }
             *self.saves.lock().unwrap() += 1;
+            Ok(())
+        }
+
+        fn clear(&self) -> Result<(), SaveError> {
             Ok(())
         }
     }

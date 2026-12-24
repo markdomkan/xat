@@ -10,6 +10,8 @@ pub trait ChatRepository: Send + Sync {
     /// The saved chats, or nothing on the first run.
     fn load(&self) -> Result<Chats, LoadError>;
     fn save(&self, chats: &Chats) -> Result<(), SaveError>;
+    /// Delete them, also those that older versions left.
+    fn clear(&self) -> Result<(), SaveError>;
 }
 
 #[derive(Debug, thiserror::Error)]

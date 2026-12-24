@@ -181,7 +181,6 @@ pub fn apply(st: &mut AppState, event: Incoming) {
         }
         Incoming::LoggedOut => {
             st.clear();
-            st.save();
             st.status = Status::LoggedOut;
         }
         Incoming::UpToDate => {
