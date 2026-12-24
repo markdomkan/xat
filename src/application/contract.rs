@@ -213,6 +213,7 @@ async fn sends_files(channel: &dyn Channel, chat: &str) {
         proto: sent.unwrap().proto,
         thumb: None,
         local: None,
+        transcript: None,
     };
     assert_eq!(attachments.download(&media).await.unwrap(), file.data);
 }

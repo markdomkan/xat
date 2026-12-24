@@ -8,6 +8,20 @@ struct AudioRow: View {
     let onBlue: Bool
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            player
+            if let text = media.transcript ?? media.transcribing {
+                Text(text)
+                    .foregroundStyle(onBlue ? .white : .primary)
+                    .opacity(media.transcript == nil ? 0.7 : 1)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: 270, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var player: some View {
         let playing = model.playback.playingId == message.id
         let progress =
             playing && model.playback.duration > 0 ? min(model.playback.position / model.playback.duration, 1) : 0

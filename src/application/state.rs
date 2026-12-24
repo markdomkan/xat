@@ -3,7 +3,7 @@
 use super::commands::Shared;
 use super::notifications::{self, Pending};
 use super::opening::{AfterDownload, FileToOpen};
-use super::ports::{ChatRepository, LoadError};
+use super::ports::{ChatRepository, LoadError, TranscriptionStep};
 use super::previews::Preview;
 use crate::domain::{Chats, Ids, Kind, Reaction};
 use crate::texts::{TextKey, localized, localized_with};
@@ -60,6 +60,8 @@ pub struct AppState {
     pub failed: HashSet<String>,
     /// What the user asked to do with a message (by id) once its file is downloaded.
     pub after_download: HashMap<String, AfterDownload>,
+    /// Message id -> how far the text of its audio is.
+    pub transcribing: HashMap<String, TranscriptionStep>,
     /// Downloaded files the app has to open.
     pub to_open: Vec<FileToOpen>,
     /// The user has Xat in front. The app says it; until then nobody is looking.

@@ -61,6 +61,7 @@ pub async fn send_file(
         proto: String::new(),
         thumb: None,
         local: None,
+        transcript: None,
     };
     let attached = Some((media, &file));
     let (id, reply) = show_sending(cx, chat, &caption, mentions, attached, reply_to);

@@ -10,7 +10,7 @@ A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://
 
 ## Build & run
 
-Requires stable Rust (`rustup`), Xcode 26 or later for macOS, and Visual Studio Build Tools with the .NET 10 SDK for Windows.
+Requires stable Rust (`rustup`), CMake, Xcode 26 or later for macOS, and Visual Studio Build Tools with Clang and the .NET 10 SDK for Windows.
 
 - **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/Xat.app` and installs it in `~/Applications` (`--no-install` skips that).
 - **Windows**: run `windows/build.ps1` on Windows (or `./scripts/vm-build.sh` from the Mac to build in the Windows VM).
@@ -60,18 +60,20 @@ flowchart LR
     history[history<br/>fetch older messages]
     media[media and opening<br/>download, open, play, pictures]
     previews[previews<br/>link cards]
+    transcription[transcription<br/>text of an audio]
     mentions[mentions<br/>suggest who to mention]
     state[state<br/>what the apps show]
   end
   ffi --> accounts & mentions
   accounts --> commands & state
-  commands --> messages & reactions & reads & presence & history & media & previews
+  commands --> messages & reactions & reads & presence & history & media & previews & transcription
 
   subgraph PORTS[Ports: traits]
     channel{{Channel<br/>send text, log out}}
     optional{{Optional for a channel<br/>Attachments, Edits, Deletions,<br/>Reactions, ReadReceipts,<br/>Presence, Pictures, History}}
     files{{MediaFiles}}
     player{{Player}}
+    transcriber{{Transcriber}}
     links{{LinkPreviews}}
     repo{{ChatRepository}}
   end
@@ -80,6 +82,7 @@ flowchart LR
   reactions & reads & presence & history --> optional
   media --> optional & files & player
   previews --> links
+  transcription --> transcriber
   state --> repo
 
   subgraph ADAPT[Adapters]
@@ -88,12 +91,14 @@ flowchart LR
     disk[Disk]
     sound[Audio]
     web[Web]
+    whisper[Whisper]
     sqlite[(SQLite)]
   end
   channel & optional -.- whatsapp & simulated
   files -.- disk
   player -.- sound
   links -.- web
+  transcriber -.- whisper
   repo -.- sqlite
 
   subgraph IN[What comes in]
@@ -113,9 +118,9 @@ flowchart LR
   classDef incomings fill:#fcc2d7,stroke:#c2255c,color:#40091f
   classDef domains fill:#ffec99,stroke:#f08c00,color:#3a2a00,stroke-width:3px
   class mac,win,ffi apps
-  class accounts,commands,messages,reactions,reads,presence,history,media,previews,mentions,state usecases
-  class channel,optional,files,player,links,repo ports
-  class whatsapp,simulated,disk,sound,web,sqlite adapters
+  class accounts,commands,messages,reactions,reads,presence,history,media,previews,transcription,mentions,state usecases
+  class channel,optional,files,player,transcriber,links,repo ports
+  class whatsapp,simulated,disk,sound,web,whisper,sqlite adapters
   class incoming,notifications incomings
   class domain domains
   style APP fill:transparent,stroke:#2f9e44
@@ -202,6 +207,7 @@ Log out in Settings to delete the session, the chats and the files from this fol
 - Link previews (title, description, thumbnail) on received messages, as the sender's app built them; links in text are clickable on macOS.
 - Sent links get a preview too: Xat reads the page (Open Graph tags) while you type and shows the card above the text box; ✕ sends the link as plain text. Only the sender's device contacts the site, like WhatsApp.
 - Voice notes: record with 🎤, play inline (Ogg/Opus, pure Rust, no extra installs).
+- Any audio can be written down, in the language it is in: right-click it and choose Transcribe. It is done on your computer with [Whisper](https://github.com/ggml-org/whisper.cpp), and the audio is not sent anywhere. The first time it downloads the model (574 MB).
 - Send photos, videos, audio and any file with 📎 or by dropping files on the window; the text box becomes the caption.
 - Optional: if `ffmpeg` is on PATH, sent videos get a preview thumbnail.
 

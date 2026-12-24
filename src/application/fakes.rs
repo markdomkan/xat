@@ -35,6 +35,7 @@ pub fn context_with(player: Arc<FakePlayer>) -> Context {
         Arc::new(FakeLinks),
         Arc::new(FakeFiles),
         player,
+        Some(Arc::new(FakeTranscriber)),
         repaint,
     )
 }
@@ -269,6 +270,22 @@ pub struct FakePlayer(pub Mutex<Vec<String>>);
 impl Player for FakePlayer {
     fn play(&self, id: &str, path: &str, from: f32) {
         self.0.lock().unwrap().push(format!("{id} {path} {from}"));
+    }
+}
+
+struct FakeTranscriber;
+
+impl Transcriber for FakeTranscriber {
+    fn first_download(&self) -> Option<u64> {
+        None
+    }
+
+    fn transcribe(
+        &self,
+        audio: &str,
+        _: &dyn Fn(TranscriptionStep),
+    ) -> Result<String, TranscriptionError> {
+        Ok(format!("said in {audio}"))
     }
 }
 

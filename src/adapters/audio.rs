@@ -185,7 +185,7 @@ fn waveform(pcm: &[f32]) -> Vec<u8> {
 pub fn file_waveform(path: &str) -> Option<Vec<u8>> {
     let bytes = std::fs::read(path).ok()?;
     let samples: Vec<f32> = if bytes.starts_with(b"OggS") {
-        decode_ogg_opus(&bytes).ok()?.0
+        decode_ogg_opus(&bytes, RATE).ok()?.0
     } else {
         let dec = rodio::Decoder::new(std::io::Cursor::new(bytes)).ok()?;
         dec.take(48_000 * 2 * 60 * 20).collect()
@@ -193,12 +193,30 @@ pub fn file_waveform(path: &str) -> Option<Vec<u8>> {
     (!samples.is_empty()).then(|| waveform(&samples))
 }
 
-fn decode_ogg_opus(bytes: &[u8]) -> anyhow::Result<(Vec<f32>, u16)> {
+/// The samples of an audio file as a single channel, at `rate`.
+pub fn mono_samples(path: &str, rate: u32) -> anyhow::Result<Vec<f32>> {
+    let bytes = std::fs::read(path)?;
+    let (samples, channels, from) = if bytes.starts_with(b"OggS") {
+        let (samples, channels) = decode_ogg_opus(&bytes, rate)?;
+        (samples, channels, rate)
+    } else {
+        let sound = rodio::Decoder::new(std::io::Cursor::new(bytes))?;
+        let (channels, from) = (sound.channels().get(), sound.sample_rate().get());
+        (sound.collect(), channels, from)
+    };
+    let mono: Vec<f32> = samples
+        .chunks(channels as usize)
+        .map(|all| all.iter().sum::<f32>() / all.len() as f32)
+        .collect();
+    Ok(resample(&mono, from, rate))
+}
+
+fn decode_ogg_opus(bytes: &[u8], rate: u32) -> anyhow::Result<(Vec<f32>, u16)> {
     let mut reader = OggOpusReader::new(std::io::Cursor::new(bytes))?;
     let head = reader.head().clone();
     let channels = head.channel_count as usize;
-    let mut decoder = head.decoder(RATE as i32)?;
-    let mut trim = Trim::new(&head, RATE as i32, channels)?;
+    let mut decoder = head.decoder(rate as i32)?;
+    let mut trim = Trim::new(&head, rate as i32, channels)?;
     let mut block = vec![0.0f32; MAX_PACKET_SAMPLES * channels];
     let mut samples = Vec::new();
     for packet in reader.packets() {
@@ -240,7 +258,7 @@ impl Player {
         let player = rodio::Player::connect_new(self.sink.as_ref().unwrap().mixer());
         let bytes = std::fs::read(path)?;
         if bytes.starts_with(b"OggS") {
-            let (samples, channels) = decode_ogg_opus(&bytes)?;
+            let (samples, channels) = decode_ogg_opus(&bytes, RATE)?;
             self.duration = samples.len() as f32 / channels as f32 / RATE as f32;
             player.append(rodio::buffer::SamplesBuffer::new(
                 NonZero::new(channels).unwrap(),
@@ -345,11 +363,17 @@ mod tests {
         assert!(ogg.starts_with(b"OggS"));
         assert_eq!(seconds, 2);
         assert_eq!(waveform.len(), 64);
-        let (decoded, channels) = decode_ogg_opus(&ogg).unwrap();
+        let (decoded, channels) = decode_ogg_opus(&ogg, RATE).unwrap();
         assert_eq!(channels, 1);
         let secs = decoded.len() as f32 / RATE as f32;
         assert!((secs - 2.0).abs() < 0.1, "decoded {secs}s");
         let rms = (decoded.iter().map(|v| v * v).sum::<f32>() / decoded.len() as f32).sqrt();
         assert!(rms > 0.2, "audio survived encoding (rms {rms})");
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("voice.ogg");
+        std::fs::write(&file, &ogg).unwrap();
+        let mono = mono_samples(file.to_str().unwrap(), 16_000).unwrap();
+        assert!((mono.len() as f32 / 16_000.0 - 2.0).abs() < 0.1);
     }
 }

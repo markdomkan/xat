@@ -53,10 +53,18 @@ struct MediaViewTests {
         #expect(audio.width >= 170 + 22 + 30 + 20)
     }
 
-    private func media(_ kind: MediaType) -> MediaItem {
+    @Test func theTextOfAnAudioWrapsUnderIt() {
+        let text = String(repeating: "one word after another ", count: 20)
+        let plain = mediaSize(media(.voice), offered: 600)
+        let written = mediaSize(media(.voice, transcript: text), offered: 600)
+        #expect(written.height > plain.height + 60 && written.width <= 300)
+    }
+
+    private func media(_ kind: MediaType, transcript: String? = nil) -> MediaItem {
         MediaItem(
             kind: kind, fileName: kind == .document ? "Presupuesto de la reforma de la cocina.pdf" : nil,
             size: 1_200_000, width: 1600, height: 1200, seconds: 42, thumbPath: nil, waveform: Data([10, 60, 100, 30]),
-            localPath: nil, downloading: false, askingPhone: false, failed: false)
+            localPath: nil, downloading: false, askingPhone: false, failed: false,
+            transcript: transcript, transcribing: nil, transcribe: nil)
     }
 }

@@ -1,0 +1,3 @@
+# For whisper.cpp: any computer has to run what is built here, not only ones with the same processor.
+[env]
+GGML_NATIVE = "OFF"

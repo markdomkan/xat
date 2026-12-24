@@ -193,10 +193,13 @@ struct MessageRow: View {
         if message.canReact {
             Button(t(.reactEllipsis), systemImage: "face.smiling") { picking = true }
         }
-        if !message.deleted && !message.text.isEmpty {
+        if !message.deleted, let label = message.media?.transcribe {
+            Button(label, systemImage: "text.quote") { model.transcribe(message) }
+        }
+        if !message.deleted, let text = message.text.isEmpty ? message.media?.transcript : message.text {
             Button(t(.copy), systemImage: "doc.on.doc") {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(message.text, forType: .string)
+                NSPasteboard.general.setString(text, forType: .string)
             }
         }
         if !message.deleted, let url = message.link.flatMap({ URL(string: $0.url) }) ?? Linkified.firstURL(message.text)

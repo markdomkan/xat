@@ -1,7 +1,7 @@
 //! What the user can ask for. Each command runs on its own and leaves its result in the state.
 
-use super::ports::{Channel, HistoryAnchor, LinkPreviews, MediaFiles, Player};
-use super::{AppState, media, messages, presence, previews, reactions, reads};
+use super::ports::{Channel, HistoryAnchor, LinkPreviews, MediaFiles, Player, Transcriber};
+use super::{AppState, media, messages, presence, previews, reactions, reads, transcription};
 use crate::domain::UnsentRead;
 use crate::texts::{TextKey, localized_with};
 use std::path::PathBuf;
@@ -40,6 +40,11 @@ pub enum Command {
         reply_to: Option<String>,
     },
     Download {
+        chat: String,
+        id: String,
+    },
+    /// Write down what an audio says (already marked in the state).
+    Transcribe {
         chat: String,
         id: String,
     },
@@ -96,6 +101,8 @@ pub struct Context {
     pub links: Arc<dyn LinkPreviews>,
     pub files: Arc<dyn MediaFiles>,
     pub player: Arc<dyn Player>,
+    /// `None` if this computer cannot do it.
+    pub transcriber: Option<Arc<dyn Transcriber>>,
     pub repaint: Notify,
     // Limits so scrolling a long chat list doesn't fire hundreds of requests at once.
     pub pictures: Arc<Semaphore>,
@@ -113,6 +120,7 @@ impl Context {
         links: Arc<dyn LinkPreviews>,
         files: Arc<dyn MediaFiles>,
         player: Arc<dyn Player>,
+        transcriber: Option<Arc<dyn Transcriber>>,
         repaint: Notify,
     ) -> Self {
         Self {
@@ -120,6 +128,7 @@ impl Context {
             links,
             files,
             player,
+            transcriber,
             repaint,
             pictures: Arc::new(Semaphore::new(4)),
             downloads: Arc::new(Semaphore::new(3)),
@@ -192,6 +201,9 @@ async fn try_run(cx: &Context, channel: &dyn Channel, command: Command) -> Optio
         }
         Command::Download { chat, id } => {
             media::download(cx, channel.attachments()?, &chat, &id).await
+        }
+        Command::Transcribe { chat, id } => {
+            transcription::run(cx, channel.attachments(), &chat, &id).await
         }
         Command::FetchAvatar { jid } => media::fetch_picture(cx, channel.pictures()?, &jid).await,
         Command::MarkRead { chat, ids } => {

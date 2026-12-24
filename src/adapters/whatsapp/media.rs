@@ -47,6 +47,7 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: 0,
             thumb,
             local: None,
+            transcript: None,
             proto: encode(wa::Message {
                 image_message: MessageField::some(m),
                 ..Default::default()
@@ -74,6 +75,7 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: m.seconds.unwrap_or(0),
             thumb,
             local: None,
+            transcript: None,
             proto: encode(wa::Message {
                 video_message: MessageField::some(m),
                 ..Default::default()
@@ -98,6 +100,7 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: m.seconds.unwrap_or(0),
             thumb: None,
             local: None,
+            transcript: None,
             proto: encode(wa::Message {
                 audio_message: MessageField::some(m),
                 ..Default::default()
@@ -124,6 +127,7 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: 0,
             thumb,
             local: None,
+            transcript: None,
             proto: encode(wa::Message {
                 document_message: MessageField::some(m),
                 ..Default::default()
@@ -146,6 +150,7 @@ pub fn extract(message: &wa::Message, msg_id: &str) -> Option<(Media, String)> {
             seconds: 0,
             thumb,
             local: None,
+            transcript: None,
             proto: encode(wa::Message {
                 sticker_message: MessageField::some(m),
                 ..Default::default()

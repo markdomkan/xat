@@ -124,6 +124,9 @@ pub struct Media {
     /// Path of the downloaded (or sent) file on disk.
     #[serde(default)]
     pub local: Option<String>,
+    /// What is said in it, if the user asked for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<String>,
 }
 
 impl Msg {

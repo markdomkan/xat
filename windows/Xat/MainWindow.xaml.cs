@@ -341,13 +341,19 @@ public sealed partial class MainWindow : Window
             react.Click += (_, _) => DispatcherQueue.TryEnqueue(() => PickReaction(target, vm));
             menu.Items.Add(react);
         }
-        if (!m.Deleted && m.Text.Length > 0)
+        if (vm.TranscribeLabel is string label)
+        {
+            var transcribe = new MenuFlyoutItem { Text = label, Icon = new FontIcon { Glyph = "\uE8E4" } };
+            transcribe.Click += (_, _) => Model.Transcribe(m);
+            menu.Items.Add(transcribe);
+        }
+        if (vm.TextToCopy.Length > 0)
         {
             var copy = new MenuFlyoutItem { Text = Texts.T(TextKey.Copy), Icon = new FontIcon { Glyph = "" } };
             copy.Click += (_, _) =>
             {
                 var pkg = new DataPackage();
-                pkg.SetText(m.Text);
+                pkg.SetText(vm.TextToCopy);
                 Clipboard.SetContent(pkg);
             };
             menu.Items.Add(copy);

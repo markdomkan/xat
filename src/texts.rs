@@ -189,6 +189,14 @@ texts! {
     MicrophoneUnavailable => "Microphone unavailable: {}", "Micrófono no disponible: {}", "Micròfon no disponible: {}";
     MicrophoneFailed => "Microphone thread failed", "El micrófono ha fallado", "El micròfon ha fallat";
 
+    // The text of an audio.
+    Transcribe => "Transcribe", "Transcribir", "Transcriu";
+    TranscribeFirstTime => "Transcribe (downloads {} MB the first time)", "Transcribir (la primera vez descarga {} MB)", "Transcriu (el primer cop baixa {} MB)";
+    Transcribing => "Transcribing…", "Transcribiendo…", "Transcrivint…";
+    PreparingTranscription => "Downloading what it needs to transcribe… {} %", "Descargando lo necesario para transcribir… {} %", "Baixant el que cal per transcriure… {} %";
+    NoSpeechFound => "Nothing is said in this audio", "En este audio no se dice nada", "En aquest àudio no es diu res";
+    TranscriptionFailed => "Could not transcribe the audio: {}", "No se ha podido transcribir el audio: {}", "No s'ha pogut transcriure l'àudio: {}";
+
     // Errors.
     CouldNotReadFile => "Could not read file: {}", "No se ha podido leer el archivo: {}", "No s'ha pogut llegir el fitxer: {}";
     CouldNotEncodeAudio => "Could not encode audio: {}", "No se ha podido codificar el audio: {}", "No s'ha pogut codificar l'àudio: {}";

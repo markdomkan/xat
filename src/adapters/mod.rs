@@ -9,3 +9,5 @@ pub mod simulated;
 pub mod storage;
 pub mod web;
 pub mod whatsapp;
+#[cfg(not(all(windows, target_arch = "aarch64")))]
+pub mod whisper;

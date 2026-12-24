@@ -42,6 +42,7 @@ sealed class FakeCore : IWaCore
 
     public void MessageSeen(string jid, string id) => Calls.Add($"seen {id}");
     public void OpenFile(string jid, string id) => Calls.Add($"file {id}");
+    public void Transcribe(string jid, string id) => Calls.Add($"transcribe {id}");
     public FileItem[] TakeFilesToOpen(string jid)
     {
         var files = Files;
@@ -124,7 +125,7 @@ static class Sample
         new(id, false, null, null, 0, null, text, [], text, ts, false, deleted, sending, media, !deleted && !sending, false, false, null, null, !deleted && !sending, reactions ?? []);
 
     public static MediaItem Media(MediaType kind, uint width = 0, uint height = 0, byte[]? waveform = null) =>
-        new(kind, null, 0, width, height, 5, null, waveform ?? [], null, false, false, false);
+        new(kind, null, 0, width, height, 5, null, waveform ?? [], null, false, false, false, null, null, null);
 
     public static ChatItem Chat(string jid, uint unread = 0) => new(jid, jid, "", 0, unread, null, false);
 }
