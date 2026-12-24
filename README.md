@@ -77,7 +77,18 @@ Every text is in `src/texts.rs`. To add one, write a line there with the three l
 
 ## Checks
 
-Every pull request runs these. Run the ones for your change before you push:
+Run `scripts/check.sh` before you push. It runs only what your change needs, and every pull request follows the same rules:
+
+| You change | It runs |
+| --- | --- |
+| The core (`src`, `tests`) | Rust |
+| What the apps see of the core (the exported items of `src/ffi.rs` and `src/texts.rs`), `src/lib.rs`, the UniFFI files or the dependencies | Everything |
+| `macos` | Swift, and the test for texts in views if you touch a view |
+| `windows` | C#, and the test for texts in views if you touch the window |
+
+`scripts/check.sh --all` runs everything. Swift needs a Mac. Without .NET and PowerShell, the C# part runs in the Windows VM over SSH.
+
+These are the checks:
 
 | | Format and lint | Tests |
 | --- | --- | --- |
