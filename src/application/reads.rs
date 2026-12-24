@@ -1,7 +1,7 @@
 //! Keeping the read chats the same on every device of the account.
 
 use super::commands::Context;
-use super::ports::WhatsApp;
+use super::ports::ReadReceipts;
 use super::{AppState, notifications};
 use crate::domain::UnsentRead;
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ pub fn marked_on_another_device(st: &mut AppState, chat: &str, until: i64) {
 }
 
 /// Tell WhatsApp that these messages were read here. What cannot be sent is kept.
-pub async fn send(cx: &Context, whatsapp: &impl WhatsApp, reads: Vec<UnsentRead>) {
+pub async fn send(cx: &Context, read_receipts: &dyn ReadReceipts, reads: Vec<UnsentRead>) {
     // WhatsApp requires one receipt for each sender in groups.
     let mut by_sender: HashMap<(String, Option<String>), Vec<String>> = HashMap::new();
     for read in reads {
@@ -30,7 +30,10 @@ pub async fn send(cx: &Context, whatsapp: &impl WhatsApp, reads: Vec<UnsentRead>
         by_sender.entry(key).or_default().push(read.id);
     }
     for ((chat, sender), ids) in by_sender {
-        if let Err(e) = whatsapp.mark_read(&chat, sender.as_deref(), &ids).await {
+        if let Err(e) = read_receipts
+            .mark_read(&chat, sender.as_deref(), &ids)
+            .await
+        {
             log::warn!("mark_as_read failed, trying again on the next connection: {e}");
             let unsent = ids.into_iter().map(|id| UnsentRead {
                 chat: chat.clone(),
@@ -44,7 +47,7 @@ pub async fn send(cx: &Context, whatsapp: &impl WhatsApp, reads: Vec<UnsentRead>
 }
 
 /// Send what was read while there was no connection.
-pub async fn send_unsent(cx: &Context, whatsapp: &impl WhatsApp) {
+pub async fn send_unsent(cx: &Context, read_receipts: &dyn ReadReceipts) {
     let reads = {
         let mut st = cx.state.lock().unwrap();
         if st.data.unsent_reads.is_empty() {
@@ -53,12 +56,12 @@ pub async fn send_unsent(cx: &Context, whatsapp: &impl WhatsApp) {
         st.data.dirty = true;
         std::mem::take(&mut st.data.unsent_reads)
     };
-    send(cx, whatsapp, reads).await;
+    send(cx, read_receipts, reads).await;
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::fakes::{FakeWhatsApp, context};
+    use super::super::fakes::{FakeChannel, context};
     use super::*;
     use crate::application::fakes::state;
 
@@ -74,10 +77,10 @@ mod tests {
 
     #[tokio::test]
     async fn read_receipts_are_grouped_by_sender() {
-        let whatsapp = FakeWhatsApp::default();
+        let channel = FakeChannel::default();
         let reads = vec![read("1", "ana"), read("2", "pol"), read("3", "ana")];
-        send(&context(), &whatsapp, reads).await;
-        let mut calls = whatsapp.calls();
+        send(&context(), &channel, reads).await;
+        let mut calls = channel.calls();
         calls.sort();
         assert_eq!(calls, ["read ana 1,3", "read pol 2"]);
     }
@@ -85,11 +88,11 @@ mod tests {
     #[tokio::test]
     async fn what_is_read_without_connection_is_sent_later_once() {
         let cx = context();
-        send(&cx, &FakeWhatsApp::offline(), vec![read("1", "ana")]).await;
-        let whatsapp = FakeWhatsApp::default();
-        send_unsent(&cx, &whatsapp).await;
-        send_unsent(&cx, &whatsapp).await;
-        assert_eq!(whatsapp.calls(), ["read ana 1"]);
+        send(&cx, &FakeChannel::offline(), vec![read("1", "ana")]).await;
+        let channel = FakeChannel::default();
+        send_unsent(&cx, &channel).await;
+        send_unsent(&cx, &channel).await;
+        assert_eq!(channel.calls(), ["read ana 1"]);
     }
 
     #[test]

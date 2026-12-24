@@ -3,7 +3,7 @@
 
 use super::AppState;
 use super::commands::Context;
-use super::ports::{ReactionTarget, WhatsApp};
+use super::ports::{ReactionTarget, Reactions};
 use crate::domain::{Reaction, same_emoji};
 use crate::texts::{TextKey, localized_with};
 
@@ -33,7 +33,7 @@ pub fn toggle(st: &mut AppState, chat: &str, id: &str, emoji: &str) -> bool {
 }
 
 /// Send our reaction as it is now. After several quick changes only the last one goes out.
-pub async fn send(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str) {
+pub async fn send(cx: &Context, reactions: &dyn Reactions, chat: &str, id: &str) {
     let _turn = cx.reactions.acquire().await;
     let (target, sent) = {
         let mut st = cx.state.lock().unwrap();
@@ -55,7 +55,7 @@ pub async fn send(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str) 
         };
         (target, mine)
     };
-    let result = whatsapp.react(&target, &sent.emoji).await;
+    let result = reactions.react(&target, &sent.emoji).await;
 
     let mut st = cx.state.lock().unwrap();
     let mine = st.data.find_msg_mut(chat, id).and_then(|m| m.my_reaction());
@@ -85,7 +85,7 @@ pub async fn send(cx: &Context, whatsapp: &impl WhatsApp, chat: &str, id: &str) 
 
 #[cfg(test)]
 mod tests {
-    use super::super::fakes::{FakeWhatsApp, context};
+    use super::super::fakes::{FakeChannel, context};
     use super::*;
 
     const ANA: &str = "34600000001@s.whatsapp.net";
@@ -116,44 +116,44 @@ mod tests {
 
     #[tokio::test]
     async fn a_reaction_can_be_changed_and_removed() {
-        let (cx, whatsapp) = (with_message(GROUP, "a", false), FakeWhatsApp::default());
+        let (cx, channel) = (with_message(GROUP, "a", false), FakeChannel::default());
         for (choice, shown) in [("👍", "👍"), ("❤️", "❤️"), ("❤", "")] {
             assert!(choose(&cx, GROUP, choice));
             assert_eq!(mine(&cx, GROUP), shown);
-            send(&cx, &whatsapp, GROUP, "a").await;
+            send(&cx, &channel, GROUP, "a").await;
         }
         let sent = ["👍", "❤️", ""].map(|e| format!("react a of {ANA} {e:?}"));
-        assert_eq!(whatsapp.calls(), sent);
+        assert_eq!(channel.calls(), sent);
         assert!(cx.state.lock().unwrap().changing_reactions.is_empty());
     }
 
     #[tokio::test]
     async fn our_own_messages_need_no_author() {
-        let (cx, whatsapp) = (with_message(GROUP, "a", true), FakeWhatsApp::default());
+        let (cx, channel) = (with_message(GROUP, "a", true), FakeChannel::default());
         choose(&cx, GROUP, "👍");
-        send(&cx, &whatsapp, GROUP, "a").await;
-        assert_eq!(whatsapp.calls(), ["react a of - \"👍\""]);
+        send(&cx, &channel, GROUP, "a").await;
+        assert_eq!(channel.calls(), ["react a of - \"👍\""]);
     }
 
     #[tokio::test]
     async fn after_quick_changes_only_the_last_one_is_sent() {
-        let (cx, whatsapp) = (with_message(ANA, "a", false), FakeWhatsApp::default());
+        let (cx, channel) = (with_message(ANA, "a", false), FakeChannel::default());
         choose(&cx, ANA, "👍");
         choose(&cx, ANA, "😂");
-        send(&cx, &whatsapp, ANA, "a").await;
-        send(&cx, &whatsapp, ANA, "a").await;
-        assert_eq!(whatsapp.calls().len(), 1);
-        assert!(whatsapp.calls()[0].contains("😂"));
+        send(&cx, &channel, ANA, "a").await;
+        send(&cx, &channel, ANA, "a").await;
+        assert_eq!(channel.calls().len(), 1);
+        assert!(channel.calls()[0].contains("😂"));
     }
 
     #[tokio::test]
     async fn a_reaction_that_fails_goes_back_to_the_one_whatsapp_has() {
         let cx = with_message(ANA, "a", false);
         choose(&cx, ANA, "👍");
-        send(&cx, &FakeWhatsApp::default(), ANA, "a").await;
+        send(&cx, &FakeChannel::default(), ANA, "a").await;
         choose(&cx, ANA, "😂");
         choose(&cx, ANA, "🙏");
-        send(&cx, &FakeWhatsApp::offline(), ANA, "a").await;
+        send(&cx, &FakeChannel::offline(), ANA, "a").await;
         assert_eq!(mine(&cx, ANA), "👍");
         assert!(cx.state.lock().unwrap().toast.is_some());
     }

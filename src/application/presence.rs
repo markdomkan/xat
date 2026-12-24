@@ -2,41 +2,41 @@
 //! the open chat.
 
 use super::commands::Context;
-use super::ports::WhatsApp;
+use super::ports::Presence;
 
 /// Tell WhatsApp what the state says now. If it fails there is no connection, so others don't see
 /// the user online either, and connecting announces it again.
-pub async fn announce(cx: &Context, whatsapp: &impl WhatsApp) {
+pub async fn announce(cx: &Context, presence: &dyn Presence) {
     let mut following = cx.following.lock().await;
     let online = cx.state.lock().unwrap().foreground;
-    if let Err(e) = whatsapp.set_online(online).await {
+    if let Err(e) = presence.set_online(online).await {
         log::info!("could not announce online = {online}: {e}");
         return;
     }
-    follow(cx, whatsapp, &mut following).await;
+    follow(cx, presence, &mut following).await;
 }
 
 /// Ask WhatsApp about the contact of the chat that is open now, and no longer about the last one.
-pub async fn follow_contact(cx: &Context, whatsapp: &impl WhatsApp) {
+pub async fn follow_contact(cx: &Context, presence: &dyn Presence) {
     let mut following = cx.following.lock().await;
-    follow(cx, whatsapp, &mut following).await;
+    follow(cx, presence, &mut following).await;
 }
 
 /// If it fails there is no connection, and connecting announces, which does this again.
-async fn follow(cx: &Context, whatsapp: &impl WhatsApp, following: &mut Option<String>) {
+async fn follow(cx: &Context, presence: &dyn Presence, following: &mut Option<String>) {
     let contact = cx.state.lock().unwrap().contact_to_follow();
     if let Some(last) = following
         .as_deref()
         .filter(|&l| contact.as_deref() != Some(l))
     {
-        if let Err(e) = whatsapp.set_following(last, false).await {
+        if let Err(e) = presence.set_following(last, false).await {
             log::info!("could not stop following a contact: {e}");
             return;
         }
         *following = None;
     }
     if let Some(contact) = contact {
-        match whatsapp.set_following(&contact, true).await {
+        match presence.set_following(&contact, true).await {
             Ok(()) => *following = Some(contact),
             Err(e) => log::info!("could not follow a contact: {e}"),
         }
@@ -45,7 +45,7 @@ async fn follow(cx: &Context, whatsapp: &impl WhatsApp, following: &mut Option<S
 
 #[cfg(test)]
 mod tests {
-    use super::super::fakes::{FakeWhatsApp, context};
+    use super::super::fakes::{FakeChannel, context};
     use super::*;
     use std::sync::atomic::Ordering;
 
@@ -57,27 +57,27 @@ mod tests {
     }
 
     /// The library announces the user as online by itself when it connects.
-    fn connected() -> FakeWhatsApp {
-        let whatsapp = FakeWhatsApp::default();
-        whatsapp.online.store(true, Ordering::Relaxed);
-        whatsapp
+    fn connected() -> FakeChannel {
+        let channel = FakeChannel::default();
+        channel.online.store(true, Ordering::Relaxed);
+        channel
     }
 
     #[tokio::test]
     async fn online_only_in_front() {
-        let (cx, whatsapp) = (context(), connected());
+        let (cx, channel) = (context(), connected());
         for foreground in [true, false, true] {
             set_foreground(&cx, foreground);
-            announce(&cx, &whatsapp).await;
-            assert_eq!(whatsapp.online.load(Ordering::Relaxed), foreground);
+            announce(&cx, &channel).await;
+            assert_eq!(channel.online.load(Ordering::Relaxed), foreground);
         }
     }
 
     #[tokio::test]
     async fn offline_until_the_app_says_it_is_in_front() {
-        let whatsapp = connected();
-        announce(&context(), &whatsapp).await;
-        assert!(!whatsapp.online.load(Ordering::Relaxed));
+        let channel = connected();
+        announce(&context(), &channel).await;
+        assert!(!channel.online.load(Ordering::Relaxed));
     }
 
     #[tokio::test]
@@ -85,39 +85,39 @@ mod tests {
         let cx = context();
         set_foreground(&cx, true);
         set_foreground(&cx, false);
-        announce(&cx, &FakeWhatsApp::offline()).await;
-        let whatsapp = connected();
-        announce(&cx, &whatsapp).await;
-        assert!(!whatsapp.online.load(Ordering::Relaxed));
+        announce(&cx, &FakeChannel::offline()).await;
+        let channel = connected();
+        announce(&cx, &channel).await;
+        assert!(!channel.online.load(Ordering::Relaxed));
     }
 
     #[tokio::test]
     async fn quick_changes_end_in_the_last_one() {
-        let (cx, whatsapp) = (context(), connected());
+        let (cx, channel) = (context(), connected());
         set_foreground(&cx, true);
         let leave = async {
             set_foreground(&cx, false);
-            announce(&cx, &whatsapp).await;
+            announce(&cx, &channel).await;
         };
-        tokio::join!(announce(&cx, &whatsapp), leave);
-        assert_eq!(whatsapp.calls(), ["online", "offline"]);
-        assert!(!whatsapp.online.load(Ordering::Relaxed));
+        tokio::join!(announce(&cx, &channel), leave);
+        assert_eq!(channel.calls(), ["online", "offline"]);
+        assert!(!channel.online.load(Ordering::Relaxed));
     }
 
-    async fn open(cx: &Context, whatsapp: &FakeWhatsApp, jid: &str) {
+    async fn open(cx: &Context, channel: &FakeChannel, jid: &str) {
         assert!(cx.state.lock().unwrap().open_chat(jid));
-        follow_contact(cx, whatsapp).await;
+        follow_contact(cx, channel).await;
     }
 
     #[tokio::test]
     async fn follows_only_the_open_contact() {
-        let (cx, whatsapp) = (context(), connected());
+        let (cx, channel) = (context(), connected());
         set_foreground(&cx, true);
-        open(&cx, &whatsapp, ANA).await;
-        open(&cx, &whatsapp, BERTA).await;
-        open(&cx, &whatsapp, "123@g.us").await;
+        open(&cx, &channel, ANA).await;
+        open(&cx, &channel, BERTA).await;
+        open(&cx, &channel, "123@g.us").await;
         assert_eq!(
-            whatsapp.calls(),
+            channel.calls(),
             [
                 format!("follow {ANA}"),
                 format!("unfollow {ANA}"),
@@ -129,17 +129,17 @@ mod tests {
 
     #[tokio::test]
     async fn follows_again_when_xat_comes_back() {
-        let (cx, whatsapp) = (context(), connected());
+        let (cx, channel) = (context(), connected());
         set_foreground(&cx, true);
-        open(&cx, &whatsapp, ANA).await;
+        open(&cx, &channel, ANA).await;
         for foreground in [false, true] {
             set_foreground(&cx, foreground);
-            announce(&cx, &whatsapp).await;
+            announce(&cx, &channel).await;
         }
         // Online goes first: otherwise WhatsApp tells nothing.
         let (follow, unfollow) = (format!("follow {ANA}"), format!("unfollow {ANA}"));
         assert_eq!(
-            whatsapp.calls(),
+            channel.calls(),
             [&follow, "offline", &unfollow, "online", &follow]
         );
     }
@@ -149,11 +149,11 @@ mod tests {
         let (cx, before) = (context(), connected());
         set_foreground(&cx, true);
         open(&cx, &before, ANA).await;
-        open(&cx, &FakeWhatsApp::offline(), BERTA).await;
-        let whatsapp = connected();
-        announce(&cx, &whatsapp).await;
+        open(&cx, &FakeChannel::offline(), BERTA).await;
+        let channel = connected();
+        announce(&cx, &channel).await;
         assert_eq!(
-            whatsapp.calls(),
+            channel.calls(),
             [
                 "online".to_string(),
                 format!("unfollow {ANA}"),

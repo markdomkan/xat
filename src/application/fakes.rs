@@ -5,6 +5,7 @@ use super::commands::Context;
 use super::ports::*;
 use crate::adapters::whatsapp::WhatsAppIds;
 use crate::domain::{Chats, Media};
+use async_trait::async_trait;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -40,14 +41,14 @@ pub fn context_with(player: Arc<FakePlayer>) -> Context {
 
 /// Writes down what it is asked for. Media whose `proto` is "expired" has to be uploaded again.
 #[derive(Default)]
-pub struct FakeWhatsApp {
+pub struct FakeChannel {
     offline: bool,
     calls: Mutex<Vec<String>>,
     /// What others see.
     pub online: AtomicBool,
 }
 
-impl FakeWhatsApp {
+impl FakeChannel {
     /// Every request fails.
     pub fn offline() -> Self {
         Self {
@@ -60,10 +61,10 @@ impl FakeWhatsApp {
         self.calls.lock().unwrap().clone()
     }
 
-    fn call(&self, what: String) -> Result<(), WhatsAppError> {
+    fn call(&self, what: String) -> Result<(), ChannelError> {
         self.calls.lock().unwrap().push(what);
         if self.offline {
-            return Err(WhatsAppError("offline".into()));
+            return Err(ChannelError("offline".into()));
         }
         Ok(())
     }
@@ -86,7 +87,8 @@ fn reply(to: Option<&ReplyTo>) -> String {
     })
 }
 
-impl WhatsApp for FakeWhatsApp {
+#[async_trait]
+impl Channel for FakeChannel {
     async fn log_out(&self) {
         let _ = self.call("log out".to_string());
     }
@@ -98,13 +100,48 @@ impl WhatsApp for FakeWhatsApp {
         mentions: &[String],
         reply_to: Option<&ReplyTo>,
         card: Option<&Fetched>,
-    ) -> Result<String, WhatsAppError> {
+    ) -> Result<String, ChannelError> {
         let card = if card.is_some() { " + card" } else { "" };
         let to = tagged(mentions);
         self.call(format!("text {text}{card}{to}{}", reply(reply_to)))?;
         Ok(self.sent())
     }
 
+    fn attachments(&self) -> Option<&dyn Attachments> {
+        Some(self)
+    }
+
+    fn edits(&self) -> Option<&dyn Edits> {
+        Some(self)
+    }
+
+    fn deletions(&self) -> Option<&dyn Deletions> {
+        Some(self)
+    }
+
+    fn reactions(&self) -> Option<&dyn Reactions> {
+        Some(self)
+    }
+
+    fn read_receipts(&self) -> Option<&dyn ReadReceipts> {
+        Some(self)
+    }
+
+    fn history(&self) -> Option<&dyn History> {
+        Some(self)
+    }
+
+    fn presence(&self) -> Option<&dyn Presence> {
+        Some(self)
+    }
+
+    fn pictures(&self) -> Option<&dyn Pictures> {
+        Some(self)
+    }
+}
+
+#[async_trait]
+impl Attachments for FakeChannel {
     async fn send_media(
         &self,
         _chat: &str,
@@ -112,60 +149,12 @@ impl WhatsApp for FakeWhatsApp {
         _caption: &str,
         _mentions: &[String],
         reply_to: Option<&ReplyTo>,
-    ) -> Result<SentMedia, WhatsAppError> {
+    ) -> Result<SentMedia, ChannelError> {
         self.call(format!("media {}{}", file.file_name, reply(reply_to)))?;
         Ok(SentMedia {
             id: self.sent(),
             proto: "proto".into(),
         })
-    }
-
-    async fn edit(
-        &self,
-        _chat: &str,
-        id: &str,
-        text: &str,
-        mentions: &[String],
-    ) -> Result<(), WhatsAppError> {
-        self.call(format!("edit {id} {text}{}", tagged(mentions)))
-    }
-
-    async fn react(&self, target: &ReactionTarget, emoji: &str) -> Result<(), WhatsAppError> {
-        let who = target.participant.as_deref().unwrap_or("-");
-        self.call(format!("react {} of {who} {emoji:?}", target.id))
-    }
-
-    async fn delete_for_everyone(&self, _chat: &str, id: &str) -> Result<(), WhatsAppError> {
-        self.call(format!("delete for everyone {id}"))
-    }
-
-    async fn delete_for_me(
-        &self,
-        _chat: &str,
-        id: &str,
-        _from_me: bool,
-        _sender: Option<&str>,
-        _ts: i64,
-    ) -> Result<(), WhatsAppError> {
-        self.call(format!("delete for me {id}"))
-    }
-
-    async fn mark_read(
-        &self,
-        _chat: &str,
-        sender: Option<&str>,
-        ids: &[String],
-    ) -> Result<(), WhatsAppError> {
-        self.call(format!("read {} {}", sender.unwrap_or("-"), ids.join(",")))
-    }
-
-    async fn request_history(
-        &self,
-        _chat: &str,
-        anchor: &HistoryAnchor,
-        count: i32,
-    ) -> Result<(), WhatsAppError> {
-        self.call(format!("history {count} before {}", anchor.id))
     }
 
     async fn download(&self, media: &Media) -> Result<Vec<u8>, DownloadError> {
@@ -177,15 +166,81 @@ impl WhatsApp for FakeWhatsApp {
         Ok(vec![1])
     }
 
-    async fn reupload(&self, expired: &ExpiredMedia<'_>) -> Result<Media, WhatsAppError> {
+    async fn reupload(&self, expired: &ExpiredMedia<'_>) -> Result<Media, ChannelError> {
         self.call(format!("reupload {}", expired.id))?;
         Ok(Media {
             proto: "good".into(),
             ..expired.media.clone()
         })
     }
+}
 
-    async fn set_online(&self, online: bool) -> Result<(), WhatsAppError> {
+#[async_trait]
+impl Edits for FakeChannel {
+    async fn edit(
+        &self,
+        _chat: &str,
+        id: &str,
+        text: &str,
+        mentions: &[String],
+    ) -> Result<(), ChannelError> {
+        self.call(format!("edit {id} {text}{}", tagged(mentions)))
+    }
+}
+
+#[async_trait]
+impl Deletions for FakeChannel {
+    async fn delete_for_everyone(&self, _chat: &str, id: &str) -> Result<(), ChannelError> {
+        self.call(format!("delete for everyone {id}"))
+    }
+
+    async fn delete_for_me(
+        &self,
+        _chat: &str,
+        id: &str,
+        _from_me: bool,
+        _sender: Option<&str>,
+        _ts: i64,
+    ) -> Result<(), ChannelError> {
+        self.call(format!("delete for me {id}"))
+    }
+}
+
+#[async_trait]
+impl Reactions for FakeChannel {
+    async fn react(&self, target: &ReactionTarget, emoji: &str) -> Result<(), ChannelError> {
+        let who = target.participant.as_deref().unwrap_or("-");
+        self.call(format!("react {} of {who} {emoji:?}", target.id))
+    }
+}
+
+#[async_trait]
+impl ReadReceipts for FakeChannel {
+    async fn mark_read(
+        &self,
+        _chat: &str,
+        sender: Option<&str>,
+        ids: &[String],
+    ) -> Result<(), ChannelError> {
+        self.call(format!("read {} {}", sender.unwrap_or("-"), ids.join(",")))
+    }
+}
+
+#[async_trait]
+impl History for FakeChannel {
+    async fn request_history(
+        &self,
+        _chat: &str,
+        anchor: &HistoryAnchor,
+        count: i32,
+    ) -> Result<(), ChannelError> {
+        self.call(format!("history {count} before {}", anchor.id))
+    }
+}
+
+#[async_trait]
+impl Presence for FakeChannel {
+    async fn set_online(&self, online: bool) -> Result<(), ChannelError> {
         self.call(if online { "online" } else { "offline" }.into())?;
         // Give other requests the chance to overtake this one.
         tokio::task::yield_now().await;
@@ -193,12 +248,15 @@ impl WhatsApp for FakeWhatsApp {
         Ok(())
     }
 
-    async fn set_following(&self, jid: &str, following: bool) -> Result<(), WhatsAppError> {
+    async fn set_following(&self, jid: &str, following: bool) -> Result<(), ChannelError> {
         let what = if following { "follow" } else { "unfollow" };
         self.call(format!("{what} {jid}"))
     }
+}
 
-    async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, WhatsAppError> {
+#[async_trait]
+impl Pictures for FakeChannel {
+    async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, ChannelError> {
         self.call(format!("picture {jid}"))?;
         Ok(Some(vec![1]))
     }

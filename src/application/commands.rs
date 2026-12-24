@@ -1,6 +1,6 @@
 //! What the user can ask for. Each command runs on its own and leaves its result in the state.
 
-use super::ports::{HistoryAnchor, LinkPreviews, MediaFiles, Player, WhatsApp};
+use super::ports::{Channel, HistoryAnchor, LinkPreviews, MediaFiles, Player};
 use super::{AppState, media, messages, presence, previews, reactions, reads};
 use crate::domain::UnsentRead;
 use crate::texts::{TextKey, localized_with};
@@ -133,7 +133,14 @@ impl Context {
     }
 }
 
-pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
+/// What the channel cannot do is ignored: the apps do not offer it.
+pub async fn run(cx: &Context, channel: &dyn Channel, command: Command) {
+    let _ = try_run(cx, channel, command).await;
+    (cx.repaint)();
+}
+
+/// `None` if the channel lacks what the command needs.
+async fn try_run(cx: &Context, channel: &dyn Channel, command: Command) -> Option<()> {
     match command {
         Command::Send {
             chat,
@@ -141,7 +148,7 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
             mentions,
             reply_to,
             preview,
-        } => messages::send_text(cx, whatsapp, &chat, &text, &mentions, reply_to, preview).await,
+        } => messages::send_text(cx, channel, &chat, &text, &mentions, reply_to, preview).await,
         Command::FetchPreview { link } => previews::fetch(&cx.state, cx.links.clone(), link).await,
         Command::SendFile {
             chat,
@@ -150,10 +157,11 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
             mentions,
             reply_to,
         } => {
+            let attachments = channel.attachments()?;
             let files = cx.files.clone();
             match tokio::task::spawn_blocking(move || files.prepare(&path)).await {
                 Ok(Ok(file)) => {
-                    messages::send_file(cx, whatsapp, &chat, file, caption, &mentions, reply_to)
+                    messages::send_file(cx, attachments, &chat, file, caption, &mentions, reply_to)
                         .await
                 }
                 Ok(Err(e)) => cx.toast(localized_with(TextKey::CouldNotReadFile, e.to_string())),
@@ -166,38 +174,42 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
             rate,
             reply_to,
         } => {
+            let attachments = channel.attachments()?;
             let files = cx.files.clone();
             match tokio::task::spawn_blocking(move || files.encode_voice(&samples, rate)).await {
                 Ok(Ok(file)) => {
-                    messages::send_file(cx, whatsapp, &chat, file, String::new(), &[], reply_to)
+                    messages::send_file(cx, attachments, &chat, file, String::new(), &[], reply_to)
                         .await
                 }
                 Ok(Err(e)) => cx.toast(localized_with(TextKey::CouldNotEncodeAudio, e.to_string())),
                 Err(e) => cx.toast(localized_with(TextKey::CouldNotEncodeAudio, e.to_string())),
             }
         }
-        Command::Download { chat, id } => media::download(cx, whatsapp, &chat, &id).await,
-        Command::FetchAvatar { jid } => media::fetch_picture(cx, whatsapp, &jid).await,
+        Command::Download { chat, id } => {
+            media::download(cx, channel.attachments()?, &chat, &id).await
+        }
+        Command::FetchAvatar { jid } => media::fetch_picture(cx, channel.pictures()?, &jid).await,
         Command::MarkRead { chat, ids } => {
             let unsent = ids.into_iter().map(|(id, sender)| UnsentRead {
                 chat: chat.clone(),
                 id,
                 sender,
             });
-            reads::send(cx, whatsapp, unsent.collect()).await
+            reads::send(cx, channel.read_receipts()?, unsent.collect()).await
         }
         // Needs a new connection, so whoever holds it handles this one.
         Command::NewQr => {}
-        Command::AnnouncePresence => presence::announce(cx, whatsapp).await,
-        Command::FollowContact => presence::follow_contact(cx, whatsapp).await,
+        Command::AnnouncePresence => presence::announce(cx, channel.presence()?).await,
+        Command::FollowContact => presence::follow_contact(cx, channel.presence()?).await,
         // What this computer keeps goes away when WhatsApp says the session ended.
-        Command::LogOut => whatsapp.log_out().await,
+        Command::LogOut => channel.log_out().await,
         Command::FetchHistory {
             chat,
             anchor,
             count,
         } => {
-            if let Err(e) = whatsapp.request_history(&chat, &anchor, count).await {
+            let history = channel.history()?;
+            if let Err(e) = history.request_history(&chat, &anchor, count).await {
                 log::warn!("history request failed: {e}");
             }
         }
@@ -206,10 +218,10 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
             id,
             text,
             mentions,
-        } => messages::edit(cx, whatsapp, &chat, &id, &text, &mentions).await,
-        Command::React { chat, id } => reactions::send(cx, whatsapp, &chat, &id).await,
+        } => messages::edit(cx, channel.edits()?, &chat, &id, &text, &mentions).await,
+        Command::React { chat, id } => reactions::send(cx, channel.reactions()?, &chat, &id).await,
         Command::DeleteForEveryone { chat, id } => {
-            messages::delete_for_everyone(cx, whatsapp, &chat, &id).await
+            messages::delete_for_everyone(cx, channel.deletions()?, &chat, &id).await
         }
         Command::DeleteForMe {
             chat,
@@ -218,8 +230,17 @@ pub async fn run(cx: &Context, whatsapp: &impl WhatsApp, command: Command) {
             sender,
             ts,
         } => {
-            messages::delete_for_me(cx, whatsapp, &chat, &id, from_me, sender.as_deref(), ts).await
+            messages::delete_for_me(
+                cx,
+                channel.deletions()?,
+                &chat,
+                &id,
+                from_me,
+                sender.as_deref(),
+                ts,
+            )
+            .await
         }
     }
-    (cx.repaint)();
+    Some(())
 }
