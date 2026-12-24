@@ -14,12 +14,18 @@ use self::client::Account;
 use super::storage::{data_dir, remove_account_files};
 use crate::application::commands::{self, Command, Context};
 use crate::application::incoming::Incoming;
+use crate::application::presence;
 use crate::texts::{TextKey, localized_with};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
+use tokio::time::MissedTickBehavior;
 use whatsapp_rust::prelude::*;
+
+/// Contacts stop seeing us online after a while unless we say it again. WhatsApp does not say how
+/// long that is, and other clients report as little as ten seconds.
+const ONLINE_EVERY: Duration = Duration::from_secs(10);
 
 /// Connects on its own thread and runs the commands sent to it.
 pub fn spawn(cx: Context) -> mpsc::UnboundedSender<Command> {
@@ -154,9 +160,16 @@ async fn session(cx: &Context, rx: &mut mpsc::UnboundedReceiver<Command>) -> End
     let account = Account(handle.client());
 
     let mut asked = false;
+    let mut online_again = tokio::time::interval(ONLINE_EVERY);
+    online_again.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let end = loop {
         let cmd = tokio::select! {
             cmd = rx.recv() => cmd,
+            _ = online_again.tick() => {
+                let (cx, account) = (cx.clone(), account.clone());
+                tokio::spawn(async move { presence::keep_online(&cx, &account).await });
+                continue;
+            }
             _ = logged_out.notified() => {
                 break End::LoggedOut(if asked { LogOut::ByUser } else { LogOut::ByWhatsApp });
             }
