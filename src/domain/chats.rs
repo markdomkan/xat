@@ -1,5 +1,6 @@
 //! The chats and the rules to keep them in order.
 
+use super::chat_map::ChatMap;
 use super::ids::{Ids, Kind};
 use super::mention::{Mention, decode};
 use super::message::{Msg, is_media_placeholder};
@@ -97,7 +98,7 @@ pub struct EarlyReaction {
 pub struct Chats {
     /// Saved apart, one by one.
     #[serde(default, skip_serializing)]
-    pub chats: HashMap<String, Chat>,
+    pub chats: ChatMap,
     /// jid -> best known name (address book name or push name).
     pub names: HashMap<String, String>,
     /// Another identifier of a person -> the one their chat is under. The name in the file is
@@ -131,6 +132,12 @@ pub struct Chats {
 }
 
 impl Chats {
+    /// Everything is saved now.
+    pub fn saved(&mut self) {
+        self.chats.saved();
+        self.dirty = false;
+    }
+
     /// The identifier the chat of this person is under, so they do not show up as two separate
     /// chats.
     pub fn canonical(&self, jid: &str) -> String {
@@ -189,14 +196,14 @@ impl Chats {
 
     pub fn chat_mut(&mut self, jid: &str) -> &mut Chat {
         self.dirty = true;
-        chat_entry(&mut self.chats, jid)
+        self.chats.entry(jid)
     }
 
     /// Adds a message (deduplicated by id). Returns true if it was new.
     pub fn push_message(&mut self, chat_jid: &str, mut msg: Msg, count_unread: bool) -> bool {
         let chat_jid = self.canonical(chat_jid);
         self.dirty = true;
-        let chat = chat_entry(&mut self.chats, &chat_jid);
+        let chat = self.chats.entry(&chat_jid);
         let receipt = self.read_elsewhere.contains(&msg.id);
         let read = receipt || msg.ts < chat.read_until;
         if let Some(existing) = chat.messages.iter_mut().rev().find(|m| m.id == msg.id) {
@@ -291,20 +298,19 @@ impl Chats {
             self.read_elsewhere.pop_front();
         }
         let mut done = Vec::new();
-        for (jid, chat) in &mut self.chats {
-            let newest = chat
-                .messages
-                .iter()
-                .rposition(|m| !m.from_me && ids.contains(&m.id));
-            let Some(index) = newest else {
-                continue;
-            };
+        let is_it = |m: &Msg| !m.from_me && ids.contains(&m.id);
+        let newest = self.chats.iter().filter_map(|(jid, chat)| {
+            let index = chat.messages.iter().rposition(is_it)?;
+            Some((jid.clone(), index))
+        });
+        for (jid, index) in newest.collect::<Vec<_>>() {
+            let chat = self.chats.entry(&jid);
             let before = chat.unread;
             chat.read_through(index);
             if chat.unread != before {
                 self.dirty = true;
                 if chat.unread == 0 {
-                    done.push(jid.clone());
+                    done.push(jid);
                 }
             }
         }
@@ -353,16 +359,19 @@ impl Chats {
 
     /// Set when WhatsApp got a message of ours. Returns false if there is no such message.
     pub fn set_time(&mut self, id: &str, ts: i64) -> bool {
-        for chat in self.chats.values_mut() {
-            let found = chat.messages.iter().rposition(|m| m.from_me && m.id == id);
-            if let Some(index) = found {
-                // WhatsApp confirms them in the order they were sent.
-                chat.move_to(index, ts, true);
-                self.dirty = true;
-                return true;
-            }
-        }
-        false
+        let is_it = |m: &Msg| m.from_me && m.id == id;
+        let mut chats = self.chats.iter();
+        let found = chats.find_map(|(jid, chat)| {
+            let index = chat.messages.iter().rposition(is_it)?;
+            Some((jid.clone(), index))
+        });
+        let Some((jid, index)) = found else {
+            return false;
+        };
+        // WhatsApp confirms them in the order they were sent.
+        self.chats.entry(&jid).move_to(index, ts, true);
+        self.dirty = true;
+        true
     }
 
     /// The readable copy of a message has nothing to show: remove its "waiting" notice, if any.
@@ -536,13 +545,6 @@ impl Chats {
 /// A placeholder for a hidden number, e.g. "+34∙∙∙∙∙∙∙70".
 pub fn is_masked_number(name: &str) -> bool {
     name.contains(['∙', '•'])
-}
-
-fn chat_entry<'a>(chats: &'a mut HashMap<String, Chat>, jid: &str) -> &'a mut Chat {
-    chats.entry(jid.to_string()).or_insert_with(|| Chat {
-        jid: jid.to_string(),
-        ..Default::default()
-    })
 }
 
 fn canonical(aliases: &HashMap<String, String>, jid: &str) -> String {

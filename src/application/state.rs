@@ -128,7 +128,7 @@ impl AppState {
         }
         // On an error `dirty` stays set, so the next save tries again.
         match repository.save(&self.data) {
-            Ok(()) => self.data.dirty = false,
+            Ok(()) => self.data.saved(),
             Err(e) => log::error!("{e}"),
         }
     }
