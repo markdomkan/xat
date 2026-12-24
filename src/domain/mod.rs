@@ -1,6 +1,7 @@
 //! The rules of Xat: chats, messages and people. Nothing here knows about WhatsApp's
 //! protocol, the disk, the network or the apps.
 
+mod chat_map;
 mod chats;
 mod color;
 mod ids;

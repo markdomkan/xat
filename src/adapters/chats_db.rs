@@ -4,6 +4,7 @@
 use crate::application::ports::{ChatRepository, LoadError, SaveError};
 use crate::domain::{Chat, Chats, Msg};
 use rusqlite::{Connection, ErrorCode, params};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -100,7 +101,6 @@ impl ChatRepository for ChatsDb {
             .ok_or_else(|| SaveError("the file is not open".into()))?;
         let mut save = || {
             let tx = db.transaction()?;
-            tx.execute_batch("DELETE FROM account; DELETE FROM chats; DELETE FROM messages;")?;
             write(&tx, chats)?;
             anyhow::Ok(tx.commit()?)
         };
@@ -124,29 +124,39 @@ impl ChatRepository for ChatsDb {
 fn read(db: &Connection) -> anyhow::Result<Chats> {
     let account: String = db.query_row("SELECT data FROM account", [], |row| row.get(0))?;
     let mut chats: Chats = serde_json::from_str(&account)?;
+    let mut all: HashMap<String, Chat> = HashMap::new();
     let mut rows = db.prepare("SELECT id, data FROM chats")?;
     let mut rows = rows.query([])?;
     while let Some(row) = rows.next()? {
         let chat: Chat = serde_json::from_str(row.get_ref(1)?.as_str()?)?;
-        chats.chats.insert(row.get(0)?, chat);
+        all.insert(row.get(0)?, chat);
     }
     let mut rows = db.prepare("SELECT chat, data FROM messages ORDER BY rowid")?;
     let mut rows = rows.query([])?;
     while let Some(row) = rows.next()? {
         let msg: Msg = serde_json::from_str(row.get_ref(1)?.as_str()?)?;
-        if let Some(chat) = chats.chats.get_mut(row.get_ref(0)?.as_str()?) {
+        if let Some(chat) = all.get_mut(row.get_ref(0)?.as_str()?) {
             chat.messages.push(msg);
         }
     }
+    chats.chats = all.into();
+    chats.saved();
     Ok(chats)
 }
 
+/// Replaces what the file has of the chats that changed.
 fn write(db: &Connection, chats: &Chats) -> anyhow::Result<()> {
     let account = serde_json::to_string(chats)?;
+    db.execute("DELETE FROM account", [])?;
     db.execute("INSERT INTO account VALUES (?1)", [account])?;
     let mut add_chat = db.prepare("INSERT INTO chats VALUES (?1, ?2)")?;
     let mut add_message = db.prepare("INSERT INTO messages VALUES (?1, ?2, ?3, ?4)")?;
-    for (id, chat) in &chats.chats {
+    for id in chats.chats.changed() {
+        db.execute("DELETE FROM chats WHERE id = ?1", [id])?;
+        db.execute("DELETE FROM messages WHERE chat = ?1", [id])?;
+        let Some(chat) = chats.chats.get(id) else {
+            continue;
+        };
         add_chat.execute([id, &serde_json::to_string(chat)?])?;
         for m in &chat.messages {
             add_message.execute(params![id, m.id, m.ts, serde_json::to_string(m)?])?;
@@ -222,7 +232,7 @@ mod tests {
     fn json(chats: &Chats) -> Value {
         let mut all = serde_json::to_value(chats).unwrap();
         all["chats"] = serde_json::json!({});
-        for (id, chat) in &chats.chats {
+        for (id, chat) in chats.chats.iter() {
             all["chats"][id] = serde_json::to_value(chat).unwrap();
             all["chats"][id]["messages"] = serde_json::to_value(&chat.messages).unwrap();
         }
@@ -259,13 +269,35 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&repository.old_json).unwrap(), OLD);
     }
 
+    /// Without its rows, the file only gets back what is written again.
+    #[test]
+    fn only_the_chats_that_changed_are_written() {
+        let (_dir, repository) = folder();
+        std::fs::write(&repository.old_json, OLD).unwrap();
+        let mut chats = repository.load().unwrap();
+        let db = repository.db.lock().unwrap().take().unwrap();
+        db.execute_batch("DELETE FROM chats; DELETE FROM messages;")
+            .unwrap();
+        *repository.db.lock().unwrap() = Some(db);
+        let changed = chats.chats.keys().next().unwrap().clone();
+        chats.chat_mut(&changed).unread = 9;
+        repository.save(&chats).unwrap();
+        let saved = again(repository).load().unwrap();
+        assert_eq!(saved.chats.keys().collect::<Vec<_>>(), [&changed]);
+        assert_eq!(saved.chats[&changed].unread, 9);
+        let messages = |chats: &Chats| chats.chats[&changed].messages.len();
+        assert_eq!(messages(&saved), messages(&chats));
+    }
+
     #[test]
     fn the_old_file_is_read_only_once() {
         let (_dir, repository) = folder();
         std::fs::write(&repository.old_json, OLD).unwrap();
-        repository.load().unwrap();
-        repository.save(&with_unread(1)).unwrap();
-        assert_eq!(again(repository).load().unwrap().chats.len(), 1);
+        let mut chats = repository.load().unwrap();
+        let gone = chats.chats.keys().next().unwrap().clone();
+        chats.chats.remove(&gone);
+        repository.save(&chats).unwrap();
+        assert_eq!(json(&again(repository).load().unwrap()), json(&chats));
     }
 
     #[test]

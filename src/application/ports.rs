@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 pub trait ChatRepository: Send + Sync {
     /// The saved chats, or nothing on the first run.
     fn load(&self) -> Result<Chats, LoadError>;
+    /// Save the chats that changed and what goes with them.
     fn save(&self, chats: &Chats) -> Result<(), SaveError>;
     /// Delete them, also those that older versions left.
     fn clear(&self) -> Result<(), SaveError>;
