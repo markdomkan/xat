@@ -16,6 +16,18 @@ pub async fn announce(cx: &Context, presence: &dyn Presence) {
     follow(cx, presence, &mut following).await;
 }
 
+/// Say again that the user is here: a service may stop showing someone online who says it only
+/// once. Out of front there is nothing to repeat.
+pub async fn keep_online(cx: &Context, presence: &dyn Presence) {
+    let _turn = cx.following.lock().await;
+    if !cx.state.lock().unwrap().foreground {
+        return;
+    }
+    if let Err(e) = presence.set_online(true).await {
+        log::debug!("could not stay online: {e}");
+    }
+}
+
 /// Ask WhatsApp about the contact of the chat that is open now, and no longer about the last one.
 pub async fn follow_contact(cx: &Context, presence: &dyn Presence) {
     let mut following = cx.following.lock().await;
@@ -101,6 +113,28 @@ mod tests {
         };
         tokio::join!(announce(&cx, &channel), leave);
         assert_eq!(channel.calls(), ["online", "offline"]);
+        assert!(!channel.online.load(Ordering::Relaxed));
+    }
+
+    #[tokio::test]
+    async fn online_is_repeated_only_in_front() {
+        let (cx, channel) = (context(), connected());
+        keep_online(&cx, &channel).await;
+        set_foreground(&cx, true);
+        keep_online(&cx, &channel).await;
+        keep_online(&cx, &channel).await;
+        assert_eq!(channel.calls(), ["online", "online"]);
+    }
+
+    #[tokio::test]
+    async fn a_repetition_does_not_arrive_after_leaving() {
+        let (cx, channel) = (context(), connected());
+        set_foreground(&cx, true);
+        let leave = async {
+            set_foreground(&cx, false);
+            announce(&cx, &channel).await;
+        };
+        tokio::join!(keep_online(&cx, &channel), leave);
         assert!(!channel.online.load(Ordering::Relaxed));
     }
 
