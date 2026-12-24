@@ -96,6 +96,16 @@ struct AppModelTests {
         #expect(model.composer.replyingTo?.id == "a")
     }
 
+    @Test func onlyAttachesWhereTheChatTakesFiles() {
+        let model = model()
+        #expect(!model.canAttach)
+        model.selected = ana
+        #expect(model.canAttach)
+        core.canAttach = false
+        model.refresh()
+        #expect(!model.canAttach)
+    }
+
     @Test func aReactionGoesToItsMessage() {
         let reaction = ReactionItem(emoji: "👍", mine: true, names: ["You"])
         core.messageList = [message("a", reactions: [reaction])]

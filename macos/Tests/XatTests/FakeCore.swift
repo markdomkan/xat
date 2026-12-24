@@ -8,6 +8,7 @@ import Foundation
 final class FakeCore: WaCoreProtocol, @unchecked Sendable {
     var currentStatus = CoreStatus.connected
     var chatList: [ChatItem] = []
+    var canAttach = true
     var messageList: [MessageItem] = []
     var link: DraftLink?
     var people: [MentionCandidate] = []
@@ -25,7 +26,7 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
         chatList.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }
     func chatHeader(jid: String) -> ChatHeader {
-        ChatHeader(name: jid, subtitle: "", avatarPath: nil, isGroup: false)
+        ChatHeader(name: jid, subtitle: "", avatarPath: nil, isGroup: false, canAttach: canAttach)
     }
     func messages(jid: String) -> [MessageItem] { messageList }
     func openChat(jid: String) { calls.append("open \(jid)") }
@@ -110,8 +111,8 @@ func message(
     MessageItem(
         id: id, fromMe: fromMe, senderName: sender, senderJid: nil, senderColor: 0, senderAvatarPath: nil,
         text: text, mentions: [], summary: text, ts: ts, edited: edited, deleted: deleted, sending: sending, media: nil,
-        canEdit: false, canDeleteForEveryone: false, quote: nil, link: nil, canReact: !deleted && !sending,
-        reactions: reactions)
+        canReply: !deleted && !sending, canEdit: false, canDeleteForEveryone: false, quote: nil, link: nil,
+        canReact: !deleted && !sending, reactions: reactions)
 }
 
 func chat(_ jid: String, unread: UInt32 = 0) -> ChatItem {

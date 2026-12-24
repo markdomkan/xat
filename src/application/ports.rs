@@ -159,6 +159,15 @@ pub trait Channel: Send + Sync {
     }
 }
 
+/// The features of a channel that the apps offer. They are known before it connects.
+#[derive(Clone, Copy, Default)]
+pub struct Features {
+    pub attachments: bool,
+    pub edits: bool,
+    pub deletions: bool,
+    pub reactions: bool,
+}
+
 /// Photos, videos, voice messages and other files.
 #[async_trait]
 pub trait Attachments: Send + Sync {

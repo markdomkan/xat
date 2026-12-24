@@ -14,6 +14,7 @@ use self::client::Account;
 use super::storage::{Folder, data_dir};
 use crate::application::commands::{self, Command, Context};
 use crate::application::incoming::Incoming;
+use crate::application::ports::Features;
 use crate::application::presence;
 use crate::texts::{TextKey, localized_with};
 use std::path::PathBuf;
@@ -28,6 +29,13 @@ use whatsapp_rust::prelude::*;
 const ONLINE_EVERY: Duration = Duration::from_secs(10);
 
 pub const NAME: &str = "whatsapp";
+
+pub const FEATURES: Features = Features {
+    attachments: true,
+    edits: true,
+    deletions: true,
+    reactions: true,
+};
 
 /// It was the first channel, so its files are not in a folder of their own.
 pub fn folder() -> Folder {

@@ -14,6 +14,7 @@ use crate::application::commands::{Command, Context, Notify};
 use crate::application::history;
 use crate::application::mentions;
 use crate::application::opening::{self, AfterDownload};
+use crate::application::ports::Features;
 use crate::application::previews::{self, Preview};
 use crate::application::reactions;
 use crate::application::{AppState, Avatar, Status, keep_saved};
@@ -91,6 +92,8 @@ pub struct ChatHeader {
     pub subtitle: String,
     pub avatar_path: Option<String>,
     pub is_group: bool,
+    /// Files and voice messages can be sent.
+    pub can_attach: bool,
 }
 
 #[derive(uniffi::Record, Clone)]
@@ -160,6 +163,7 @@ pub struct MessageItem {
     pub deleted: bool,
     pub sending: bool,
     pub media: Option<MediaItem>,
+    pub can_reply: bool,
     pub can_edit: bool,
     pub can_delete_for_everyone: bool,
     /// The message this one replies to.
@@ -380,7 +384,7 @@ fn avatar(st: &AppState, jid: &str) -> Option<String> {
     }
 }
 
-fn header(st: &AppState, jid: &str) -> ChatHeader {
+fn header(st: &AppState, can: Features, jid: &str) -> ChatHeader {
     let name = st.data.display_name(jid);
     let group = st.data.is_group(jid);
     let subtitle = if group {
@@ -398,6 +402,7 @@ fn header(st: &AppState, jid: &str) -> ChatHeader {
         },
         avatar_path: avatar(st, jid),
         is_group: group,
+        can_attach: can.attachments,
         name,
     }
 }
@@ -476,6 +481,7 @@ fn whatsapp() -> Setup {
     let chats = ChatsDb::new(folder.file("chats-whatsapp.db"), folder.file("chats.json"));
     Setup {
         channel: whatsapp::NAME,
+        features: whatsapp::FEATURES,
         state: AppState::load(Arc::new(chats), &whatsapp::WhatsAppIds),
         folder,
         connect: whatsapp::spawn,
@@ -488,6 +494,7 @@ fn simulated() -> Setup {
     state.data.ids = &simulated::SimulatedIds;
     Setup {
         channel: simulated::NAME,
+        features: simulated::features(),
         state,
         folder: simulated::folder(),
         connect: simulated::spawn,
@@ -497,6 +504,7 @@ fn simulated() -> Setup {
 /// What it takes to start an account.
 struct Setup {
     channel: &'static str,
+    features: Features,
     state: AppState,
     folder: Folder,
     connect: fn(Context) -> UnboundedSender<Command>,
@@ -535,6 +543,7 @@ impl WaCore {
             ));
             Account {
                 channel: setup.channel,
+                features: setup.features,
                 state,
                 commands,
             }
@@ -656,7 +665,7 @@ impl WaCore {
     pub fn chat_header(&self, jid: String) -> ChatHeader {
         let found = self.find(&jid);
         found.map_or_else(ChatHeader::default, |(account, jid)| {
-            header(&account.state(), jid)
+            header(&account.state(), account.features, jid)
         })
     }
 
@@ -668,7 +677,7 @@ impl WaCore {
         let Some(chat) = st.data.chats.get(jid) else {
             return vec![];
         };
-        let now = st.now();
+        let (can, now) = (account.features, st.now());
         let start = chat.messages.len().saturating_sub(MAX_MESSAGES);
         chat.messages[start..]
             .iter()
@@ -720,8 +729,9 @@ impl WaCore {
                         asking_phone: st.asking_phone.contains(&m.id),
                         failed: st.failed.contains(&m.id),
                     }),
-                    can_edit: m.can_edit(now),
-                    can_delete_for_everyone: m.can_delete_for_everyone(now),
+                    can_reply: m.can_reply(),
+                    can_edit: can.edits && m.can_edit(now),
+                    can_delete_for_everyone: can.deletions && m.can_delete_for_everyone(now),
                     quote: if m.deleted {
                         None
                     } else {
@@ -732,7 +742,7 @@ impl WaCore {
                     } else {
                         m.link.as_ref().map(link_item)
                     },
-                    can_react: m.can_react(),
+                    can_react: can.reactions && m.can_react(),
                     reactions: reaction_items(&st, m),
                 }
             })
@@ -1256,6 +1266,39 @@ mod tests {
     }
 
     #[test]
+    fn a_chat_only_offers_what_its_channel_has() {
+        let offers = |features| {
+            let setup = Setup {
+                features,
+                ..simulated()
+            };
+            let core = WaCore::start(Arc::new(|| {}), vec![setup]);
+            let ana = "simulated/ana".to_string();
+            until(|| core.messages(ana.clone()).len() == 1);
+            core.send_text(ana.clone(), "hi".into(), vec![], None, false);
+            let ours = || {
+                let messages = core.messages(ana.clone());
+                messages.into_iter().find(|m| m.from_me && m.can_reply)
+            };
+            until(|| ours().is_some());
+            let (header, ours) = (core.chat_header(ana.clone()), ours().unwrap());
+            [
+                header.can_attach,
+                ours.can_edit,
+                ours.can_delete_for_everyone,
+                ours.can_react,
+            ]
+        };
+        assert_eq!(offers(Features::default()), [false; 4]);
+        assert_eq!(offers(whatsapp::FEATURES), [true; 4]);
+        let edits = Features {
+            edits: true,
+            ..Features::default()
+        };
+        assert_eq!(offers(edits), [false, true, false, false]);
+    }
+
+    #[test]
     fn only_one_chat_is_open_in_all_the_accounts() {
         let (_dir, core) = two_accounts();
         core.set_foreground(true);
@@ -1311,7 +1354,7 @@ mod tests {
         st.status = Status::Connected;
         st.foreground = true;
         st.open_chat(Some(ANA));
-        let subtitle = |st: &AppState| header(st, ANA).subtitle;
+        let subtitle = |st: &AppState| header(st, Features::default(), ANA).subtitle;
         // Without a name, the number is already the title.
         assert_eq!(subtitle(&st), "");
         st.set_contact_online(ANA, true);
@@ -1320,7 +1363,7 @@ mod tests {
         assert_eq!(subtitle(&st), "Online");
         st.set_contact_online(ANA, false);
         assert_eq!(subtitle(&st), "+34600000001");
-        assert_eq!(header(&st, GROUP).subtitle, "Group");
+        assert_eq!(header(&st, Features::default(), GROUP).subtitle, "Group");
     }
 
     #[test]

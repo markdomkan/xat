@@ -72,7 +72,7 @@ struct Composer: View {
         @Bindable var composer = model.composer
         let canSend = composer.canSend
         return HStack(alignment: .bottom, spacing: 10) {
-            if composer.editing == nil {
+            if composer.editing == nil, model.canAttach {
                 Button {
                     pickFiles()
                 } label: {
@@ -112,7 +112,7 @@ struct Composer: View {
                     .keyboardShortcut(.return, modifiers: .command)
                     .padding(.bottom, 3)
                     .transition(.scale.combined(with: .opacity))
-                } else {
+                } else if model.canAttach {
                     Button {
                         model.recordVoice()
                     } label: {

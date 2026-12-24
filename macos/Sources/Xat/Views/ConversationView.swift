@@ -74,7 +74,7 @@ struct ConversationView: View {
             }
         }
         .quickLookPreview($model.preview)
-        .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+        .onDrop(of: model.canAttach ? [.fileURL] : [], isTargeted: $dropTargeted) { providers in
             let composer = model.composer
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in

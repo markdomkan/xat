@@ -170,6 +170,9 @@ final class AppModel {
         }
     }
 
+    /// Whether files and voice messages can be sent to this chat.
+    var canAttach: Bool { header?.canAttach ?? false }
+
     /// Reply to the newest message that can be answered.
     func replyToLast() {
         if let message = messages.last(where: \.canReply) { composer.startReply(message) }
@@ -251,7 +254,5 @@ final class AppModel {
 }
 
 extension MessageItem {
-    var canReply: Bool { !deleted && !sending }
-
     func isMyReaction(_ emoji: String) -> Bool { reactions.contains { $0.mine && $0.emoji == emoji } }
 }

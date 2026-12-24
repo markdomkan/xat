@@ -132,6 +132,10 @@ impl Msg {
         !self.id.starts_with(LOCAL_ID)
     }
 
+    pub fn can_reply(&self) -> bool {
+        self.has_server_id() && !self.deleted
+    }
+
     pub fn can_react(&self) -> bool {
         self.has_server_id() && !self.deleted && !self.waiting
     }
