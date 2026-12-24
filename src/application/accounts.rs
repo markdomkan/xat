@@ -3,12 +3,14 @@
 
 use super::AppState;
 use super::commands::{Command, Shared};
+use super::ports::Features;
 use std::sync::MutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
 pub struct Account {
     /// The name of its channel, without any `/`.
     pub channel: &'static str,
+    pub features: Features,
     pub state: Shared,
     pub commands: UnboundedSender<Command>,
 }

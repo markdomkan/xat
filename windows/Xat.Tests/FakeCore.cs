@@ -26,7 +26,7 @@ sealed class FakeCore : IWaCore
     public void LogOut(string channel) => Calls.Add($"log out of {channel}");
     public void NewQr(string channel) => Calls.Add($"new qr for {channel}");
     public ChatItem[] Chats(string query) => [.. ChatList.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];
-    public ChatHeader ChatHeader(string jid) => new(jid, "", null, false);
+    public ChatHeader ChatHeader(string jid) => new(jid, "", null, false, true);
     public MessageItem[] Messages(string jid) => MessageList;
     public void OpenChat(string jid) => Calls.Add($"open {jid}");
     public void SetForeground(bool foreground) => Calls.Add($"foreground {foreground}");
@@ -121,7 +121,7 @@ static class Sample
     public const long Noon = 1_768_046_400;
 
     public static MessageItem Message(string id, string text = "hi", long ts = Noon, bool deleted = false, bool sending = false, MediaItem? media = null, ReactionItem[]? reactions = null) =>
-        new(id, false, null, null, 0, null, text, [], text, ts, false, deleted, sending, media, false, false, null, null, !deleted && !sending, reactions ?? []);
+        new(id, false, null, null, 0, null, text, [], text, ts, false, deleted, sending, media, !deleted && !sending, false, false, null, null, !deleted && !sending, reactions ?? []);
 
     public static MediaItem Media(MediaType kind, uint width = 0, uint height = 0, byte[]? waveform = null) =>
         new(kind, null, 0, width, height, 5, null, waveform ?? [], null, false, false, false);

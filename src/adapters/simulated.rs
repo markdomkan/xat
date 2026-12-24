@@ -6,9 +6,9 @@ use super::storage::{Folder, data_dir};
 use crate::application::commands::{self, Command, Context};
 use crate::application::incoming::Incoming;
 use crate::application::ports::{
-    Attachments, Channel, ChannelError, Deletions, DownloadError, Edits, ExpiredMedia, Fetched,
-    History, HistoryAnchor, Outgoing, Pictures, Presence, ReactionTarget, Reactions, ReadReceipts,
-    ReplyTo, SentMedia,
+    Attachments, Channel, ChannelError, Deletions, DownloadError, Edits, ExpiredMedia, Features,
+    Fetched, History, HistoryAnchor, Outgoing, Pictures, Presence, ReactionTarget, Reactions,
+    ReadReceipts, ReplyTo, SentMedia,
 };
 use crate::domain::{Ids, Kind, Media, Msg, Reaction};
 use async_trait::async_trait;
@@ -48,13 +48,30 @@ pub fn folder() -> Folder {
 }
 
 /// `XAT_SIMULATED` has the names of the methods of `Channel` for its features, separated by commas.
+fn chosen() -> HashSet<String> {
+    parse(&std::env::var("XAT_SIMULATED").unwrap_or_default())
+}
+
+fn parse(features: &str) -> HashSet<String> {
+    features.split(',').map(|f| f.trim().to_string()).collect()
+}
+
+pub fn features() -> Features {
+    let chosen = chosen();
+    Features {
+        attachments: chosen.contains("attachments"),
+        edits: chosen.contains("edits"),
+        deletions: chosen.contains("deletions"),
+        reactions: chosen.contains("reactions"),
+    }
+}
+
 pub fn spawn(cx: Context) -> mpsc::UnboundedSender<Command> {
-    let features = std::env::var("XAT_SIMULATED").unwrap_or_default();
     let (tx, mut rx) = mpsc::unbounded_channel();
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
         runtime.block_on(async {
-            let channel = Arc::new(Simulated::connect(cx.clone(), &features));
+            let channel = Arc::new(Simulated::connect(cx.clone(), chosen()));
             while let Some(command) = rx.recv().await {
                 let (cx, channel) = (cx.clone(), channel.clone());
                 tokio::spawn(async move { commands::run(&cx, &*channel, command).await });
@@ -65,10 +82,10 @@ pub fn spawn(cx: Context) -> mpsc::UnboundedSender<Command> {
 }
 
 impl Simulated {
-    pub fn connect(cx: Context, features: &str) -> Self {
+    pub fn connect(cx: Context, features: HashSet<String>) -> Self {
         let channel = Self {
             cx,
-            features: features.split(',').map(|f| f.trim().to_string()).collect(),
+            features,
             last_id: AtomicUsize::new(0),
             uploads: Mutex::default(),
         };
@@ -363,7 +380,7 @@ mod tests {
     async fn check(features: &str) {
         let cx = fakes::context();
         cx.state.lock().unwrap().data.ids = &SimulatedIds;
-        let channel = Simulated::connect(cx.clone(), features);
+        let channel = Simulated::connect(cx.clone(), parse(features));
         for chat in [ANA, GROUP] {
             contract::check(&cx, &channel, chat).await;
         }
@@ -383,7 +400,7 @@ mod tests {
 
     #[tokio::test]
     async fn has_only_the_features_it_is_given() {
-        let channel = Simulated::connect(fakes::context(), "edits, history");
+        let channel = Simulated::connect(fakes::context(), parse("edits, history"));
         assert!(channel.edits().is_some() && channel.history().is_some());
         assert!(channel.reactions().is_none() && channel.attachments().is_none());
     }
@@ -391,7 +408,7 @@ mod tests {
     #[tokio::test]
     async fn logging_out_starts_again() {
         let cx = fakes::context();
-        let channel = Simulated::connect(cx.clone(), "");
+        let channel = Simulated::connect(cx.clone(), HashSet::new());
         channel.send_text(ANA, "hi", &[], None, None).await.unwrap();
         commands::run(&cx, &channel, Command::LogOut).await;
         let st = cx.state.lock().unwrap();
