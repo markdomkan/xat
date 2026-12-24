@@ -95,6 +95,10 @@ fn read(event: &Event) -> Vec<Incoming> {
             });
             return marked.into_iter().collect();
         }
+        Event::DeleteMessageForMeUpdate(deleted) => Incoming::DeletedForMe {
+            chat: id(&deleted.chat_jid),
+            id: deleted.message_id.clone(),
+        },
         Event::PictureUpdate(p) => Incoming::PictureChanged { id: id(&p.jid) },
         Event::ContactUpdate(c) => {
             let a = &c.action;
@@ -168,6 +172,8 @@ async fn refresh_groups(cx: Context, client: Arc<Client>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::incoming;
+    use whatsapp_rust::types::events::DeleteMessageForMeUpdate;
     use whatsapp_rust::types::message::MessageSource;
 
     const ME: &str = "34600000009@s.whatsapp.net";
@@ -185,6 +191,31 @@ mod tests {
             .r#type(kind)
             .offline(false)
             .build()
+    }
+
+    #[test]
+    fn a_message_deleted_for_me_on_the_phone_goes_away() {
+        let mut st = crate::application::fakes::state();
+        for chat in [ANA, "120363000000000001@g.us"] {
+            for id in ["a", "b"] {
+                let msg = serde_json::json!({
+                    "id": id, "from_me": false, "sender": null, "text": "hello", "ts": 1
+                });
+                st.data
+                    .push_message(chat, serde_json::from_value(msg).unwrap(), false);
+            }
+            let deleted = DeleteMessageForMeUpdate::builder()
+                .chat_jid(chat.parse().unwrap())
+                .message_id("a".into())
+                .from_me(false)
+                .timestamp(chrono::DateTime::from_timestamp(1, 0).unwrap())
+                .action(Default::default())
+                .from_full_sync(false)
+                .build();
+            incoming::apply_all(&mut st, read(&Event::DeleteMessageForMeUpdate(deleted)));
+            let left: Vec<_> = st.data.chats[chat].messages.iter().map(|m| &m.id).collect();
+            assert_eq!(left, ["b"]);
+        }
     }
 
     #[test]
