@@ -10,7 +10,7 @@ mod message;
 mod mute;
 mod reaction;
 
-pub use chats::{Chats, UnsentRead, is_masked_number};
+pub use chats::{Chat, Chats, UnsentRead, is_masked_number};
 pub use color::person_color;
 pub use ids::{Ids, Kind};
 pub use link::{absolute, first_link};

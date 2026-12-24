@@ -1,9 +1,8 @@
 //! WhatsApp's messages turned into ours.
 
-use super::ids::{WhatsAppIds, id as id_of, learn_lid, same_person, strip_device};
+use super::ids::{WhatsAppIds, id as id_of, same_person, strip_device};
 use super::media;
-use crate::application::AppState;
-use crate::application::incoming::{self, Incoming};
+use crate::application::incoming::Incoming;
 use crate::domain::{Ids, Kind, LinkPreview, Media, Msg, Quote, Reaction, is_masked_number};
 use crate::texts::{TextKey, localized};
 use whatsapp_rust::prelude::*;
@@ -304,103 +303,101 @@ fn message_of(info: &MessageInfo, text: String) -> Msg {
     }
 }
 
-pub fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
+/// What a piece of the history says.
+pub fn history(sync: &wa::HistorySync) -> Vec<Incoming> {
+    let mut events = Vec::new();
     for m in &sync.phone_number_to_lid_mappings {
         if let (Some(pn), Some(lid)) = (&m.pn_jid, &m.lid_jid) {
-            learn_lid(&mut st.data, lid, pn);
+            events.extend(same_person(lid, pn));
         }
     }
     for p in &sync.pushnames {
         if let (Some(id), Some(name)) = (&p.id, &p.pushname) {
-            st.data.set_name(&strip_device(id), name, false);
+            events.push(Incoming::OwnName {
+                id: strip_device(id),
+                name: name.clone(),
+            });
         }
     }
     for conv in &sync.conversations {
         if let (Some(lid), Some(pn)) = (&conv.lid_jid, &conv.pn_jid) {
-            learn_lid(&mut st.data, lid, pn);
+            events.extend(same_person(lid, pn));
         }
-        let chat_jid = st.data.canonical(&strip_device(&conv.id));
-        if st.data.ids.kind(&chat_jid) == Kind::Hidden {
+        let chat = strip_device(&conv.id);
+        if WhatsAppIds.kind(&chat) == Kind::Hidden {
             continue;
         }
-        let group = st.data.is_group(&chat_jid);
-        for hm in &conv.messages {
-            let Some(wmi) = hm.message.as_option() else {
-                continue;
-            };
-            let Some(key) = wmi.key.as_option() else {
-                continue;
-            };
-            let Some(inner) = wmi.message.as_option() else {
-                continue;
-            };
-            if let Some(change) = change_of(inner, &chat_jid) {
-                if let Some(change) = change {
-                    incoming::apply(st, change);
-                }
-                continue;
-            }
-            let id = key.id.clone().unwrap_or_default();
-            let Some((text, media)) = content(inner, &id) else {
-                continue;
-            };
-            let from_me = key.from_me.unwrap_or(false);
-            let sender_jid = if group {
-                key.participant
-                    .clone()
-                    .or_else(|| wmi.participant.clone())
-                    .map(|s| strip_device(&s))
-            } else {
-                None
-            };
-            if let (Some(s), Some(n)) = (&sender_jid, &wmi.push_name) {
-                st.data.set_name(s, n, false);
-            } else if !group
-                && !from_me
-                && let Some(n) = &wmi.push_name
-            {
-                // In 1:1 chats the sender is the chat itself.
-                st.data.set_name(&chat_jid, n, false);
-            }
-            let msg = Msg {
-                id,
-                from_me,
-                sender_jid,
-                sender: if group { wmi.push_name.clone() } else { None },
-                text,
-                mentions: mentions_of(inner),
-                ts: wmi.message_timestamp.unwrap_or(0) as i64,
-                media,
-                edited: false,
-                deleted: false,
-                waiting: false,
-                quote: quote_of(inner, &key.id.clone().unwrap_or_default()),
-                link: link_of(inner, &key.id.clone().unwrap_or_default()),
-                reactions: history_reactions(wmi, &chat_jid, group),
-            };
-            st.data.push_message(&chat_jid, msg, false);
+        for message in conv.messages.iter().filter_map(|m| m.message.as_option()) {
+            events.extend(old_message(message, &chat));
         }
-        let ts = conv
-            .conversation_timestamp
-            .or(conv.last_msg_timestamp)
-            .unwrap_or(0) as i64;
-        let chat = st.data.chat_mut(&chat_jid);
-        chat.last_ts = chat.last_ts.max(ts);
-        chat.unread = conv.unread_count.unwrap_or(chat.unread);
-        if let Some(name) = conv.name.as_ref().or(conv.display_name.as_ref())
-            && !name.is_empty()
-            && !is_masked_number(name)
-        {
-            chat.name = Some(name.clone());
-        }
+        let name = conv.name.as_ref().or(conv.display_name.as_ref());
+        let ts = conv.conversation_timestamp.or(conv.last_msg_timestamp);
+        events.push(Incoming::ChatSummary {
+            chat,
+            name: name
+                .filter(|n| !n.is_empty() && !is_masked_number(n))
+                .cloned(),
+            unread: conv.unread_count,
+            last_ts: ts.unwrap_or(0) as i64,
+        });
     }
+    events
+}
+
+fn old_message(message: &wa::WebMessageInfo, chat: &str) -> Vec<Incoming> {
+    let (Some(key), Some(body)) = (message.key.as_option(), message.message.as_option()) else {
+        return Vec::new();
+    };
+    if let Some(change) = change_of(body, chat) {
+        return change.into_iter().collect();
+    }
+    let id = key.id.clone().unwrap_or_default();
+    let Some((text, media)) = content(body, &id) else {
+        return Vec::new();
+    };
+    let group = WhatsAppIds.kind(chat) == Kind::Group;
+    let from_me = key.from_me.unwrap_or(false);
+    let sender_jid = key.participant.as_ref().or(message.participant.as_ref());
+    let sender_jid = sender_jid.filter(|_| group).map(|s| strip_device(s));
+    // In 1:1 chats the sender is the chat itself.
+    let author = match &sender_jid {
+        Some(sender) => Some(sender.clone()),
+        None => (!group && !from_me).then(|| chat.to_string()),
+    };
+    let mut events = Vec::new();
+    if let (Some(id), Some(name)) = (author, &message.push_name) {
+        let name = name.clone();
+        events.push(Incoming::OwnName { id, name });
+    }
+    events.push(Incoming::OldMessage {
+        chat: chat.to_string(),
+        msg: Msg {
+            from_me,
+            sender_jid,
+            sender: message.push_name.clone().filter(|_| group),
+            text,
+            mentions: mentions_of(body),
+            ts: message.message_timestamp.unwrap_or(0) as i64,
+            media,
+            edited: false,
+            deleted: false,
+            waiting: false,
+            quote: quote_of(body, &id),
+            link: link_of(body, &id),
+            reactions: history_reactions(message, chat, group),
+            id,
+        },
+    });
+    events
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::adapters::whatsapp::client::{context_info, outgoing_context};
+    use crate::application::AppState;
     use crate::application::fakes::state;
+    use crate::application::incoming;
     use crate::application::ports::ReplyTo;
     use wa::message::protocol_message::Type;
     use whatsapp_rust::types::events::UnavailableType;
@@ -410,15 +407,11 @@ mod tests {
     const GROUP: &str = "123@g.us";
 
     fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo) {
-        for event in live(message, info) {
-            incoming::apply(st, event);
-        }
+        incoming::apply_all(st, live(message, info));
     }
 
     fn ingest_undecryptable(st: &mut AppState, failed: &UndecryptableMessage) {
-        for event in super::undecryptable(failed) {
-            incoming::apply(st, event);
-        }
+        incoming::apply_all(st, super::undecryptable(failed));
     }
 
     fn info(id: &str, chat: &str, sender: &str) -> MessageInfo {
@@ -693,7 +686,7 @@ mod tests {
             conversations: vec![chat(ANA), chat("status@broadcast")],
             ..Default::default()
         };
-        ingest_history(&mut st, &sync);
+        incoming::apply_all(&mut st, history(&sync));
         let ids: Vec<_> = messages(&st, ANA).iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["a", "b"]);
         assert_eq!(

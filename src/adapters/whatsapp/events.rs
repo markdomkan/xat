@@ -1,11 +1,12 @@
 //! What WhatsApp tells us: connection changes, new messages, names and pictures.
 
 use super::client::Account;
-use super::ids::{id, learn_lid};
-use super::messages::{ingest_history, live, undecryptable};
+use super::ids::{id, same_person};
+use super::messages::{history, live, undecryptable};
 use super::mutes;
 use crate::application::commands::{Context, Shared};
-use crate::application::{Status, incoming, presence, reads};
+use crate::application::incoming::{self, Incoming};
+use crate::application::{Status, presence, reads};
 use crate::domain::Chats;
 use crate::texts::{TextKey, localized};
 use std::sync::Arc;
@@ -80,9 +81,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
         Event::Messages(batch) => {
             let mut st = state.lock().unwrap();
             for m in batch.iter() {
-                for event in live(&m.message, &m.info) {
-                    incoming::apply(&mut st, event);
-                }
+                incoming::apply_all(&mut st, live(&m.message, &m.info));
             }
             if st.status == Status::Syncing {
                 st.status = Status::Connected;
@@ -110,10 +109,7 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
             }
         }
         Event::UndecryptableMessage(failed) => {
-            let mut st = state.lock().unwrap();
-            for event in undecryptable(failed) {
-                incoming::apply(&mut st, event);
-            }
+            incoming::apply_all(&mut state.lock().unwrap(), undecryptable(failed));
         }
         Event::HistorySync(h) => {
             let h = h.clone();
@@ -121,7 +117,8 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
             // Decoding multi-MB history chunks is CPU work: keep it off the async workers.
             let _ = tokio::task::spawn_blocking(move || {
                 if let Some(sync) = h.get() {
-                    ingest_history(&mut bg_state.lock().unwrap(), sync);
+                    let events = history(sync);
+                    incoming::apply_all(&mut bg_state.lock().unwrap(), events);
                 }
             })
             .await;
@@ -141,25 +138,25 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
             state.lock().unwrap().avatars.remove(&jid);
         }
         Event::ContactUpdate(c) => {
-            let mut st = state.lock().unwrap();
             let a = &c.action;
+            let name = a.full_name.as_ref().or(a.first_name.as_ref());
+            let mut events = Vec::new();
             if let (Some(lid), Some(pn)) = (&a.lid_jid, &a.pn_jid) {
-                learn_lid(&mut st.data, lid, pn);
+                events.extend(same_person(lid, pn));
             }
-            let name = a
-                .full_name
-                .as_deref()
-                .or(a.first_name.as_deref())
-                .unwrap_or("");
-            st.data.set_name(&id(&c.jid), name, true);
+            events.push(Incoming::ContactName {
+                id: id(&c.jid),
+                name: name.cloned().unwrap_or_default(),
+            });
+            incoming::apply_all(&mut state.lock().unwrap(), events);
         }
         Event::MuteUpdate(update) => mutes::apply(&mut state.lock().unwrap().data, update),
         Event::PushNameUpdate(p) => {
-            state
-                .lock()
-                .unwrap()
-                .data
-                .set_name(&id(&p.jid), &p.new_push_name, false);
+            let name = Incoming::OwnName {
+                id: id(&p.jid),
+                name: p.new_push_name.clone(),
+            };
+            incoming::apply(&mut state.lock().unwrap(), name);
         }
         _ => {}
     }
@@ -189,25 +186,20 @@ fn marked_read_until(update: &MarkChatAsReadUpdate) -> Option<i64> {
 async fn refresh_groups(client: &Client, state: &Shared) {
     match client.groups().get_participating().await {
         Ok(groups) => {
-            let mut st = state.lock().unwrap();
+            let mut events = Vec::new();
             for (jid, meta) in groups {
-                let mut members = Vec::new();
-                for p in &meta.participants {
-                    let member = id(&p.jid);
-                    // Messages and contacts may know them by number, the group by LID.
-                    if let Some(pn) = &p.phone_number
-                        && st.data.canonical(&member) == member
-                    {
-                        learn_lid(&mut st.data, &member, &id(pn));
-                    }
-                    members.push(member);
-                }
-                st.members.insert(id(&jid), members);
-                if !meta.subject.is_empty() {
-                    let chat = st.data.chat_mut(&id(&jid));
-                    chat.name = Some(meta.subject.clone());
-                }
+                // Messages and contacts may know them by number, the group by LID.
+                events.extend(meta.participants.iter().filter_map(|p| {
+                    let pn = p.phone_number.as_ref()?;
+                    same_person(&id(&p.jid), &id(pn))
+                }));
+                events.push(Incoming::Group {
+                    id: id(&jid),
+                    name: Some(meta.subject.clone()).filter(|s| !s.is_empty()),
+                    members: meta.participants.iter().map(|p| id(&p.jid)).collect(),
+                });
             }
+            incoming::apply_all(&mut state.lock().unwrap(), events);
         }
         Err(e) => log::warn!("fetching groups failed: {e}"),
     }

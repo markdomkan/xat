@@ -4,6 +4,7 @@
 pub mod commands;
 #[cfg(test)]
 pub mod fakes;
+pub mod history;
 pub mod incoming;
 mod media;
 pub mod mentions;
