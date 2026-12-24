@@ -2,10 +2,10 @@
 
 use super::client::Account;
 use super::ids::{id, learn_lid};
-use super::messages::{ingest_history, ingest_live, ingest_undecryptable};
+use super::messages::{ingest_history, live, undecryptable};
 use super::mutes;
 use crate::application::commands::{Context, Shared};
-use crate::application::{Status, presence, reads};
+use crate::application::{Status, incoming, presence, reads};
 use crate::domain::Chats;
 use crate::texts::{TextKey, localized};
 use std::sync::Arc;
@@ -80,7 +80,9 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
         Event::Messages(batch) => {
             let mut st = state.lock().unwrap();
             for m in batch.iter() {
-                ingest_live(&mut st, &m.message, &m.info);
+                for event in live(&m.message, &m.info) {
+                    incoming::apply(&mut st, event);
+                }
             }
             if st.status == Status::Syncing {
                 st.status = Status::Connected;
@@ -108,7 +110,10 @@ pub async fn handle(cx: &Context, event: &Event, client: &Arc<Client>) {
             }
         }
         Event::UndecryptableMessage(failed) => {
-            ingest_undecryptable(&mut state.lock().unwrap(), failed);
+            let mut st = state.lock().unwrap();
+            for event in undecryptable(failed) {
+                incoming::apply(&mut st, event);
+            }
         }
         Event::HistorySync(h) => {
             let h = h.clone();

@@ -2,6 +2,7 @@
 //! without the number) and `123@g.us` (group). One that names a device of a person
 //! (`34600111222:12@s.whatsapp.net`) never leaves this adapter: see `id` and `strip_device`.
 
+use crate::application::incoming::Incoming;
 use crate::domain::{Chats, Ids, Kind};
 use whatsapp_rust::prelude::Jid;
 
@@ -45,11 +46,16 @@ pub fn strip_device(jid: &str) -> String {
     }
 }
 
-/// Learn the two forms of a person. The chats go under the one with the number.
+/// The two forms of a person. The chats go under the one with the number.
+pub fn same_person(lid: &str, pn: &str) -> Option<Incoming> {
+    let (alias, id) = (strip_device(lid), strip_device(pn));
+    (alias.ends_with("@lid") && alias != id).then_some(Incoming::SamePerson { alias, id })
+}
+
+/// Learn the two forms of a person.
 pub fn learn_lid(chats: &mut Chats, lid: &str, pn: &str) {
-    let (lid, pn) = (strip_device(lid), strip_device(pn));
-    if lid.ends_with("@lid") && lid != pn {
-        chats.add_alias(&lid, &pn);
+    if let Some(Incoming::SamePerson { alias, id }) = same_person(lid, pn) {
+        chats.add_alias(&alias, &id);
     }
 }
 
