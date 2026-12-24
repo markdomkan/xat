@@ -1,9 +1,10 @@
 //! WhatsApp's messages turned into ours.
 
-use super::ids::{id as id_of, learn_lid, strip_device};
+use super::ids::{WhatsAppIds, id as id_of, learn_lid, same_person, strip_device};
 use super::media;
-use crate::application::{AppState, notifications};
-use crate::domain::{Kind, LinkPreview, Media, Msg, Quote, Reaction, is_masked_number};
+use crate::application::AppState;
+use crate::application::incoming::{self, Incoming};
+use crate::domain::{Ids, Kind, LinkPreview, Media, Msg, Quote, Reaction, is_masked_number};
 use crate::texts::{TextKey, localized};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::types::events::{DecryptFailMode, UndecryptableMessage};
@@ -131,60 +132,50 @@ fn link_of(message: &wa::Message, id: &str) -> Option<LinkPreview> {
     })
 }
 
-/// Handles edits and "deleted for everyone". Returns true if the message was one.
-fn apply_protocol(st: &mut AppState, chat: &str, message: &wa::Message) -> bool {
+/// An edit or a "deleted for everyone". `None` if the message is something else; `Some(None)` if
+/// it only matters to the protocol.
+fn change_of(message: &wa::Message, chat: &str) -> Option<Option<Incoming>> {
     use wa::message::protocol_message::Type;
-    let Some(p) = message.get_base_message().protocol_message.as_option() else {
-        return false;
+    let p = message.get_base_message().protocol_message.as_option()?;
+    let Some(id) = p.key.as_option().and_then(|k| k.id.clone()) else {
+        return Some(None);
     };
-    let Some(target) = p.key.as_option().and_then(|k| k.id.clone()) else {
-        return true;
-    };
-    match p.r#type {
-        Some(Type::REVOKE) => st.data.apply_revoke(chat, &target),
-        Some(Type::MESSAGE_EDIT) => {
-            if let Some(new) = p.edited_message.as_option() {
-                let text = new
-                    .text_content()
-                    .or_else(|| new.get_caption())
-                    .unwrap_or_default()
-                    .to_string();
-                st.data.apply_edit(chat, &target, &text, &mentions_of(new));
-                // The edited text carries its own preview (or none if the link was removed).
-                let link = link_of(new, &format!("{target}.edit"));
-                let chat = st.data.canonical(chat);
-                if let Some(m) = st.data.find_msg_mut(&chat, &target) {
-                    m.link = link;
-                }
-            }
-        }
-        _ => {}
-    }
-    true
+    let chat = chat.to_string();
+    Some(match p.r#type {
+        Some(Type::REVOKE) => Some(Incoming::Deleted { chat, id }),
+        Some(Type::MESSAGE_EDIT) => p.edited_message.as_option().map(|new| Incoming::Edited {
+            text: new
+                .text_content()
+                .or_else(|| new.get_caption())
+                .unwrap_or_default()
+                .to_string(),
+            mentions: mentions_of(new),
+            // The edited text carries its own preview (or none if the link was removed).
+            link: link_of(new, &format!("{id}.edit")),
+            chat,
+            id,
+        }),
+        _ => None,
+    })
 }
 
-/// Handles reactions. Returns true if the message was one.
-fn apply_reaction(st: &mut AppState, message: &wa::Message, info: &MessageInfo) -> bool {
-    let Some(r) = message.get_base_message().reaction_message.as_option() else {
-        return false;
-    };
-    let Some(target) = r.key.as_option().and_then(|k| k.id.as_deref()) else {
-        return true;
-    };
-    learn_contact(st, info);
+/// A reaction. `None` if the message is something else; `Some(None)` if it is for no message.
+fn reaction_of(message: &wa::Message, info: &MessageInfo) -> Option<Option<Incoming>> {
+    let r = message.get_base_message().reaction_message.as_option()?;
     let src = &info.source;
-    let reaction = Reaction {
-        sender_jid: (!src.is_from_me).then(|| id_of(&src.sender)),
-        emoji: r.text.clone().unwrap_or_default(),
-        ts: r
-            .sender_timestamp_ms
-            .unwrap_or_else(|| info.timestamp.timestamp_millis()),
-    };
-    if st.data.react(&id_of(&src.chat), target, reaction) && src.is_from_me {
-        // Chosen on another device: there is nothing left to undo here.
-        st.changing_reactions.remove(target);
-    }
-    true
+    Some(r.key.as_option().and_then(|k| k.id.clone()).map(|id| {
+        Incoming::Reacted {
+            chat: id_of(&src.chat),
+            id,
+            reaction: Reaction {
+                sender_jid: (!src.is_from_me).then(|| id_of(&src.sender)),
+                emoji: r.text.clone().unwrap_or_default(),
+                ts: r
+                    .sender_timestamp_ms
+                    .unwrap_or_else(|| info.timestamp.timestamp_millis()),
+            },
+        }
+    }))
 }
 
 /// The reactions that come inside a message of the history. Their key is the one of the
@@ -206,58 +197,71 @@ fn history_reactions(message: &wa::WebMessageInfo, chat: &str, group: bool) -> V
     message.reactions.iter().filter_map(read).collect()
 }
 
-pub fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo) {
+/// What a message that has just arrived says.
+pub fn live(message: &wa::Message, info: &MessageInfo) -> Vec<Incoming> {
     let chat = id_of(&info.source.chat);
     let id = info.id.to_string();
-    if apply_protocol(st, &chat, message) || apply_reaction(st, message, info) {
-        st.data.drop_waiting(&chat, &id);
-        return;
+    let not_shown = Incoming::NotShown {
+        chat: chat.clone(),
+        id: id.clone(),
+    };
+    if let Some(change) = change_of(message, &chat) {
+        return change.into_iter().chain([not_shown]).collect();
+    }
+    if let Some(reaction) = reaction_of(message, info) {
+        let mut events = contact_of(info);
+        events.extend(reaction);
+        events.push(not_shown);
+        return events;
     }
     let Some((text, media)) = content(message, &id) else {
-        st.data.drop_waiting(&chat, &id);
-        return;
+        return vec![not_shown];
     };
-    learn_contact(st, info);
-    let mut msg = message_of(info, text);
-    msg.media = media;
-    msg.mentions = mentions_of(message);
-    msg.quote = quote_of(message, &id);
-    msg.link = link_of(message, &id);
-    let canonical = st.data.canonical(&chat);
-    let was_waiting = st.data.find_msg(&canonical, &id).is_some_and(|m| m.waiting);
-    if st.data.push_message(&chat, msg, true) || was_waiting {
-        notifications::received(st, &chat, &id, info.is_offline || was_waiting);
-    }
+    let mut events = contact_of(info);
+    events.push(Incoming::Message {
+        msg: Msg {
+            media,
+            mentions: mentions_of(message),
+            quote: quote_of(message, &id),
+            link: link_of(message, &id),
+            ..message_of(info, text)
+        },
+        chat,
+        late: info.is_offline,
+    });
+    events
 }
 
 /// A message that could not be decrypted: say so in the chat instead of losing it silently.
-/// The library asks for another copy, which replaces the notice (see `push_message`).
-pub fn ingest_undecryptable(st: &mut AppState, event: &UndecryptableMessage) {
+/// The library asks for another copy, which replaces the notice.
+pub fn undecryptable(event: &UndecryptableMessage) -> Vec<Incoming> {
     let info = &event.info;
     let chat = id_of(&info.source.chat);
     log::warn!("could not decrypt message {}", info.id);
     // The sender marks as hidden what is not a bubble, such as reactions.
-    if event.decrypt_fail_mode == DecryptFailMode::Hide || st.data.ids.kind(&chat) == Kind::Hidden {
-        return;
+    if event.decrypt_fail_mode == DecryptFailMode::Hide || WhatsAppIds.kind(&chat) == Kind::Hidden {
+        return Vec::new();
     }
-    learn_contact(st, info);
-    let only_on_phone = event.unavailable_type.is_unrecoverable_fanout();
-    let text = if only_on_phone {
-        OPEN_ON_PHONE
-    } else {
+    let copy_expected = !event.unavailable_type.is_unrecoverable_fanout();
+    let text = if copy_expected {
         WAITING
+    } else {
+        OPEN_ON_PHONE
     };
-    let mut msg = message_of(info, text.into());
-    msg.waiting = true;
-    // The other ones are worth a notification when their copy arrives.
-    if st.data.push_message(&chat, msg, true) && only_on_phone {
-        notifications::received(st, &chat, &info.id.to_string(), info.is_offline);
-    }
+    let mut events = contact_of(info);
+    events.push(Incoming::Unreadable {
+        chat,
+        msg: message_of(info, text.into()),
+        late: info.is_offline,
+        copy_expected,
+    });
+    events
 }
 
-/// Learn the name of the sender and the two forms of their jid.
-fn learn_contact(st: &mut AppState, info: &MessageInfo) {
+/// The name of the sender and the two forms of their jid.
+fn contact_of(info: &MessageInfo) -> Vec<Incoming> {
     let src = &info.source;
+    let mut events = Vec::new();
     // Learn LID <-> phone number pairs so DMs don't split into two chats.
     if !src.is_group {
         let alt = if src.is_from_me {
@@ -267,17 +271,16 @@ fn learn_contact(st: &mut AppState, info: &MessageInfo) {
         };
         if let Some(alt) = alt {
             let (a, b) = (id_of(&src.chat), id_of(alt));
-            if a.ends_with("@lid") {
-                learn_lid(&mut st.data, &a, &b);
-            } else if b.ends_with("@lid") {
-                learn_lid(&mut st.data, &b, &a);
-            }
+            events.extend(same_person(&a, &b).or_else(|| same_person(&b, &a)));
         }
     }
     if !src.is_from_me && !info.push_name.is_empty() {
-        let sender = id_of(&src.sender);
-        st.data.set_name(&sender, &info.push_name, false);
+        events.push(Incoming::OwnName {
+            id: id_of(&src.sender),
+            name: info.push_name.clone(),
+        });
     }
+    events
 }
 
 /// A received message with only its text.
@@ -331,7 +334,10 @@ pub fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
             let Some(inner) = wmi.message.as_option() else {
                 continue;
             };
-            if apply_protocol(st, &chat_jid, inner) {
+            if let Some(change) = change_of(inner, &chat_jid) {
+                if let Some(change) = change {
+                    incoming::apply(st, change);
+                }
                 continue;
             }
             let id = key.id.clone().unwrap_or_default();
@@ -392,18 +398,28 @@ pub fn ingest_history(st: &mut AppState, sync: &wa::HistorySync) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::ids::WhatsAppIds;
     use super::*;
     use crate::adapters::whatsapp::client::{context_info, outgoing_context};
     use crate::application::fakes::state;
     use crate::application::ports::ReplyTo;
-    use crate::domain::Ids;
     use wa::message::protocol_message::Type;
     use whatsapp_rust::types::events::UnavailableType;
 
     const ANA: &str = "34600000001@s.whatsapp.net";
     const ANA_LID: &str = "111@lid";
     const GROUP: &str = "123@g.us";
+
+    fn ingest_live(st: &mut AppState, message: &wa::Message, info: &MessageInfo) {
+        for event in live(message, info) {
+            incoming::apply(st, event);
+        }
+    }
+
+    fn ingest_undecryptable(st: &mut AppState, failed: &UndecryptableMessage) {
+        for event in super::undecryptable(failed) {
+            incoming::apply(st, event);
+        }
+    }
 
     fn info(id: &str, chat: &str, sender: &str) -> MessageInfo {
         let mut info = MessageInfo {
