@@ -18,7 +18,7 @@ public sealed partial class NewsViewModel(ICore core) : ObservableObject
     {
         var releases = core.News();
         // The same news stay as they are, or the view would draw them again and lose its place.
-        if (!releases.Select(r => r.Version).SequenceEqual(Releases.Select(r => r.Version))) Releases = releases.ToList();
+        if (!releases.Select(r => r.Version).SequenceEqual(Releases.Select(r => r.Version))) Releases = [.. releases];
     }
 
     public void Dismiss()
