@@ -73,8 +73,15 @@ fn change(line: &str) -> Change {
     let (subject, detail) = bold.unwrap_or(("", line));
     Change {
         subject: plain(subject.trim_end_matches(':')),
-        detail: without_reference(&plain(detail)),
+        detail: capitalized(&without_reference(&plain(detail))),
     }
+}
+
+/// It is shown on a line of its own, under its subject.
+fn capitalized(text: &str) -> String {
+    let mut characters = text.chars();
+    let first = characters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(characters).collect()
 }
 
 /// Without the marks of the format.
@@ -120,7 +127,7 @@ mod tests {
         let expected = NewsSection {
             title: "Nuevo".into(),
             changes: vec![
-                change("Menciones", "escribe @."),
+                change("Menciones", "Escribe @."),
                 change("", "Una reacción ya no se pierde"),
             ],
         };

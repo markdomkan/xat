@@ -36,20 +36,27 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <ScrollViewer>
-    <StackPanel Width="480" Spacing="24" Padding="0,24" HorizontalAlignment="Center">
-      <TextBlock Text="{x:Bind local:L.WhatsNew}" Style="{StaticResource TitleTextBlockStyle}" />
-      <ItemsRepeater ItemsSource="{x:Bind Model.News.Releases, Mode=OneWay}" ItemTemplate="{StaticResource ReleaseTemplate}">
-        <ItemsRepeater.Layout>
-          <StackLayout Spacing="24" />
-        </ItemsRepeater.Layout>
-      </ItemsRepeater>
-      <Button Content="{x:Bind local:L.CloseNews}" Click="{x:Bind Model.News.Dismiss}" HorizontalAlignment="Center"
-              Style="{StaticResource AccentButtonStyle}">
-        <Button.KeyboardAccelerators>
-          <KeyboardAccelerator Key="Escape" />
-        </Button.KeyboardAccelerators>
-      </Button>
-    </StackPanel>
-  </ScrollViewer>
+  <!-- The button stays in view, with the focus, so Esc and Enter close the news without scrolling to it. -->
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <ScrollViewer>
+      <StackPanel Width="480" Spacing="24" Padding="0,24" HorizontalAlignment="Center">
+        <TextBlock Text="{x:Bind local:L.WhatsNew}" Style="{StaticResource TitleTextBlockStyle}" />
+        <ItemsRepeater ItemsSource="{x:Bind Model.News.Releases, Mode=OneWay}" ItemTemplate="{StaticResource ReleaseTemplate}">
+          <ItemsRepeater.Layout>
+            <StackLayout Spacing="24" />
+          </ItemsRepeater.Layout>
+        </ItemsRepeater>
+      </StackPanel>
+    </ScrollViewer>
+    <Button x:Name="Close" Grid.Row="1" Content="{x:Bind local:L.CloseNews}" Click="{x:Bind Model.News.Dismiss}" HorizontalAlignment="Center"
+            Margin="0,16" Style="{StaticResource AccentButtonStyle}">
+      <Button.KeyboardAccelerators>
+        <KeyboardAccelerator Key="Escape" />
+      </Button.KeyboardAccelerators>
+    </Button>
+  </Grid>
 </UserControl>
