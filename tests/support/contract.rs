@@ -2,17 +2,18 @@
 //! against a test service: it needs a connected channel that sends its events to `cx`, and a chat
 //! that has a message and where someone answers.
 
-use super::commands::{Command, Context, run};
-use super::ports::{Channel, HistoryAnchor, Outgoing};
-use super::{Avatar, Status, reactions};
-use crate::domain::{Chat, Media, MediaKind, Msg};
+use crate::application::commands::{Command, Context, Draft, run};
+use crate::application::messages::reference;
+use crate::application::ports::{Channel, OutgoingFile, OutgoingText};
+use crate::application::{Avatar, Status, reactions};
+use crate::domain::{Chat, Media, MediaKind, Message};
 use std::time::Duration;
 
 const PATIENCE: Duration = Duration::from_secs(5);
 
 pub async fn check(cx: &Context, channel: &dyn Channel, chat: &str) {
     until(cx, "it connects", |cx| {
-        cx.state.lock().unwrap().status == Status::Connected
+        cx.state().status == Status::Connected
     })
     .await;
     sends_and_receives(cx, channel, chat).await;
@@ -25,7 +26,7 @@ pub async fn check(cx: &Context, channel: &dyn Channel, chat: &str) {
     sends_files(channel, chat).await;
     // The last one, because it leaves nothing to work with.
     deletes(cx, channel, chat).await;
-    assert_eq!(cx.state.lock().unwrap().toast, None);
+    assert_eq!(cx.state().toast, None);
 }
 
 /// What the service says can take a moment to arrive.
@@ -40,11 +41,11 @@ async fn until(cx: &Context, what: &str, done: impl Fn(&Context) -> bool) {
 }
 
 fn look<T>(cx: &Context, chat: &str, see: impl Fn(&Chat) -> T) -> T {
-    see(&cx.state.lock().unwrap().data.chats[chat])
+    see(&cx.state().data.chats[chat])
 }
 
-fn message(cx: &Context, chat: &str, id: &str) -> Option<Msg> {
-    cx.state.lock().unwrap().data.find_msg(chat, id).cloned()
+fn message(cx: &Context, chat: &str, id: &str) -> Option<Message> {
+    cx.state().data.message(chat, id).cloned()
 }
 
 fn received(chat: &Chat) -> usize {
@@ -53,11 +54,13 @@ fn received(chat: &Chat) -> usize {
 
 /// Sends a text and returns the id that the service gave it.
 async fn send(cx: &Context, channel: &dyn Channel, chat: &str, text: &str) -> String {
-    let command = Command::Send {
+    let draft = Draft {
         chat: chat.into(),
         text: text.into(),
-        mentions: Vec::new(),
-        reply_to: None,
+        ..Default::default()
+    };
+    let command = Command::Send {
+        draft,
         preview: false,
     };
     run(cx, channel, command).await;
@@ -70,7 +73,7 @@ async fn send(cx: &Context, channel: &dyn Channel, chat: &str, text: &str) -> St
         mine.cloned()
     });
     let sent = sent.expect("the message is in the chat as it was written");
-    assert!(sent.has_server_id(), "the service gives the message an id");
+    assert!(sent.is_sent(), "the service gives the message an id");
     sent.id
 }
 
@@ -88,10 +91,12 @@ async fn sends_and_receives(cx: &Context, channel: &dyn Channel, chat: &str) {
 async fn edits(cx: &Context, channel: &dyn Channel, chat: &str) {
     let id = send(cx, channel, chat, "before").await;
     let command = Command::Edit {
-        chat: chat.into(),
         id: id.clone(),
-        text: "after".into(),
-        mentions: Vec::new(),
+        draft: Draft {
+            chat: chat.into(),
+            text: "after".into(),
+            ..Default::default()
+        },
     };
     run(cx, channel, command).await;
     let expected = match channel.edits() {
@@ -107,7 +112,7 @@ async fn reacts(cx: &Context, channel: &dyn Channel, chat: &str) {
     }
     let id = send(cx, channel, chat, "react to this").await;
     for emoji in ["👍", ""] {
-        reactions::toggle(&mut cx.state.lock().unwrap(), chat, &id, "👍");
+        reactions::toggle(&mut cx.state(), chat, &id, "👍");
         let command = Command::React {
             chat: chat.into(),
             id: id.clone(),
@@ -115,51 +120,45 @@ async fn reacts(cx: &Context, channel: &dyn Channel, chat: &str) {
         run(cx, channel, command).await;
         let message = message(cx, chat, &id).unwrap();
         assert_eq!(message.my_reaction().unwrap().emoji, emoji);
-        assert!(cx.state.lock().unwrap().changing_reactions.is_empty());
+        assert!(cx.state().changing_reactions.is_empty());
     }
 }
 
 async fn asks_for_history(cx: &Context, channel: &dyn Channel, chat: &str) {
-    let (anchor, before) = look(cx, chat, |c| {
-        let first = &c.messages[0];
-        let anchor = HistoryAnchor {
-            id: first.id.clone(),
-            from_me: first.from_me,
-            ts: first.ts,
-        };
-        (anchor, c.messages.len())
-    });
-    let unread = look(cx, chat, |c| c.unread);
+    let (count, unread) = look(cx, chat, |c| (c.messages.len(), c.unread));
+    let first = {
+        let st = cx.state();
+        reference(&st, chat, &st.data.chats[chat].messages[0])
+    };
     let command = Command::FetchHistory {
-        chat: chat.into(),
-        anchor: anchor.clone(),
+        before: first.clone(),
         count: 3,
     };
     run(cx, channel, command).await;
     if channel.history().is_none() {
-        return assert_eq!(look(cx, chat, |c| c.messages.len()), before);
+        return assert_eq!(look(cx, chat, |c| c.messages.len()), count);
     }
     until(cx, "older messages arrive", |cx| {
-        look(cx, chat, |c| c.messages[0].ts < anchor.ts)
+        look(cx, chat, |c| c.messages[0].ts < first.ts)
     })
     .await;
     assert_eq!(look(cx, chat, |c| c.unread), unread, "they are not new");
 }
 
 async fn reads(cx: &Context, channel: &dyn Channel, chat: &str) {
-    let ids = {
-        let mut st = cx.state.lock().unwrap();
-        st.foreground = true;
+    let messages = {
+        let mut st = cx.state();
+        st.set_foreground(true);
         st.read_chat(chat)
     };
-    let ids = ids.expect("the answers are unread");
+    let messages = messages.expect("the answers are unread");
     let command = Command::MarkRead {
         chat: chat.into(),
-        ids,
+        messages,
     };
     run(cx, channel, command).await;
     if channel.read_receipts().is_some() {
-        let unsent = &cx.state.lock().unwrap().data.unsent_reads;
+        let unsent = &cx.state().data.unsent_reads;
         assert!(unsent.is_empty(), "the service knows what was read");
     }
 }
@@ -168,7 +167,7 @@ async fn reads(cx: &Context, channel: &dyn Channel, chat: &str) {
 async fn tells_who_is_online(cx: &Context, channel: &dyn Channel, chat: &str) {
     if let Some(presence) = channel.presence() {
         presence.set_online(true).await.unwrap();
-        if !cx.state.lock().unwrap().data.is_group(chat) {
+        if !cx.state().data.is_group(chat) {
             presence.set_following(chat, true).await.unwrap();
             presence.set_following(chat, false).await.unwrap();
         }
@@ -177,8 +176,8 @@ async fn tells_who_is_online(cx: &Context, channel: &dyn Channel, chat: &str) {
 }
 
 async fn gets_pictures(cx: &Context, channel: &dyn Channel, chat: &str) {
-    run(cx, channel, Command::FetchAvatar { jid: chat.into() }).await;
-    let picture = cx.state.lock().unwrap().avatars.get(chat).cloned();
+    run(cx, channel, Command::FetchPicture { id: chat.into() }).await;
+    let picture = cx.state().avatars.get(chat).cloned();
     match channel.pictures() {
         Some(_) => assert!(matches!(picture, Some(Avatar::Path(_) | Avatar::None))),
         None => assert_eq!(picture, None),
@@ -189,7 +188,7 @@ async fn sends_files(channel: &dyn Channel, chat: &str) {
     let Some(attachments) = channel.attachments() else {
         return;
     };
-    let file = Outgoing {
+    let file = OutgoingFile {
         source: None,
         kind: MediaKind::Document,
         mime: "text/plain".into(),
@@ -201,19 +200,16 @@ async fn sends_files(channel: &dyn Channel, chat: &str) {
         thumbnail: None,
         waveform: None,
     };
-    let sent = attachments.send_media(chat, &file, "", &[], None).await;
+    let caption = OutgoingText {
+        chat,
+        text: "",
+        mentions: &[],
+        reply_to: None,
+    };
+    let sent = attachments.send_media(&file, &caption).await.unwrap();
     let media = Media {
-        kind: file.kind,
-        mime: file.mime,
-        file_name: Some(file.file_name),
-        size: file.data.len() as u64,
-        width: 0,
-        height: 0,
-        seconds: 0,
-        proto: sent.unwrap().proto,
-        thumb: None,
-        local: None,
-        transcript: None,
+        source: sent.source,
+        ..file.media()
     };
     assert_eq!(attachments.download(&media).await.unwrap(), file.data);
 }
@@ -221,20 +217,14 @@ async fn sends_files(channel: &dyn Channel, chat: &str) {
 async fn deletes(cx: &Context, channel: &dyn Channel, chat: &str) {
     let everyone = send(cx, channel, chat, "delete for everyone").await;
     let me = send(cx, channel, chat, "delete for me").await;
-    let ts = message(cx, chat, &me).unwrap().ts;
+    let mine = message(cx, chat, &me).unwrap();
+    let mine = reference(&cx.state(), chat, &mine);
     let command = Command::DeleteForEveryone {
         chat: chat.into(),
         id: everyone.clone(),
     };
     run(cx, channel, command).await;
-    let command = Command::DeleteForMe {
-        chat: chat.into(),
-        id: me.clone(),
-        from_me: true,
-        sender: None,
-        ts,
-    };
-    run(cx, channel, command).await;
+    run(cx, channel, Command::DeleteForMe { message: mine }).await;
     let can = channel.deletions().is_some();
     assert_eq!(message(cx, chat, &everyone).unwrap().deleted, can);
     assert_eq!(message(cx, chat, &me).is_none(), can);

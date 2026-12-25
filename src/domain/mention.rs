@@ -1,10 +1,10 @@
 //! People tagged with `@` in a message. The text has `@` and a tag that says who
-//! (`@34600111222`), and the people are listed apart; the apps show and type their names.
+//! it is, and the people are listed apart; the apps show and type their names.
 
 /// A person tagged in a message, with the name the text shows after the `@`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mention {
-    pub jid: String,
+    pub id: String,
     /// What the text that is sent has after the `@`.
     pub tag: String,
     pub name: String,
@@ -20,20 +20,20 @@ pub fn decode(text: &str, mentions: &[Mention]) -> String {
 }
 
 /// `text` as it is sent, from the people picked while writing it: every `@name` becomes
-/// `@tag`. Returns it with the jids of those still in it.
+/// `@tag`. Returns it with the ids of those still in it.
 pub fn encode(text: &str, picked: &[Mention]) -> (String, Vec<String>) {
     let tags = picked
         .iter()
         .map(|m| (m.name.clone(), m.tag.as_str()))
         .collect();
     let text = replace_tags(text, tags, true);
-    let mut jids: Vec<String> = Vec::new();
+    let mut ids: Vec<String> = Vec::new();
     for m in picked {
-        if find_tag(&text, m.tag.as_str()) && !jids.contains(&m.jid) {
-            jids.push(m.jid.clone());
+        if find_tag(&text, m.tag.as_str()) && !ids.contains(&m.id) {
+            ids.push(m.id.clone());
         }
     }
-    (text, jids)
+    (text, ids)
 }
 
 /// Whether `rest` starts with `tag` and no more of a word follows it.
@@ -132,70 +132,4 @@ pub fn matches(name: &str, number: &str, query: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn who(jid: &str, name: &str) -> Mention {
-        Mention {
-            jid: jid.into(),
-            tag: jid.trim_end_matches("@lid").into(),
-            name: name.into(),
-        }
-    }
-
-    #[test]
-    fn numbers_are_shown_as_names() {
-        let people = [who("111@lid", "Ana"), who("1112@lid", "Berta")];
-        assert_eq!(
-            decode("@111 and @1112, not @11123", &people),
-            "@Ana and @Berta, not @11123"
-        );
-    }
-
-    #[test]
-    fn names_are_sent_as_numbers() {
-        let picked = [who("111@lid", "Ana"), who("222@lid", "Ana Garcia")];
-        let (text, jids) = encode("@Ana Garcia, @Ana and @Anabel", &picked);
-        assert_eq!(text, "@222, @111 and @Anabel");
-        assert_eq!(jids, ["111@lid", "222@lid"]);
-    }
-
-    #[test]
-    fn someone_erased_from_the_text_is_not_mentioned() {
-        let (text, jids) = encode("hello", &[who("111@lid", "Ana")]);
-        assert_eq!(text, "hello");
-        assert!(jids.is_empty());
-    }
-
-    #[test]
-    fn two_people_with_one_name_keep_their_order() {
-        let picked = [who("111@lid", "Ana"), who("222@lid", "Ana")];
-        let (text, jids) = encode("@Ana @Ana @Ana", &picked);
-        assert_eq!(text, "@111 @222 @222");
-        assert_eq!(jids.len(), 2);
-    }
-
-    #[test]
-    fn the_name_being_typed_is_found() {
-        let typed = |text: &str, cursor| typed_mention(text, cursor);
-        assert_eq!(typed("@", 1), Some((0, String::new())));
-        assert_eq!(typed("hi @an", 6), Some((3, "an".into())));
-        assert_eq!(typed("hi @Ana Ga", 10), Some((3, "Ana Ga".into())));
-        // The emoji takes two units.
-        assert_eq!(typed("🙂 @a tail", 5), Some((3, "a".into())));
-        assert_eq!(typed("me@example", 10), None);
-        assert_eq!(typed("@ home", 6), None);
-        assert_eq!(typed("@a\nb", 4), None);
-        assert_eq!(typed("hello", 5), None);
-    }
-
-    #[test]
-    fn people_are_found_by_any_word_or_by_number() {
-        assert!(matches("Núria Puig", "+34600000001", ""));
-        assert!(matches("Núria Puig", "+34600000001", "nur"));
-        assert!(matches("Núria Puig", "+34600000001", "pu"));
-        assert!(matches("Núria Puig", "+34600000001", "núria p"));
-        assert!(matches("Núria Puig", "+34600000001", "0001"));
-        assert!(!matches("Núria Puig", "+34600000001", "uig"));
-    }
-}
+mod tests;

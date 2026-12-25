@@ -4,18 +4,23 @@
 
 use super::storage::{Folder, data_dir};
 use crate::application::commands::{self, Command, Context};
-use crate::application::incoming::Incoming;
+use crate::application::connection::ConnectionEvent;
+use crate::application::incoming::{Arrival, Group, Incoming};
 use crate::application::ports::{
     Attachments, Channel, ChannelError, Deletions, DownloadError, Edits, ExpiredMedia, Features,
-    Fetched, History, HistoryAnchor, Outgoing, Pictures, Presence, ReactionTarget, Reactions,
-    ReadReceipts, ReplyTo, SentMedia,
+    History, LinkCard, MessageRef, OutgoingFile, OutgoingText, Pictures, Presence, Reactions,
+    ReadReceipts, SentMedia,
 };
-use crate::domain::{Ids, Kind, Media, Msg, Reaction};
+use crate::domain::{Ids, Kind, Media, Message, Reaction};
 use async_trait::async_trait;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::mpsc;
+
+/// Here a message can always be changed.
+const FOREVER: Duration = Duration::from_secs(100 * 365 * 24 * 3600);
 
 const ME: &str = "me";
 const ANA: &str = "ana";
@@ -60,9 +65,9 @@ pub fn features() -> Features {
     let chosen = chosen();
     Features {
         attachments: chosen.contains("attachments"),
-        edits: chosen.contains("edits"),
-        deletions: chosen.contains("deletions"),
         reactions: chosen.contains("reactions"),
+        edit_window: chosen.contains("edits").then_some(FOREVER),
+        deletion_window: chosen.contains("deletions").then_some(FOREVER),
     }
 }
 
@@ -99,16 +104,17 @@ impl Simulated {
             name: name.into(),
         };
         self.cx.receive(vec![
-            Incoming::Connected {
+            ConnectionEvent::Connected {
                 me: vec![ME.into()],
-            },
+            }
+            .into(),
             name(ANA, "Ana"),
             name(JOAN, "Joan"),
-            Incoming::Group {
+            Incoming::Group(Group {
                 id: GROUP.into(),
                 name: Some("Dinner".into()),
                 members: vec![ME.into(), ANA.into(), JOAN.into()],
-            },
+            }),
             self.message(ANA, ANA, "Hello! I am not real."),
             self.message(GROUP, JOAN, "Who comes to dinner?"),
         ]);
@@ -123,29 +129,20 @@ impl Simulated {
     }
 
     fn message(&self, chat: &str, sender: &str, text: &str) -> Incoming {
-        Incoming::Message {
+        Incoming::Message(Arrival {
             chat: chat.into(),
-            msg: self.written(sender, text, chrono::Utc::now().timestamp()),
+            message: self.written(sender, text, chrono::Utc::now().timestamp()),
             late: false,
-        }
+        })
     }
 
-    fn written(&self, sender: &str, text: &str, ts: i64) -> Msg {
-        Msg {
+    fn written(&self, sender: &str, text: &str, ts: i64) -> Message {
+        Message {
             id: self.new_id(),
-            from_me: false,
-            sender_jid: Some(sender.into()),
-            sender: None,
+            sender_id: Some(sender.into()),
             text: text.into(),
-            mentions: Vec::new(),
             ts,
-            media: None,
-            edited: false,
-            deleted: false,
-            waiting: false,
-            quote: None,
-            link: None,
-            reactions: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -166,20 +163,17 @@ fn who_answers(chat: &str) -> &str {
 impl Channel for Simulated {
     /// The next account is linked at once.
     async fn log_out(&self) {
-        self.cx.receive(vec![Incoming::LoggedOut]);
+        self.cx.receive(vec![ConnectionEvent::LoggedOut.into()]);
         self.start();
     }
 
     async fn send_text(
         &self,
-        chat: &str,
-        text: &str,
-        _mentions: &[String],
-        _reply_to: Option<&ReplyTo>,
-        _card: Option<&Fetched>,
+        text: &OutgoingText<'_>,
+        _card: Option<&LinkCard>,
     ) -> Result<String, ChannelError> {
         let id = self.new_id();
-        self.answer(chat, &format!("You said: {text}"));
+        self.answer(text.chat, &format!("You said: {}", text.text));
         Ok(id)
     }
 
@@ -220,25 +214,22 @@ impl Channel for Simulated {
 impl Attachments for Simulated {
     async fn send_media(
         &self,
-        chat: &str,
-        file: &Outgoing,
-        _caption: &str,
-        _mentions: &[String],
-        _reply_to: Option<&ReplyTo>,
+        file: &OutgoingFile,
+        caption: &OutgoingText<'_>,
     ) -> Result<SentMedia, ChannelError> {
         let id = self.new_id();
         let mut uploads = self.uploads.lock().unwrap();
         uploads.insert(id.clone(), file.data.clone());
-        self.answer(chat, "I got your file.");
+        self.answer(caption.chat, "I got your file.");
         Ok(SentMedia {
-            proto: id.clone(),
+            source: id.clone(),
             id,
         })
     }
 
     async fn download(&self, media: &Media) -> Result<Vec<u8>, DownloadError> {
         let uploads = self.uploads.lock().unwrap();
-        let data = uploads.get(&media.proto).cloned();
+        let data = uploads.get(&media.source).cloned();
         data.ok_or_else(|| DownloadError::Failed("no such file".into()))
     }
 
@@ -249,13 +240,7 @@ impl Attachments for Simulated {
 
 #[async_trait]
 impl Edits for Simulated {
-    async fn edit(
-        &self,
-        _chat: &str,
-        _id: &str,
-        _text: &str,
-        _mentions: &[String],
-    ) -> Result<(), ChannelError> {
+    async fn edit(&self, _id: &str, _text: &OutgoingText<'_>) -> Result<(), ChannelError> {
         Ok(())
     }
 }
@@ -266,14 +251,7 @@ impl Deletions for Simulated {
         Ok(())
     }
 
-    async fn delete_for_me(
-        &self,
-        _chat: &str,
-        _id: &str,
-        _from_me: bool,
-        _sender: Option<&str>,
-        _ts: i64,
-    ) -> Result<(), ChannelError> {
+    async fn delete_for_me(&self, _message: &MessageRef) -> Result<(), ChannelError> {
         Ok(())
     }
 }
@@ -281,12 +259,12 @@ impl Deletions for Simulated {
 #[async_trait]
 impl Reactions for Simulated {
     /// They react with the same emoji.
-    async fn react(&self, target: &ReactionTarget, emoji: &str) -> Result<(), ChannelError> {
+    async fn react(&self, message: &MessageRef, emoji: &str) -> Result<(), ChannelError> {
         self.cx.receive(vec![Incoming::Reacted {
-            chat: target.chat.clone(),
-            id: target.id.clone(),
+            chat: message.chat.clone(),
+            id: message.id.clone(),
             reaction: Reaction {
-                sender_jid: Some(who_answers(&target.chat).into()),
+                sender_id: Some(who_answers(&message.chat).into()),
                 emoji: emoji.into(),
                 ts: chrono::Utc::now().timestamp_millis(),
             },
@@ -309,21 +287,16 @@ impl ReadReceipts for Simulated {
 
 #[async_trait]
 impl History for Simulated {
-    async fn request_history(
-        &self,
-        chat: &str,
-        anchor: &HistoryAnchor,
-        count: i32,
-    ) -> Result<(), ChannelError> {
-        let old = (1..=count).map(|n| Incoming::OldMessage {
-            chat: chat.into(),
-            msg: self.written(
-                who_answers(chat),
-                &format!("Old message {n}"),
-                anchor.ts - i64::from(n) * 60,
-            ),
-        });
-        self.cx.receive(old.collect());
+    async fn request_history(&self, before: &MessageRef, count: u32) -> Result<(), ChannelError> {
+        let old = |n: u32| {
+            let text = format!("Old message {n}");
+            let ts = before.ts - i64::from(n) * 60;
+            Incoming::OldMessage {
+                chat: before.chat.clone(),
+                message: self.written(who_answers(&before.chat), &text, ts),
+            }
+        };
+        self.cx.receive((1..=count).map(old).collect());
         Ok(())
     }
 }
@@ -335,10 +308,12 @@ impl Presence for Simulated {
     }
 
     /// Everyone is always online.
-    async fn set_following(&self, jid: &str, following: bool) -> Result<(), ChannelError> {
+    async fn set_following(&self, person: &str, following: bool) -> Result<(), ChannelError> {
         if following {
-            let id = jid.into();
-            self.cx.receive(vec![Incoming::Online { id, online: true }]);
+            self.cx.receive(vec![Incoming::Online {
+                id: person.into(),
+                online: true,
+            }]);
         }
         Ok(())
     }
@@ -347,11 +322,11 @@ impl Presence for Simulated {
 #[async_trait]
 impl Pictures for Simulated {
     /// A plain colour for each person, and nothing for the groups.
-    async fn profile_picture(&self, jid: &str) -> Result<Option<Vec<u8>>, ChannelError> {
-        if SimulatedIds.kind(jid) == Kind::Group {
+    async fn profile_picture(&self, id: &str) -> Result<Option<Vec<u8>>, ChannelError> {
+        if SimulatedIds.kind(id) == Kind::Group {
             return Ok(None);
         }
-        let shade = jid.bytes().fold(0, u8::wrapping_add);
+        let shade = id.bytes().fold(0, u8::wrapping_add);
         let picture = image::RgbImage::from_pixel(96, 96, image::Rgb([shade, 120, 200]));
         let mut jpeg = std::io::Cursor::new(Vec::new());
         picture
@@ -362,57 +337,4 @@ impl Pictures for Simulated {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::application::{contract, fakes};
-
-    const FEATURES: [&str; 8] = [
-        "attachments",
-        "edits",
-        "deletions",
-        "reactions",
-        "read_receipts",
-        "history",
-        "presence",
-        "pictures",
-    ];
-
-    async fn check(features: &str) {
-        let cx = fakes::context();
-        cx.state.lock().unwrap().data.ids = &SimulatedIds;
-        let channel = Simulated::connect(cx.clone(), parse(features));
-        for chat in [ANA, GROUP] {
-            contract::check(&cx, &channel, chat).await;
-        }
-    }
-
-    #[tokio::test]
-    async fn keeps_the_contract_with_any_features() {
-        check("").await;
-        check(&FEATURES.join(",")).await;
-        for (i, feature) in FEATURES.iter().enumerate() {
-            check(feature).await;
-            let mut others = FEATURES.to_vec();
-            others.remove(i);
-            check(&others.join(",")).await;
-        }
-    }
-
-    #[tokio::test]
-    async fn has_only_the_features_it_is_given() {
-        let channel = Simulated::connect(fakes::context(), parse("edits, history"));
-        assert!(channel.edits().is_some() && channel.history().is_some());
-        assert!(channel.reactions().is_none() && channel.attachments().is_none());
-    }
-
-    #[tokio::test]
-    async fn logging_out_starts_again() {
-        let cx = fakes::context();
-        let channel = Simulated::connect(cx.clone(), HashSet::new());
-        channel.send_text(ANA, "hi", &[], None, None).await.unwrap();
-        commands::run(&cx, &channel, Command::LogOut).await;
-        let st = cx.state.lock().unwrap();
-        assert_eq!(st.status, crate::application::Status::Connected);
-        assert_eq!(st.data.chats[ANA].messages.len(), 1);
-    }
-}
+mod tests;

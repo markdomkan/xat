@@ -1,25 +1,34 @@
 //! What the user can ask for. Each command runs on its own and leaves its result in the state.
 
-use super::ports::{Channel, HistoryAnchor, LinkPreviews, MediaFiles, Player, Transcriber};
-use super::{AppState, media, messages, presence, previews, reactions, reads, transcription};
-use crate::domain::UnsentRead;
-use crate::texts::{TextKey, localized_with};
+use super::attention::ReadMessage;
+use super::ports::{Channel, LinkPreviews, MediaFiles, MessageRef, Player, Transcriber};
+use super::{
+    AppState, history, media, messages, presence, previews, reactions, reads, transcription,
+};
+use crate::domain::Recording;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::Semaphore;
 
 pub type Shared = Arc<Mutex<AppState>>;
 /// Called whenever the state changed and the UI should redraw.
 pub type Notify = Arc<dyn Fn() + Send + Sync>;
 
+/// What the user wrote: a message, or the caption of a file.
+#[derive(Debug, Clone, Default)]
+pub struct Draft {
+    pub chat: String,
+    pub text: String,
+    /// The people tagged in it.
+    pub mentions: Vec<String>,
+    /// Id of the message it answers, if any.
+    pub reply_to: Option<String>,
+}
+
 pub enum Command {
-    /// `reply_to` is the id of the message being answered, if any; `preview` attaches the
-    /// preview card of the first link in the text.
+    /// `preview` attaches the preview card of the first link in the text.
     Send {
-        chat: String,
-        text: String,
-        mentions: Vec<String>,
-        reply_to: Option<String>,
+        draft: Draft,
         preview: bool,
     },
     /// Build the preview of a link typed in the composer (already marked as loading).
@@ -27,17 +36,12 @@ pub enum Command {
         link: String,
     },
     SendFile {
-        chat: String,
         path: PathBuf,
-        caption: String,
-        mentions: Vec<String>,
-        reply_to: Option<String>,
+        caption: Draft,
     },
     SendVoice {
-        chat: String,
-        samples: Vec<f32>,
-        rate: u32,
-        reply_to: Option<String>,
+        recording: Recording,
+        caption: Draft,
     },
     Download {
         chat: String,
@@ -48,14 +52,13 @@ pub enum Command {
         chat: String,
         id: String,
     },
-    FetchAvatar {
-        jid: String,
-    },
-    Edit {
-        chat: String,
+    FetchPicture {
         id: String,
-        text: String,
-        mentions: Vec<String>,
+    },
+    /// The text of message `id` becomes the one of the draft.
+    Edit {
+        id: String,
+        draft: Draft,
     },
     /// Send our current reaction to a message (see `reactions::toggle`).
     React {
@@ -67,22 +70,16 @@ pub enum Command {
         id: String,
     },
     DeleteForMe {
-        chat: String,
-        id: String,
-        from_me: bool,
-        sender: Option<String>,
-        ts: i64,
+        message: MessageRef,
     },
-    /// Ask the phone to resend `count` messages older than the anchor message.
+    /// Ask for `count` messages older than this one.
     FetchHistory {
-        chat: String,
-        anchor: HistoryAnchor,
-        count: i32,
+        before: MessageRef,
+        count: u32,
     },
-    /// (message id, sender jid for group messages)
     MarkRead {
         chat: String,
-        ids: Vec<(String, Option<String>)>,
+        messages: Vec<ReadMessage>,
     },
     /// The pairing codes expired and the user wants new ones (already in the state).
     NewQr,
@@ -94,41 +91,37 @@ pub enum Command {
     LogOut,
 }
 
-/// What every command works with.
+/// The adapters that every channel shares.
 #[derive(Clone)]
-pub struct Context {
-    pub state: Shared,
+pub struct Tools {
     pub links: Arc<dyn LinkPreviews>,
     pub files: Arc<dyn MediaFiles>,
     pub player: Arc<dyn Player>,
     /// `None` if this computer cannot do it.
     pub transcriber: Option<Arc<dyn Transcriber>>,
+}
+
+/// What every command works with.
+#[derive(Clone)]
+pub struct Context {
+    pub state: Shared,
+    pub tools: Tools,
     pub repaint: Notify,
     // Limits so scrolling a long chat list doesn't fire hundreds of requests at once.
     pub pictures: Arc<Semaphore>,
     pub downloads: Arc<Semaphore>,
-    /// Who we asked WhatsApp to tell us about. Whoever tells WhatsApp something about presence
-    /// holds it, so an old announcement never arrives after a newer one.
+    /// Who we asked the channel to tell us about. Whoever tells it something about presence holds
+    /// this, so an old announcement never arrives after a newer one.
     pub following: Arc<tokio::sync::Mutex<Option<String>>>,
     /// Reactions go out one by one, so the last choice is also the last to arrive.
     pub reactions: Arc<Semaphore>,
 }
 
 impl Context {
-    pub fn new(
-        state: Shared,
-        links: Arc<dyn LinkPreviews>,
-        files: Arc<dyn MediaFiles>,
-        player: Arc<dyn Player>,
-        transcriber: Option<Arc<dyn Transcriber>>,
-        repaint: Notify,
-    ) -> Self {
+    pub fn new(state: Shared, tools: Tools, repaint: Notify) -> Self {
         Self {
             state,
-            links,
-            files,
-            player,
-            transcriber,
+            tools,
             repaint,
             pictures: Arc::new(Semaphore::new(4)),
             downloads: Arc::new(Semaphore::new(3)),
@@ -137,13 +130,17 @@ impl Context {
         }
     }
 
+    pub fn state(&self) -> MutexGuard<'_, AppState> {
+        self.state.lock().unwrap()
+    }
+
     /// Whether the muted chats have already arrived once: from then on, only the changes do.
     pub fn has_all_mutes(&self) -> bool {
-        self.state.lock().unwrap().data.mutes_synced
+        self.state().data.mutes_synced
     }
 
     pub fn toast(&self, text: impl Into<String>) {
-        self.state.lock().unwrap().toast = Some(text.into());
+        self.state().toast = Some(text.into());
     }
 }
 
@@ -156,107 +153,42 @@ pub async fn run(cx: &Context, channel: &dyn Channel, command: Command) {
 /// `None` if the channel lacks what the command needs.
 async fn try_run(cx: &Context, channel: &dyn Channel, command: Command) -> Option<()> {
     match command {
-        Command::Send {
-            chat,
-            text,
-            mentions,
-            reply_to,
-            preview,
-        } => messages::send_text(cx, channel, &chat, &text, &mentions, reply_to, preview).await,
-        Command::FetchPreview { link } => previews::fetch(&cx.state, cx.links.clone(), link).await,
-        Command::SendFile {
-            chat,
-            path,
-            caption,
-            mentions,
-            reply_to,
-        } => {
-            let attachments = channel.attachments()?;
-            let files = cx.files.clone();
-            match tokio::task::spawn_blocking(move || files.prepare(&path)).await {
-                Ok(Ok(file)) => {
-                    messages::send_file(cx, attachments, &chat, file, caption, &mentions, reply_to)
-                        .await
-                }
-                Ok(Err(e)) => cx.toast(localized_with(TextKey::CouldNotReadFile, e.to_string())),
-                Err(e) => cx.toast(localized_with(TextKey::CouldNotReadFile, e.to_string())),
-            }
+        Command::Send { draft, preview } => {
+            messages::send_text(cx, channel, &draft, preview).await;
         }
-        Command::SendVoice {
-            chat,
-            samples,
-            rate,
-            reply_to,
-        } => {
-            let attachments = channel.attachments()?;
-            let files = cx.files.clone();
-            match tokio::task::spawn_blocking(move || files.encode_voice(&samples, rate)).await {
-                Ok(Ok(file)) => {
-                    messages::send_file(cx, attachments, &chat, file, String::new(), &[], reply_to)
-                        .await
-                }
-                Ok(Err(e)) => cx.toast(localized_with(TextKey::CouldNotEncodeAudio, e.to_string())),
-                Err(e) => cx.toast(localized_with(TextKey::CouldNotEncodeAudio, e.to_string())),
-            }
+        Command::FetchPreview { link } => previews::fetch(cx, link).await,
+        Command::SendFile { path, caption } => {
+            messages::send_from_disk(cx, channel.attachments()?, path, &caption).await;
+        }
+        Command::SendVoice { recording, caption } => {
+            messages::send_voice(cx, channel.attachments()?, recording, &caption).await;
         }
         Command::Download { chat, id } => {
-            media::download(cx, channel.attachments()?, &chat, &id).await
+            media::download(cx, channel.attachments()?, &chat, &id).await;
         }
         Command::Transcribe { chat, id } => {
-            transcription::run(cx, channel.attachments(), &chat, &id).await
+            transcription::run(cx, channel.attachments(), &chat, &id).await;
         }
-        Command::FetchAvatar { jid } => media::fetch_picture(cx, channel.pictures()?, &jid).await,
-        Command::MarkRead { chat, ids } => {
-            let unsent = ids.into_iter().map(|(id, sender)| UnsentRead {
-                chat: chat.clone(),
-                id,
-                sender,
-            });
-            reads::send(cx, channel.read_receipts()?, unsent.collect()).await
+        Command::FetchPicture { id } => media::fetch_picture(cx, channel.pictures()?, &id).await,
+        Command::MarkRead { chat, messages } => {
+            reads::send(cx, channel.read_receipts()?, reads::unsent(&chat, messages)).await;
         }
         // Needs a new connection, so whoever holds it handles this one.
         Command::NewQr => {}
         Command::AnnouncePresence => presence::announce(cx, channel.presence()?).await,
         Command::FollowContact => presence::follow_contact(cx, channel.presence()?).await,
-        // What this computer keeps goes away when WhatsApp says the session ended.
+        // What this computer keeps goes away when the channel says the session ended.
         Command::LogOut => channel.log_out().await,
-        Command::FetchHistory {
-            chat,
-            anchor,
-            count,
-        } => {
-            let history = channel.history()?;
-            if let Err(e) = history.request_history(&chat, &anchor, count).await {
-                log::warn!("history request failed: {e}");
-            }
+        Command::FetchHistory { before, count } => {
+            history::request(channel.history()?, &before, count).await;
         }
-        Command::Edit {
-            chat,
-            id,
-            text,
-            mentions,
-        } => messages::edit(cx, channel.edits()?, &chat, &id, &text, &mentions).await,
+        Command::Edit { id, draft } => messages::edit(cx, channel.edits()?, &id, &draft).await,
         Command::React { chat, id } => reactions::send(cx, channel.reactions()?, &chat, &id).await,
         Command::DeleteForEveryone { chat, id } => {
-            messages::delete_for_everyone(cx, channel.deletions()?, &chat, &id).await
+            messages::delete_for_everyone(cx, channel.deletions()?, &chat, &id).await;
         }
-        Command::DeleteForMe {
-            chat,
-            id,
-            from_me,
-            sender,
-            ts,
-        } => {
-            messages::delete_for_me(
-                cx,
-                channel.deletions()?,
-                &chat,
-                &id,
-                from_me,
-                sender.as_deref(),
-                ts,
-            )
-            .await
+        Command::DeleteForMe { message } => {
+            messages::delete_for_me(cx, channel.deletions()?, &message).await;
         }
     }
     Some(())

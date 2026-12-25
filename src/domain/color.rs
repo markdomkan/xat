@@ -5,7 +5,7 @@ const PALETTE: [u32; 12] = [
 ];
 
 /// The colour of someone's name in groups, as 0xRRGGBB: always the same for the same person
-/// (FNV-1a hash of `key`, their jid when known).
+/// (FNV-1a hash of `key`, their id when known).
 pub fn person_color(key: &str) -> u32 {
     let hash = key.bytes().fold(1_469_598_103_934_665_603_u64, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(1_099_511_628_211)
@@ -14,14 +14,4 @@ pub fn person_color(key: &str) -> u32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_person_keeps_their_color() {
-        // The colours people already had when each app worked them out by itself.
-        assert_eq!(person_color(""), 0xB88705);
-        assert_eq!(person_color("34600000001@s.whatsapp.net"), 0x6B991A);
-        assert_eq!(person_color("34600000002@s.whatsapp.net"), 0xD6333D);
-    }
-}
+mod tests;

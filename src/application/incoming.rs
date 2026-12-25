@@ -2,36 +2,13 @@
 //! reach the chats: this is the same for every channel.
 
 use super::commands::Context;
-use super::{AppState, Status, notifications, reads};
-use crate::domain::{LinkPreview, Msg, Mute, Reaction};
-use crate::texts::{TextKey, localized};
-use std::time::Duration;
+use super::connection::{self, ConnectionEvent};
+use super::{AppState, notifications, reads};
+use crate::domain::{LinkPreview, Message, Mute, Reaction};
 
 #[derive(Debug)]
 pub enum Incoming {
-    /// A connection is on its way.
-    Starting,
-    /// A code to link the account, and how long it lasts.
-    Qr {
-        code: String,
-        lasts: Duration,
-    },
-    /// Nobody scanned a code in time.
-    QrExpired,
-    /// The account was just linked, and its chats are on their way.
-    Linked,
-    /// `me` are the identifiers of the user. Replies name them by the first one.
-    Connected {
-        me: Vec<String>,
-    },
-    /// The connection ended. Without a reason, it is being tried again.
-    Disconnected {
-        reason: Option<String>,
-    },
-    /// The account is no longer linked.
-    LoggedOut,
-    /// Everything that was waiting has arrived.
-    UpToDate,
+    Connection(ConnectionEvent),
     /// The time of the service, in Unix seconds.
     Clock {
         now: i64,
@@ -41,19 +18,12 @@ pub enum Incoming {
         id: String,
         ts: i64,
     },
-    /// A message, or the readable copy of one that was `Unreadable`. `late` if it was sent while
-    /// Xat was not connected.
-    Message {
-        chat: String,
-        msg: Msg,
-        late: bool,
-    },
+    /// A message, or the readable copy of one that was `Unreadable`.
+    Message(Arrival),
     /// A message that cannot be read, with a notice as its text. `copy_expected` if a readable
     /// copy may arrive.
     Unreadable {
-        chat: String,
-        msg: Msg,
-        late: bool,
+        arrival: Arrival,
         copy_expected: bool,
     },
     /// This was not a message to show, so a notice that waits for it is of no use.
@@ -61,13 +31,7 @@ pub enum Incoming {
         chat: String,
         id: String,
     },
-    Edited {
-        chat: String,
-        id: String,
-        text: String,
-        mentions: Vec<String>,
-        link: Option<LinkPreview>,
-    },
+    Edited(Edit),
     /// Deleted for everyone.
     Deleted {
         chat: String,
@@ -102,21 +66,10 @@ pub enum Incoming {
     /// A message from before, which counts for nothing new.
     OldMessage {
         chat: String,
-        msg: Msg,
+        message: Message,
     },
-    /// What the history says of a chat, after its messages.
-    ChatSummary {
-        chat: String,
-        name: Option<String>,
-        unread: Option<u32>,
-        last_ts: i64,
-    },
-    /// Everyone in a group, as the group knows them.
-    Group {
-        id: String,
-        name: Option<String>,
-        members: Vec<String>,
-    },
+    ChatSummary(ChatSummary),
+    Group(Group),
     PictureChanged {
         id: String,
     },
@@ -143,15 +96,57 @@ pub enum Incoming {
     AllMutes,
 }
 
+/// A message that arrives.
+#[derive(Debug)]
+pub struct Arrival {
+    pub chat: String,
+    pub message: Message,
+    /// It was sent while Xat was not connected.
+    pub late: bool,
+}
+
+/// The new text of a message.
+#[derive(Debug)]
+pub struct Edit {
+    pub chat: String,
+    pub id: String,
+    pub text: String,
+    pub mentions: Vec<String>,
+    pub link: Option<LinkPreview>,
+}
+
+/// What the history says of a chat, after its messages.
+#[derive(Debug)]
+pub struct ChatSummary {
+    pub chat: String,
+    pub name: Option<String>,
+    pub unread: Option<u32>,
+    pub last_ts: i64,
+}
+
+/// Everyone in a group, as the group knows them.
+#[derive(Debug)]
+pub struct Group {
+    pub id: String,
+    pub name: Option<String>,
+    pub members: Vec<String>,
+}
+
+impl From<ConnectionEvent> for Incoming {
+    fn from(event: ConnectionEvent) -> Self {
+        Self::Connection(event)
+    }
+}
+
 impl Context {
     pub fn receive(&self, events: Vec<Incoming>) {
         for event in &events {
             // Fetched again the next time it is shown.
             if let Incoming::PictureChanged { id } = event {
-                self.files.forget_picture(id);
+                self.tools.files.forget_picture(id);
             }
         }
-        apply_all(&mut self.state.lock().unwrap(), events);
+        apply_all(&mut self.state(), events);
         (self.repaint)();
     }
 }
@@ -164,118 +159,35 @@ pub fn apply_all(st: &mut AppState, events: Vec<Incoming>) {
 
 pub fn apply(st: &mut AppState, event: Incoming) {
     match event {
-        Incoming::Starting => st.status = Status::Starting,
-        Incoming::Qr { code, lasts } => {
-            st.show_qr(code, lasts, chrono::Utc::now().timestamp());
-        }
-        Incoming::QrExpired => st.status = Status::QrExpired,
-        Incoming::Linked => st.status = Status::Syncing,
-        Incoming::Connected { me } => {
-            if !me.is_empty() && st.data.me != me {
-                st.data.me = me;
-                st.data.dirty = true;
-            }
-            if st.status != Status::Syncing || !st.data.chats.is_empty() {
-                st.status = Status::Connected;
-            }
-        }
-        Incoming::Disconnected { reason } => {
-            let reason = reason.unwrap_or_else(|| localized(TextKey::Reconnecting));
-            st.status = Status::Disconnected(reason);
-            st.forget_contact_online();
-        }
-        Incoming::LoggedOut => {
-            st.clear();
-            st.status = Status::LoggedOut;
-        }
-        Incoming::UpToDate => {
-            if st.status == Status::Syncing {
-                st.status = Status::Connected;
-            }
-        }
-        Incoming::Clock { now } => st.set_clock(now),
+        Incoming::Connection(event) => connection::apply(st, event),
+        Incoming::Clock { now } => st.clock.set(now),
         Incoming::Delivered { id, ts } => st.confirm_time(&id, ts),
-        Incoming::Message { chat, msg, late } => {
-            let id = msg.id.clone();
-            let canonical = st.data.canonical(&chat);
-            let was_waiting = st.data.find_msg(&canonical, &id).is_some_and(|m| m.waiting);
-            if st.data.push_message(&chat, msg, true) || was_waiting {
-                notifications::received(st, &chat, &id, late || was_waiting);
-            }
-        }
+        Incoming::Message(arrival) => message(st, arrival),
         Incoming::Unreadable {
-            chat,
-            mut msg,
-            late,
+            arrival,
             copy_expected,
-        } => {
-            msg.waiting = true;
-            let id = msg.id.clone();
-            // The copy is what deserves a notification.
-            if st.data.push_message(&chat, msg, true) && !copy_expected {
-                notifications::received(st, &chat, &id, late);
-            }
-        }
+        } => unreadable(st, arrival, copy_expected),
         Incoming::NotShown { chat, id } => st.data.drop_waiting(&chat, &id),
-        Incoming::Edited {
-            chat,
-            id,
-            text,
-            mentions,
-            link,
-        } => {
-            st.data.apply_edit(&chat, &id, &text, &mentions);
-            let chat = st.data.canonical(&chat);
-            if let Some(m) = st.data.find_msg_mut(&chat, &id) {
-                m.link = link;
-            }
-        }
-        Incoming::Deleted { chat, id } => st.data.apply_revoke(&chat, &id),
+        Incoming::Edited(edit) => edited(st, edit),
+        Incoming::Deleted { chat, id } => st.data.apply_deletion(&chat, &id),
         Incoming::DeletedForMe { chat, id } => {
-            let chat = st.data.canonical(&chat);
+            let chat = st.data.people.canonical(&chat);
             st.data.remove_message(&chat, &id);
         }
-        Incoming::Reacted { chat, id, reaction } => {
-            let ours = reaction.sender_jid.is_none();
-            if st.data.react(&chat, &id, reaction) && ours {
-                // Chosen on another device: there is nothing left to undo here.
-                st.changing_reactions.remove(&id);
-            }
-        }
+        Incoming::Reacted { chat, id, reaction } => reacted(st, &chat, &id, reaction),
         Incoming::SamePerson { alias, id } => st.data.add_alias(&alias, &id),
         Incoming::OwnName { id, name } => st.data.set_name(&id, &name, false),
         Incoming::ContactName { id, name } => st.data.set_name(&id, &name, true),
-        Incoming::OldMessage { chat, msg } => {
-            st.data.push_message(&chat, msg, false);
+        Incoming::OldMessage { chat, message } => {
+            st.data.push_message(&chat, message, false);
         }
-        Incoming::ChatSummary {
-            chat,
-            name,
-            unread,
-            last_ts,
-        } => {
-            let chat = st.data.canonical(&chat);
-            let chat = st.data.chat_mut(&chat);
-            chat.last_ts = chat.last_ts.max(last_ts);
-            chat.unread = unread.unwrap_or(chat.unread);
-            chat.name = name.or(chat.name.take());
-        }
-        Incoming::Group { id, name, members } => {
-            if name.is_some() {
-                st.data.chat_mut(&id).name = name;
-            }
-            st.members.insert(id, members);
-        }
+        Incoming::ChatSummary(summary) => summarized(st, summary),
+        Incoming::Group(group) => group_known(st, group),
         Incoming::PictureChanged { id } => {
             st.avatars.remove(&id);
         }
         Incoming::Online { id, online } => st.set_contact_online(&id, online),
-        Incoming::Read { ids, who } => {
-            // The other receipts say what others did with our messages.
-            if who.is_none_or(|who| st.data.is_me(&who)) {
-                reads::on_another_device(st, &ids);
-            }
-        }
+        Incoming::Read { ids, who } => read(st, &ids, who.as_deref()),
         Incoming::MarkedRead { chat, until } => {
             reads::marked_on_another_device(st, &chat, until);
         }
@@ -287,56 +199,72 @@ pub fn apply(st: &mut AppState, event: Incoming) {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::application::fakes::state;
-
-    const ANA: &str = "34600000001@s.whatsapp.net";
-    const ME: &str = "34600000009@s.whatsapp.net";
-
-    fn received(id: &str) -> Incoming {
-        let msg = serde_json::json!({
-            "id": id, "from_me": false, "sender": null, "text": "hello", "ts": 1
-        });
-        Incoming::Message {
-            chat: ANA.into(),
-            msg: serde_json::from_value(msg).unwrap(),
-            late: false,
-        }
-    }
-
-    #[test]
-    fn a_new_account_is_connected_when_its_chats_arrive() {
-        let mut st = state();
-        let me = vec![ME.to_string()];
-        apply_all(&mut st, vec![Incoming::Linked, Incoming::Connected { me }]);
-        assert_eq!(st.status, Status::Syncing);
-        apply_all(&mut st, vec![received("a"), Incoming::UpToDate]);
-        assert_eq!(st.status, Status::Connected);
-        assert_eq!(st.data.me, [ME]);
-    }
-
-    #[test]
-    fn only_what_the_user_read_is_read_here() {
-        for (who, unread) in [(Some(ANA), 1), (Some(ME), 0), (None, 0)] {
-            let mut st = state();
-            st.data.me = vec![ME.into()];
-            apply(&mut st, received("a"));
-            let read = Incoming::Read {
-                ids: vec!["a".into()],
-                who: who.map(Into::into),
-            };
-            apply(&mut st, read);
-            assert_eq!(st.data.chats[ANA].unread, unread);
-        }
-    }
-
-    #[test]
-    fn logging_out_leaves_nothing() {
-        let mut st = state();
-        apply_all(&mut st, vec![received("a"), Incoming::LoggedOut]);
-        assert!(st.data.chats.is_empty());
-        assert_eq!(st.status, Status::LoggedOut);
+fn message(st: &mut AppState, arrival: Arrival) {
+    let Arrival {
+        chat,
+        message,
+        late,
+    } = arrival;
+    let id = message.id.clone();
+    let known = st.data.message(&st.data.people.canonical(&chat), &id);
+    let was_waiting = known.is_some_and(|m| m.waiting);
+    if st.data.push_message(&chat, message, true) || was_waiting {
+        notifications::received(st, &chat, &id, late || was_waiting);
     }
 }
+
+fn unreadable(st: &mut AppState, arrival: Arrival, copy_expected: bool) {
+    let Arrival {
+        chat,
+        mut message,
+        late,
+    } = arrival;
+    message.waiting = true;
+    let id = message.id.clone();
+    // The copy is what deserves a notification.
+    if st.data.push_message(&chat, message, true) && !copy_expected {
+        notifications::received(st, &chat, &id, late);
+    }
+}
+
+fn edited(st: &mut AppState, edit: Edit) {
+    let chat = st.data.people.canonical(&edit.chat);
+    st.data
+        .apply_edit(&chat, &edit.id, &edit.text, &edit.mentions);
+    if let Some(m) = st.data.message_mut(&chat, &edit.id) {
+        m.link = edit.link;
+    }
+}
+
+fn reacted(st: &mut AppState, chat: &str, id: &str, reaction: Reaction) {
+    let ours = reaction.sender_id.is_none();
+    if st.data.react(chat, id, reaction) && ours {
+        // Chosen on another device: there is nothing left to undo here.
+        st.changing_reactions.remove(id);
+    }
+}
+
+fn summarized(st: &mut AppState, summary: ChatSummary) {
+    let id = st.data.people.canonical(&summary.chat);
+    let chat = st.data.chat_mut(&id);
+    chat.last_ts = chat.last_ts.max(summary.last_ts);
+    chat.unread = summary.unread.unwrap_or(chat.unread);
+    chat.name = summary.name.or(chat.name.take());
+}
+
+fn group_known(st: &mut AppState, group: Group) {
+    if group.name.is_some() {
+        st.data.chat_mut(&group.id).name = group.name;
+    }
+    st.members.insert(group.id, group.members);
+}
+
+fn read(st: &mut AppState, ids: &[String], who: Option<&str>) {
+    // The other receipts say what others did with our messages.
+    if who.is_none_or(|who| st.data.people.is_me(who)) {
+        reads::on_another_device(st, ids);
+    }
+}
+
+#[cfg(test)]
+mod tests;

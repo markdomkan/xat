@@ -53,38 +53,4 @@ pub fn same_person(lid: &str, pn: &str) -> Option<Incoming> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ANA: &str = "34600000001@s.whatsapp.net";
-
-    #[test]
-    fn identifiers_say_who_they_are() {
-        assert_eq!(WhatsAppIds.kind(ANA), Kind::Person);
-        assert_eq!(WhatsAppIds.kind("111@lid"), Kind::Person);
-        assert_eq!(WhatsAppIds.kind("123@g.us"), Kind::Group);
-        assert_eq!(WhatsAppIds.kind("status@broadcast"), Kind::Hidden);
-        assert_eq!(WhatsAppIds.kind("123@newsletter"), Kind::Hidden);
-        assert_eq!(WhatsAppIds.label(ANA), "+34600000001");
-        assert_eq!(WhatsAppIds.label("111@lid"), "111");
-        assert_eq!(WhatsAppIds.number("111@lid"), None);
-    }
-
-    #[test]
-    fn the_device_is_not_part_of_the_identifier() {
-        assert_eq!(strip_device("34600000001:12@s.whatsapp.net"), ANA);
-        assert_eq!(strip_device(ANA), ANA);
-    }
-
-    #[test]
-    fn only_a_lid_is_another_form_of_a_number() {
-        assert!(same_person(ANA, "34600000002@s.whatsapp.net").is_none());
-        assert!(same_person("111@lid", "111@lid").is_none());
-        let Some(Incoming::SamePerson { alias, id }) =
-            same_person("111:3@lid", "34600000001:2@s.whatsapp.net")
-        else {
-            panic!("they are the same person");
-        };
-        assert_eq!((alias.as_str(), id.as_str()), ("111@lid", ANA));
-    }
-}
+mod tests;

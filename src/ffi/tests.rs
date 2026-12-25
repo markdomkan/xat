@@ -1,0 +1,179 @@
+use super::accounts::{AccountItem, CoreStatus};
+use super::chats::header;
+use super::messages::quote_item;
+use super::reactions::{ReactionItem, reaction_items};
+use super::setup::{Setup, simulated, start};
+use super::*;
+use crate::adapters::storage::Folder;
+use crate::adapters::whatsapp;
+use crate::application::ports::Features;
+use crate::application::{AppState, Status};
+use crate::domain::{MediaKind, Message, Quote, person_color};
+use crate::testing::{ANA, BERTA, GROUP, ME, message, quote, reaction, state};
+use std::time::Duration;
+
+/// Two channels with the same people in them.
+fn two_accounts() -> (tempfile::TempDir, Arc<XatCore>) {
+    let dir = tempfile::tempdir().unwrap();
+    let setup = |channel| Setup {
+        channel,
+        folder: Folder::new(dir.path().join(channel)),
+        ..simulated()
+    };
+    let core = start(Arc::new(|| {}), vec![setup("one"), setup("two")]);
+    until(|| core.chats(String::new()).len() == 4);
+    (dir, core)
+}
+
+fn until(done: impl Fn() -> bool) {
+    for _ in 0..500 {
+        if done() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("not in time");
+}
+
+#[test]
+fn a_message_goes_to_the_account_of_its_chat() {
+    let (_dir, core) = two_accounts();
+    core.send_text("two/ana".into(), "hi".into(), vec![], None, false);
+    until(|| core.messages("two/ana".into()).len() == 3);
+    assert_eq!(core.messages("one/ana".into()).len(), 1);
+    assert_eq!(core.chats("ana".into()).len(), 2);
+    assert!(core.messages("three/ana".into()).is_empty());
+}
+
+#[test]
+fn a_chat_only_offers_what_its_channel_has() {
+    let offers = |features| {
+        let setup = Setup {
+            features,
+            ..simulated()
+        };
+        let core = start(Arc::new(|| {}), vec![setup]);
+        let ana = "simulated/ana".to_string();
+        until(|| core.messages(ana.clone()).len() == 1);
+        core.send_text(ana.clone(), "hi".into(), vec![], None, false);
+        let ours = || {
+            let messages = core.messages(ana.clone());
+            messages.into_iter().find(|m| m.from_me && m.can_reply)
+        };
+        until(|| ours().is_some());
+        let (header, ours) = (core.chat_header(ana.clone()), ours().unwrap());
+        [
+            header.can_attach,
+            ours.can_edit,
+            ours.can_delete_for_everyone,
+            ours.can_react,
+        ]
+    };
+    assert_eq!(offers(Features::default()), [false; 4]);
+    assert_eq!(offers(whatsapp::FEATURES), [true; 4]);
+    let edits = Features {
+        edit_window: Some(Duration::from_secs(60)),
+        ..Features::default()
+    };
+    assert_eq!(offers(edits), [false, true, false, false]);
+}
+
+#[test]
+fn only_one_chat_is_open_in_all_the_accounts() {
+    let (_dir, core) = two_accounts();
+    core.set_foreground(true);
+    core.open_chat("one/ana".into());
+    core.open_chat("two/ana".into());
+    let follows = |i: usize| core.accounts.0[i].state().contact_to_follow();
+    assert_eq!((follows(0), follows(1)), (None, Some("ana".into())));
+    let unread = |id: &str| {
+        let chats = core.chats(String::new());
+        chats.iter().find(|c| c.id == id).unwrap().unread
+    };
+    assert_eq!((unread("one/ana"), unread("two/ana")), (0, 0));
+    assert_eq!(unread("one/group-dinner"), 1);
+}
+
+#[test]
+fn logging_out_of_one_account_leaves_the_others() {
+    let (_dir, core) = two_accounts();
+    for chat in ["one/ana", "two/ana"] {
+        core.send_text(chat.into(), "hi".into(), vec![], None, false);
+        until(|| core.messages(chat.into()).len() == 3);
+    }
+    core.log_out("one".into());
+    until(|| core.messages("one/ana".into()).len() == 1);
+    assert_eq!(core.messages("two/ana".into()).len(), 3);
+    let connected = |a: &AccountItem| a.status == CoreStatus::Connected;
+    until(|| core.accounts().iter().all(connected));
+}
+
+#[test]
+fn the_header_shows_online_in_place_of_the_number() {
+    let mut st = state();
+    st.status = Status::Connected;
+    st.set_foreground(true);
+    st.open_chat(Some(ANA));
+    let subtitle = |st: &AppState| header(st, Features::default(), ANA).subtitle;
+    // Without a name, the number is already the title.
+    assert_eq!(subtitle(&st), "");
+    st.set_contact_online(ANA, true);
+    assert_eq!(subtitle(&st), "Online");
+    st.data.set_name(ANA, "Ana", true);
+    assert_eq!(subtitle(&st), "Online");
+    st.set_contact_online(ANA, false);
+    assert_eq!(subtitle(&st), "+34600000001");
+    assert_eq!(header(&st, Features::default(), GROUP).subtitle, "Group");
+}
+
+#[test]
+fn quotes_name_their_author() {
+    let mut st = state();
+    st.data.people.me = vec![ME.into()];
+    st.data.set_name(ANA, "Ana", true);
+
+    let mine = quote_item(&st, GROUP, &quote(ME, "hi"));
+    assert!(mine.from_me && mine.sender_name == "You");
+    let known = quote_item(&st, GROUP, &quote(ANA, "hi"));
+    assert_eq!(
+        (known.sender_name.as_str(), known.sender_color),
+        ("Ana", person_color(ANA))
+    );
+    let unknown = quote_item(&st, GROUP, &quote(BERTA, "hi"));
+    assert_eq!(unknown.sender_name, "+34600000002");
+}
+
+#[test]
+fn reactions_name_their_people() {
+    let mut st = state();
+    st.data.set_name(ANA, "Ana", true);
+    let message = Message {
+        reactions: vec![
+            reaction(None, "👍", 1),
+            reaction(Some(ANA), "👍", 2),
+            reaction(Some(BERTA), "🙏", 3),
+        ],
+        ..message("a", 1)
+    };
+    let item = |emoji: &str, mine, names: &[&str]| ReactionItem {
+        emoji: emoji.into(),
+        mine,
+        names: names.iter().map(|n| n.to_string()).collect(),
+    };
+    assert_eq!(
+        reaction_items(&st, &message),
+        [
+            item("👍", true, &["You", "Ana"]),
+            item("🙏", false, &["+34600000002"])
+        ]
+    );
+}
+
+#[test]
+fn quoted_media_without_text_shows_a_label() {
+    let q = Quote {
+        kind: Some(MediaKind::Image),
+        ..quote(ANA, "")
+    };
+    assert_eq!(quote_item(&state(), ANA, &q).text, "📷 Photo");
+}
