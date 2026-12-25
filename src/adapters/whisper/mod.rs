@@ -81,7 +81,11 @@ impl Whisper {
         self.get_ready(progress)?;
         let mut samples = audio::mono_samples(audio, RATE)?;
         samples.resize(samples.len().max(SHORTEST), 0.0);
-        write_down(&self.folder.join(TURBO.name), &samples)
+        let model = self.folder.join(TURBO.name);
+        write_down(&model, &samples, true).or_else(|e| {
+            log::warn!("the graphics card could not do it: {e}");
+            write_down(&model, &samples, false)
+        })
     }
 
     /// Download the model if it is not here yet.
@@ -97,10 +101,11 @@ impl Whisper {
     }
 }
 
-/// The model is only in memory while it is used: it takes about 1 GB.
-fn write_down(model: &Path, samples: &[f32]) -> anyhow::Result<String> {
+/// The model is only in memory while it is used: it takes about 1 GB. Without a graphics card that
+/// serves, `graphics` changes nothing.
+fn write_down(model: &Path, samples: &[f32], graphics: bool) -> anyhow::Result<String> {
     let mut options = WhisperContextParameters::default();
-    options.flash_attn(true);
+    options.use_gpu(graphics).flash_attn(true);
     let whisper = WhisperContext::new_with_params(model, options)?;
     let mut params = FullParams::new(SamplingStrategy::BeamSearch {
         beam_size: 5,
