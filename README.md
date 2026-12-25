@@ -1,11 +1,13 @@
 # Xat
 
-A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://github.com/jlucaso1/whatsapp-rust)), exposed through UniFFI to native front-ends:
+A native chat app for macOS and Windows, made to support several channels. WhatsApp is the first one, and for now the only one.
+
+The core is Rust, exposed through UniFFI to native front-ends:
 
 - `macos/`: SwiftUI app.
 - `windows/`: WinUI app.
 
-> ⚠️ Unofficial client using the reverse-engineered WhatsApp Web multi-device protocol.
+> ⚠️ The WhatsApp channel is unofficial: it uses [whatsapp-rust](https://github.com/jlucaso1/whatsapp-rust), built on the reverse-engineered WhatsApp Web multi-device protocol.
 > This may violate Meta's Terms of Service and could get the number suspended.
 
 ## Build & run
