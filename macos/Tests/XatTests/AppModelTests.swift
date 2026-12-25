@@ -166,7 +166,7 @@ struct AppModelTests {
         model.refresh()
         #expect(model.account.canLogOut && model.account.logOutWarning.contains(t(.logOutOffline)))
         model.account.logOut()
-        #expect(core.calls.contains("log out of whatsapp") && model.version == "1.2.3")
+        #expect(core.calls.contains("log out of channel") && model.version == "1.2.3")
     }
 
     @Test func onlyTheAudioThatPlaysMoves() {

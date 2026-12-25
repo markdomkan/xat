@@ -1,8 +1,7 @@
 //! The apps take what they show from `src/texts.rs`: a text written in a view would stay in one
 //! language.
 
-use std::fs;
-use std::path::Path;
+use crate::repository::{check, files};
 
 /// The name of the app is the same in every language.
 const UNTRANSLATED: &str = "Xat";
@@ -71,37 +70,33 @@ fn literals(source: &str, marks: &[&str]) -> Vec<String> {
     found
 }
 
-fn check(folder: &Path, extension: &str, marks: &[&str], problems: &mut Vec<String>) {
-    for entry in fs::read_dir(folder).unwrap() {
-        let path = entry.unwrap().path();
-        let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        if path.is_dir() {
-            if !["bin", "obj", "Generated"].contains(&name.as_str()) {
-                check(&path, extension, marks, problems);
-            }
-        } else if name.ends_with(extension) {
-            for text in literals(&fs::read_to_string(&path).unwrap(), marks) {
-                problems.push(format!("{}: \"{text}\"", path.display()));
-            }
-        }
+#[test]
+fn the_views_have_no_texts_of_their_own() {
+    for (folder, ending, marks) in [
+        ("macos/Sources/Xat", ".swift", SWIFT),
+        ("windows/Xat", ".xaml", XAML),
+        ("windows/Xat", ".cs", CSHARP),
+    ] {
+        check(
+            &files(&[folder], &[ending]),
+            |file| literals(&file.text, marks),
+            "Move these texts to src/texts.rs.",
+        );
     }
 }
 
 #[test]
-fn the_views_have_no_texts_of_their_own() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut problems = Vec::new();
-    check(
-        &root.join("macos/Sources/Xat"),
-        ".swift",
-        SWIFT,
-        &mut problems,
+fn a_text_in_a_view_is_found() {
+    assert_eq!(literals(r#"Text("Hello")"#, SWIFT), ["Hello"]);
+    assert_eq!(literals(r#"<Button Content="Send" />"#, XAML), ["Send"]);
+    assert_eq!(
+        literals(r#"new Button { Content = "Send" }"#, CSHARP),
+        ["Send"]
     );
-    check(&root.join("windows/Xat"), ".xaml", XAML, &mut problems);
-    check(&root.join("windows/Xat"), ".cs", CSHARP, &mut problems);
-    assert!(
-        problems.is_empty(),
-        "move these texts to src/texts.rs:\n{}",
-        problems.join("\n")
-    );
+}
+
+#[test]
+fn a_translated_text_is_right() {
+    assert!(literals(r#"Text(t(.hello)) Text("\(count)") Text("Xat")"#, SWIFT).is_empty());
+    assert!(literals(r#"<Button Content="{x:Bind local:L.Send}" />"#, XAML).is_empty());
 }

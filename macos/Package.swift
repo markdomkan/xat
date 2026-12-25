@@ -1,6 +1,9 @@
 // swift-tools-version: 6.2
 import PackageDescription
 
+// A warning is an error: nobody reads the warnings of a build that passes.
+let strict: [SwiftSetting] = [.treatAllWarnings(as: .error)]
+
 let package = Package(
     name: "Xat",
     platforms: [.macOS("26.0")],
@@ -36,11 +39,12 @@ let package = Package(
             name: "Xat",
             dependencies: ["XatCore", .product(name: "Sparkle", package: "Sparkle")],
             path: "Sources/Xat",
+            swiftSettings: strict,
             linkerSettings: [
                 // build.sh copies Sparkle.framework into the app.
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@loader_path/../Frameworks"])
             ]
         ),
-        .testTarget(name: "XatTests", dependencies: ["Xat", "XatCore"], path: "Tests/XatTests"),
+        .testTarget(name: "XatTests", dependencies: ["Xat", "XatCore"], path: "Tests/XatTests", swiftSettings: strict),
     ]
 )

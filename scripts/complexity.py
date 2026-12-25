@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fails when a function or a file is too hard to follow, in Rust, Swift and C#.
 
-    scripts/complexity.py [path...]     (needs: pip install lizard==1.26.2)
+    scripts/complexity.py [path...]     (scripts/complexity.sh installs lizard, which it needs)
 
 Convention: docs/code-style.md. The limits are the same for the three languages, and so is what
 counts: a `match` or `switch` is one decision however many cases it has, because the compiler
@@ -16,7 +16,9 @@ from lizard_languages import csharp, rust
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = ["src", "tests", "macos/Sources", "macos/Tests", "windows"]
-SUFFIXES = {".rs", ".swift", ".cs"}
+LANGUAGES = {".rs", ".swift", ".cs"}
+# It only has lines to count.
+MARKUP = {".xaml"}
 SKIPPED = {"Generated", "obj", "bin", "testdata"}
 
 MAX_CYCLOMATIC = 10
@@ -51,7 +53,7 @@ def sources(paths):
     for path in paths:
         files = [path] if path.is_file() else sorted(path.rglob("*"))
         for file in files:
-            if file.suffix in SUFFIXES and not SKIPPED.intersection(file.parts):
+            if file.suffix in LANGUAGES | MARKUP and not SKIPPED.intersection(file.parts):
                 yield file
 
 
@@ -60,6 +62,8 @@ def problems(analyze, file):
     lines = len(text.splitlines())
     if lines > MAX_FILE_LINES:
         yield 1, f"the file has {lines} lines (at most {MAX_FILE_LINES}): split it by subject"
+    if file.suffix in MARKUP:
+        return
     for function in analyze.analyze_source_code(str(file), text).function_list:
         measures = [
             ("cyclomatic complexity", function.cyclomatic_complexity, MAX_CYCLOMATIC),

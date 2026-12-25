@@ -19,7 +19,7 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
     var playing = PlaybackState(playingId: nil, paused: false, position: 0, duration: 0)
     var calls: [String] = []
 
-    func accounts() -> [AccountItem] { [AccountItem(channel: "whatsapp", status: currentStatus)] }
+    func accounts() -> [AccountItem] { [AccountItem(channel: "channel", status: currentStatus)] }
     func version() -> String { "1.2.3" }
     func logOut(channel: String) { calls.append("log out of \(channel)") }
     func newQr(channel: String) { calls.append("new qr for \(channel)") }
