@@ -20,8 +20,7 @@ public class LanguageViewModelTests
     [TestMethod]
     public void TheChoiceIsKeptAndAsksToRestart()
     {
-        var model = new LanguageViewModel(_store);
-        model.SelectedIndex = 1;
+        var model = new LanguageViewModel(_store) { SelectedIndex = 1 };
         Assert.AreEqual("ca", _store.Code);
         Assert.IsTrue(model.NeedsRestart);
         var next = new LanguageViewModel(_store);
@@ -33,8 +32,7 @@ public class LanguageViewModelTests
     public void GoingBackToTheSystemForgetsTheChoice()
     {
         _store.Code = "es";
-        var model = new LanguageViewModel(_store);
-        model.SelectedIndex = 0;
+        var model = new LanguageViewModel(_store) { SelectedIndex = 0 };
         Assert.IsNull(_store.Code);
         Assert.IsTrue(model.NeedsRestart);
     }
@@ -43,8 +41,7 @@ public class LanguageViewModelTests
     public void AListWithoutASelectionKeepsTheChoice()
     {
         _store.Code = "en";
-        var model = new LanguageViewModel(_store);
-        model.SelectedIndex = -1;
+        _ = new LanguageViewModel(_store) { SelectedIndex = -1 };
         Assert.AreEqual("en", _store.Code);
     }
 }
