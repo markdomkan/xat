@@ -9,9 +9,10 @@ struct MessageMetaTests {
     private let model = AppModel(core: FakeCore()) { _ in }
 
     @Test func theTimeGoesAfterTheStateOfTheMessage() {
-        #expect(MessageMeta.text(message("m", ts: 1000)) == clock(1000))
-        #expect(MessageMeta.text(message("m", ts: 1000, edited: true)) == "Edited · \(clock(1000))")
-        #expect(MessageMeta.text(message("m", ts: 1000, sending: true)) == "Sending… · \(clock(1000))")
+        let time = Date(unix: 0).clock
+        #expect(MessageMeta.text(message("m")) == time)
+        #expect(MessageMeta.text(message("m") { $0.edited = true }) == "Edited · \(time)")
+        #expect(MessageMeta.text(message("m") { $0.sending = true }) == "Sending… · \(time)")
     }
 
     @Test func theTimeOfAShortMessageGoesOnItsLine() {
@@ -25,19 +26,20 @@ struct MessageMetaTests {
 
     @Test(arguments: ["שלום", "hi مرحبا"])
     func hebrewAndArabicAreRightToLeft(text: String) {
-        #expect(hasRightToLeft(text))
+        #expect(text.hasRightToLeft)
     }
 
     @Test(arguments: ["Hola, què tal? 👋", "你好", "Привет"])
     func otherScriptsAreNotRightToLeft(text: String) {
-        #expect(!hasRightToLeft(text))
+        #expect(!text.hasRightToLeft)
     }
 
     private let bubbleMargins: CGFloat = 14
 
     private func height(_ text: String) -> CGFloat {
         let row = MessageRow(
-            message: message("m", text), isGroup: false, grouping: Grouping(newDay: false, first: true, last: true),
+            message: message("m", text), isGroup: false,
+            grouping: Grouping(startsDay: false, isFirst: true, isLast: true),
             deleting: .constant(nil))
         return NSHostingController(rootView: row.environment(model))
             .sizeThatFits(in: CGSize(width: 600, height: 10_000)).height

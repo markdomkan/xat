@@ -1,6 +1,6 @@
 //! The messages of a chat.
 
-use super::XatCore;
+use super::Core;
 use super::chats::avatar;
 use super::composer::MentionItem;
 use super::links::LinkItem;
@@ -122,7 +122,7 @@ pub fn quote_item(st: &AppState, chat: &str, quote: &Quote) -> QuoteItem {
     }
 }
 
-impl XatCore {
+impl Core {
     fn message_item(
         &self,
         account: &Account,
@@ -164,7 +164,7 @@ impl XatCore {
 }
 
 #[uniffi::export]
-impl XatCore {
+impl Core {
     pub fn messages(&self, chat: String) -> Vec<MessageItem> {
         let Some((account, id)) = self.find(&chat) else {
             return vec![];

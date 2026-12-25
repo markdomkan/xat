@@ -1,6 +1,6 @@
 //! What the core tells the user without being asked.
 
-use super::XatCore;
+use super::Core;
 use crate::application::accounts::Account;
 use crate::application::notifications::Notification;
 
@@ -38,7 +38,7 @@ pub struct NotificationChanges {
 }
 
 #[uniffi::export]
-impl XatCore {
+impl Core {
     /// Messages to tell the user about, and chats whose notifications are no longer needed, once.
     /// The core decides which: only new ones, while Xat is not in front, of chats not muted.
     pub fn take_notifications(&self) -> NotificationChanges {

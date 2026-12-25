@@ -1,6 +1,6 @@
 //! The files of the messages: what the apps show of them, and downloading and opening them.
 
-use super::XatCore;
+use super::Core;
 use crate::application::AppState;
 use crate::application::accounts::Account;
 use crate::application::commands::Command;
@@ -75,7 +75,7 @@ fn step_text(step: TranscriptionStep) -> String {
     }
 }
 
-impl XatCore {
+impl Core {
     /// The media of the message `id`.
     pub(super) fn media_item(
         &self,
@@ -134,7 +134,7 @@ impl XatCore {
 }
 
 #[uniffi::export]
-impl XatCore {
+impl Core {
     /// The message is on screen: pictures and stickers download by themselves.
     pub fn message_seen(&self, chat: String, id: String) {
         if let Some((account, chat)) = self.find(&chat)

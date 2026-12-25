@@ -1,6 +1,6 @@
 //! The accounts of the user and their connection.
 
-use super::XatCore;
+use super::Core;
 use crate::application::Status;
 use crate::application::commands::Command;
 
@@ -49,7 +49,7 @@ pub struct AccountItem {
 }
 
 #[uniffi::export]
-impl XatCore {
+impl Core {
     pub fn accounts(&self) -> Vec<AccountItem> {
         self.accounts
             .iter()

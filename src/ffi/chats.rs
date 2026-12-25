@@ -1,6 +1,6 @@
 //! The list of chats, and the title of the open one.
 
-use super::XatCore;
+use super::Core;
 use crate::application::accounts::Account;
 use crate::application::commands::Command;
 use crate::application::ports::Features;
@@ -84,7 +84,7 @@ pub fn header(st: &AppState, can: Features, chat: &str) -> ChatHeader {
 }
 
 #[uniffi::export]
-impl XatCore {
+impl Core {
     /// Chats sorted by recent activity, filtered by `query` (case-insensitive name match).
     pub fn chats(&self, query: String) -> Vec<ChatItem> {
         let query = query.to_lowercase();

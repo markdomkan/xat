@@ -29,7 +29,7 @@ pub trait CoreListener: Send + Sync {
 /// The identifiers of chats and people that the core gives are to be passed back as they are:
 /// they also say which account they are from.
 #[derive(uniffi::Object)]
-pub struct XatCore {
+pub struct Core {
     accounts: Accounts,
     transcriber: Option<Arc<dyn Transcriber>>,
     player: Arc<dyn Player>,
@@ -37,7 +37,7 @@ pub struct XatCore {
     notify: Notify,
 }
 
-impl XatCore {
+impl Core {
     /// The account of a chat or a person, and their id in its channel.
     fn find<'a>(&'a self, id: &'a str) -> Option<(&'a Account, &'a str)> {
         self.accounts.find(id)
@@ -45,7 +45,7 @@ impl XatCore {
 }
 
 #[uniffi::export]
-impl XatCore {
+impl Core {
     #[uniffi::constructor]
     pub fn new(listener: Box<dyn CoreListener>) -> Arc<Self> {
         let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"))

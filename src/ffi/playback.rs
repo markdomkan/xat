@@ -1,6 +1,6 @@
 //! Listening to the audios of the messages.
 
-use super::XatCore;
+use super::Core;
 use crate::application::opening::AfterDownload;
 
 #[derive(uniffi::Record, Clone, Default)]
@@ -11,14 +11,14 @@ pub struct PlaybackState {
     pub duration: f64,
 }
 
-impl XatCore {
+impl Core {
     fn is_playing(&self, id: &str) -> bool {
         self.player.now().id.as_deref() == Some(id)
     }
 }
 
 #[uniffi::export]
-impl XatCore {
+impl Core {
     /// Play an audio message, downloading it first if needed. If it is the one playing, pause
     /// it or go on.
     pub fn play_or_pause(&self, chat: String, id: String) {

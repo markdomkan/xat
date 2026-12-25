@@ -28,14 +28,15 @@ struct MediaViewTests {
 
     @Test(arguments: [MediaType.voice, .audio, .document])
     func audioAndDocumentsFitInTheNarrowestBubble(kind: MediaType) {
-        #expect(mediaSize(media(kind), offered: narrowBubble).width <= narrowBubble)
+        let long = media(kind) { $0.fileName = "Presupuesto de la reforma de la cocina.pdf" }
+        #expect(mediaSize(long, offered: narrowBubble).width <= narrowBubble)
     }
 
     @Test func aLinkCardFitsInTheNarrowestBubble() {
         let link = LinkItem(
             url: "https://example.com", domain: "example.com", title: "A long title that needs more than one line",
             description: "", thumbPath: nil, thumbWide: false)
-        let card = NSHostingController(rootView: LinkCard(link: link, inOutgoing: false))
+        let card = NSHostingController(rootView: LinkCard(link: link, style: BubbleStyle(isOutgoing: false)))
         #expect(card.sizeThatFits(in: CGSize(width: narrowBubble, height: 10_000)).width <= narrowBubble)
     }
 
@@ -56,15 +57,7 @@ struct MediaViewTests {
     @Test func theTextOfAnAudioWrapsUnderIt() {
         let text = String(repeating: "one word after another ", count: 20)
         let plain = mediaSize(media(.voice), offered: 600)
-        let written = mediaSize(media(.voice, transcript: text), offered: 600)
+        let written = mediaSize(media(.voice) { $0.transcript = text }, offered: 600)
         #expect(written.height > plain.height + 60 && written.width <= 300)
-    }
-
-    private func media(_ kind: MediaType, transcript: String? = nil) -> MediaItem {
-        MediaItem(
-            kind: kind, fileName: kind == .document ? "Presupuesto de la reforma de la cocina.pdf" : nil,
-            size: 1_200_000, width: 1600, height: 1200, seconds: 42, thumbPath: nil, waveform: Data([10, 60, 100, 30]),
-            localPath: nil, downloading: false, askingPhone: false, failed: false,
-            transcript: transcript, transcribing: nil, transcribe: nil)
     }
 }

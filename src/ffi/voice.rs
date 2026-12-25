@@ -1,6 +1,6 @@
 //! Recording a voice note.
 
-use super::XatCore;
+use super::Core;
 use crate::application::commands::{Command, Draft};
 
 #[derive(uniffi::Record, Clone, Default)]
@@ -17,7 +17,7 @@ pub struct RecordingState {
 
 /// Those that return a text return an error for the user.
 #[uniffi::export]
-impl XatCore {
+impl Core {
     /// Start a new voice note, or resume a paused one (appending).
     pub fn voice_record(&self) -> Option<String> {
         self.voice.record().err()

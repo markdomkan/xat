@@ -1,40 +1,73 @@
 import Foundation
+import XatCore
 
-private let clockFormatter: DateFormatter = {
-    let f = DateFormatter()
-    f.timeStyle = .short
-    f.dateStyle = .none
-    return f
-}()
+// What the views show of dates, durations and sizes, in the language of the system.
 
-private let shortDateFormatter: DateFormatter = {
-    let f = DateFormatter()
-    f.dateStyle = .short
-    f.timeStyle = .none
-    return f
-}()
+extension Date {
+    private static let clockFormatter = formatter(date: .none, time: .short)
+    private static let shortDateFormatter = formatter(date: .short, time: .none)
 
-func date(_ ts: Int64) -> Date { Date(timeIntervalSince1970: TimeInterval(ts)) }
-
-func clock(_ ts: Int64) -> String { clockFormatter.string(from: date(ts)) }
-
-func shortTime(_ ts: Int64) -> String {
-    guard ts > 0 else { return "" }
-    let d = date(ts)
-    let cal = Calendar.current
-    if cal.isDateInToday(d) { return clockFormatter.string(from: d) }
-    if cal.isDateInYesterday(d) { return t(.yesterday) }
-    if let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: .now)).day, days < 7
-    {
-        return d.formatted(.dateTime.weekday(.wide))
+    private static func formatter(date: DateFormatter.Style, time: DateFormatter.Style) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.dateStyle = date
+        formatter.timeStyle = time
+        return formatter
     }
-    return shortDateFormatter.string(from: d)
+
+    /// `seconds` is a Unix time.
+    init(unix seconds: Int64) {
+        self.init(timeIntervalSince1970: TimeInterval(seconds))
+    }
+
+    /// The hour and the minutes.
+    var clock: String { Self.clockFormatter.string(from: self) }
+
+    /// When a chat was last active: the time of today, or the day.
+    var shortTime: String {
+        if Calendar.current.isDateInToday(self) { return clock }
+        return recentDay ?? Self.shortDateFormatter.string(from: self)
+    }
+
+    /// The day, above its first message.
+    var dayLabel: String {
+        if Calendar.current.isDateInToday(self) { return t(.today) }
+        return recentDay ?? formatted(date: .abbreviated, time: .omitted)
+    }
+
+    func isSameDay(as other: Date) -> Bool { Calendar.current.isDate(self, inSameDayAs: other) }
+
+    /// "Yesterday" or the day of the week; `nil` for a day that is more than a week ago.
+    private var recentDay: String? {
+        let calendar = Calendar.current
+        if calendar.isDateInYesterday(self) { return t(.yesterday) }
+        let (day, today) = (calendar.startOfDay(for: self), calendar.startOfDay(for: .now))
+        guard let days = calendar.dateComponents([.day], from: day, to: today).day, days < 7 else { return nil }
+        return formatted(.dateTime.weekday(.wide))
+    }
 }
 
-func sameDay(_ a: Int64, _ b: Int64) -> Bool { Calendar.current.isDate(date(a), inSameDayAs: date(b)) }
+extension MessageItem {
+    var date: Date { Date(unix: ts) }
+}
 
-func duration(_ secs: UInt32) -> String { String(format: "%d:%02d", secs / 60, secs % 60) }
+extension String {
+    /// Minutes and seconds.
+    static func duration(seconds: UInt32) -> String {
+        String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
 
-func sizeLabel(_ bytes: UInt64) -> String {
-    bytes == 0 ? "" : ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    /// Nothing for a size that is not known.
+    static func size(bytes: UInt64) -> String {
+        bytes == 0 ? "" : ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    /// Whether it has Hebrew, Arabic or another script written from right to left.
+    var hasRightToLeft: Bool {
+        unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x590...0x8FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFE, 0x10800...0x10FFF, 0x1E800...0x1EFFF: true
+            default: false
+            }
+        }
+    }
 }

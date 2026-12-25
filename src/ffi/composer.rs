@@ -1,6 +1,6 @@
 //! Writing: what the composer suggests and what it sends.
 
-use super::XatCore;
+use super::Core;
 use super::chats::avatar;
 use super::links::LinkItem;
 use crate::application::AppState;
@@ -84,7 +84,7 @@ fn candidate(account: &Account, st: &AppState, person: Candidate) -> MentionCand
 }
 
 #[uniffi::export]
-impl XatCore {
+impl Core {
     /// Who can be tagged by the `@` being typed before `cursor` (in UTF-16 units) in a group.
     pub fn mention_suggestions(
         &self,

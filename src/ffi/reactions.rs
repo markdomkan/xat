@@ -1,6 +1,6 @@
 //! Reactions, and the emojis to choose from.
 
-use super::XatCore;
+use super::Core;
 use crate::application::AppState;
 use crate::application::commands::Command;
 use crate::application::reactions;
@@ -46,7 +46,7 @@ pub fn reaction_items(st: &AppState, message: &Message) -> Vec<ReactionItem> {
 }
 
 #[uniffi::export]
-impl XatCore {
+impl Core {
     /// React to a message, or remove our reaction if it already is that emoji.
     pub fn toggle_reaction(&self, chat: String, id: String, emoji: String) {
         if let Some((account, chat)) = self.find(&chat)

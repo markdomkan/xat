@@ -1,6 +1,6 @@
 //! Puts the pieces together: which adapters each account uses. Nothing else knows them all.
 
-use super::XatCore;
+use super::Core;
 use crate::adapters::audio::{AudioPlayer, DefaultMicrophone, FileWaveforms};
 use crate::adapters::chats_db::ChatsDb;
 use crate::adapters::files::DiskFiles;
@@ -65,7 +65,7 @@ pub fn simulated() -> Setup {
 }
 
 /// `notify` is called whenever something changes.
-pub fn start(notify: Notify, setups: Vec<Setup>) -> Arc<XatCore> {
+pub fn start(notify: Notify, setups: Vec<Setup>) -> Arc<Core> {
     let player = Arc::new(AudioPlayer::start(notify.clone()));
     let transcriber = adapters::transcriber();
     let start = |setup: Setup| {
@@ -85,7 +85,7 @@ pub fn start(notify: Notify, setups: Vec<Setup>) -> Arc<XatCore> {
             state,
         }
     };
-    Arc::new(XatCore {
+    Arc::new(Core {
         accounts: Accounts(setups.into_iter().map(start).collect()),
         voice: VoiceNotes::new(Arc::new(DefaultMicrophone), player.clone()),
         transcriber,

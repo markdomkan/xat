@@ -13,7 +13,7 @@ use crate::testing::{ANA, BERTA, GROUP, ME, message, quote, reaction, state};
 use std::time::Duration;
 
 /// Two channels with the same people in them.
-fn two_accounts() -> (tempfile::TempDir, Arc<XatCore>) {
+fn two_accounts() -> (tempfile::TempDir, Arc<Core>) {
     let dir = tempfile::tempdir().unwrap();
     let setup = |channel| Setup {
         channel,
