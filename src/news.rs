@@ -1,8 +1,30 @@
-//! What is new, shown once after Xat updates.
+//! What is new in Xat, shown once after it updates. It is about Xat itself and not about chats,
+//! so it is apart from their domain: it only uses the texts.
 
-use super::ports::{PublishedNotes, SeenVersion};
-use crate::domain::{ReleaseNotes, Version, unseen};
+mod notes;
+mod releases;
+mod seen_file;
+
+pub use notes::{Change, NewsSection, Notes, ReleaseNotes, Version, unseen};
+pub use releases::GitHubReleases;
+pub use seen_file::SeenVersionFile;
+
 use std::sync::{Arc, Mutex};
+
+/// Where the notes of each version of Xat are published. Blocking.
+pub trait PublishedNotes: Send + Sync {
+    fn fetch(&self) -> Result<Vec<ReleaseNotes>, NotesError>;
+}
+
+/// The last version whose notes the user has seen. It outlives the accounts.
+pub trait SeenVersion: Send + Sync {
+    fn read(&self) -> Option<Version>;
+    fn write(&self, version: Version);
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct NotesError(pub String);
 
 pub struct News {
     published: Arc<dyn PublishedNotes>,

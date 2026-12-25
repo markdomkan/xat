@@ -2,7 +2,6 @@
 //! and reads its Open Graph tags, so who receives the message never contacts the site.
 
 mod html;
-pub mod releases;
 
 use self::html::Page;
 use super::images::{is_wide, jpeg};

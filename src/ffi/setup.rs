@@ -4,20 +4,18 @@ use super::Core;
 use crate::adapters::audio::{AudioPlayer, DefaultMicrophone, FileWaveforms};
 use crate::adapters::chats_db::ChatsDb;
 use crate::adapters::files::DiskFiles;
-use crate::adapters::seen_version::SeenVersionFile;
 #[cfg(debug_assertions)]
 use crate::adapters::simulated;
 use crate::adapters::storage::{Folder, data_dir};
 use crate::adapters::web::WebPreviews;
-use crate::adapters::web::releases::GitHubReleases;
 use crate::adapters::{self, whatsapp};
 use crate::application::accounts::{Account, Accounts};
 use crate::application::commands::{Command, Context, Notify, Tools};
-use crate::application::news::News;
 use crate::application::ports::Features;
 use crate::application::voice_notes::VoiceNotes;
 use crate::application::waveforms::{CarriedWaveform, Waveforms};
 use crate::application::{AppState, keep_saved};
+use crate::news::{GitHubReleases, News, SeenVersionFile};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::UnboundedSender;
 

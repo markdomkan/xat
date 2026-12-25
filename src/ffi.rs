@@ -17,9 +17,9 @@ mod voice;
 
 use crate::application::accounts::{Account, Accounts};
 use crate::application::commands::Notify;
-use crate::application::news::News;
 use crate::application::ports::{Player, Transcriber};
 use crate::application::voice_notes::VoiceNotes;
+use crate::news::News;
 use std::sync::Arc;
 
 #[uniffi::export(callback_interface)]

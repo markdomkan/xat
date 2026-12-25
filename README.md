@@ -31,7 +31,39 @@ Pushing a tag builds both apps, with the **Build** workflow. The tag decides wha
 
 `version` in `Cargo.toml` is the version of both apps. Raise it before you tag: a version tag must have the same number. Installed apps look for new versions in GitHub Releases: Sparkle on macOS, [Velopack](https://velopack.io) on Windows.
 
-After an update, Xat shows once what is new: the notes of every release since the version it had. It reads them from the text of each release, so write it after publishing, with a `###` heading for each section and a `-` line for each change. `### Cómo instalarla` and what follows it is not shown. Until it has at least one change written that way, Xat shows nothing and looks again the next time it starts.
+After an update, Xat shows once what is new: the notes of every release since the version it had, in the language of the app. It reads them from the text of each release, the only place where they are written, so write it after publishing:
+
+```markdown
+Resumen en una frase.
+
+### Nuevo
+
+- **Tema:** qué cambia (#12).
+
+### Cómo instalarla
+
+- Lo que no se enseña dentro de Xat.
+
+<details>
+<summary>Català</summary>
+
+Resum en una frase.
+
+### Novetats
+
+- **Tema:** què canvia (#12).
+
+</details>
+
+<details>
+<summary>English</summary>
+
+...
+
+</details>
+```
+
+A language that is not written gets the Spanish one. Until there is at least one change written that way, Xat shows nothing and looks again the next time it starts.
 
 macOS only accepts updates signed with our Sparkle key. To set it up once, on the Mac:
 
@@ -67,11 +99,10 @@ flowchart LR
     transcription[transcription<br/>text of an audio]
     mentions[mentions<br/>suggest who to mention]
     notes[voice notes<br/>record, listen, send]
-    news[news<br/>what is new after an update]
     state[state<br/>what the apps show]
   end
-  ffi --> accounts & mentions & notes & news
-  news --> releases
+  ffi --> accounts & mentions & notes
+  ffi --> news[News<br/>what is new after an update]
   accounts --> commands & state
   commands --> messages & reactions & reads & presence & history & media & previews & transcription
 
@@ -84,7 +115,6 @@ flowchart LR
     transcriber{{Transcriber}}
     links{{LinkPreviews}}
     repo{{ChatRepository}}
-    releases{{PublishedNotes, SeenVersion}}
   end
   commands --> channel
   messages --> channel & optional & files
@@ -110,7 +140,6 @@ flowchart LR
   links -.- web
   transcriber -.- whisper
   repo -.- sqlite
-  releases -.- web & disk
 
   subgraph IN[What comes in]
     incoming[incoming<br/>messages, edits, reads...]
@@ -129,8 +158,8 @@ flowchart LR
   classDef incomings fill:#fcc2d7,stroke:#c2255c,color:#40091f
   classDef domains fill:#ffec99,stroke:#f08c00,color:#3a2a00,stroke-width:3px
   class mac,win,ffi apps
-  class accounts,commands,messages,reactions,reads,presence,history,media,previews,transcription,mentions,notes,news,state usecases
-  class channel,optional,files,player,microphone,transcriber,links,repo,releases ports
+  class accounts,commands,messages,reactions,reads,presence,history,media,previews,transcription,mentions,notes,state,news usecases
+  class channel,optional,files,player,microphone,transcriber,links,repo ports
   class whatsapp,simulated,disk,sound,web,whisper,sqlite adapters
   class incoming,notifications incomings
   class domain domains
@@ -144,6 +173,7 @@ Dotted lines mean "implements".
 
 - `src/domain`: chats, messages and people, and their rules. It depends on nothing else.
 - `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports`. A channel only has to send text; each other feature (reactions, edits, files…) is a trait it may implement.
+- `src/news`: what is new after an update. It is about Xat and not about chats, so it is apart from the three above.
 - `src/adapters`: the real implementations. Only `adapters/whatsapp` knows the protocol.
 - `src/ffi.rs` and `src/ffi`: what the apps see, exported with UniFFI. They name nothing of a channel. The apps pull snapshots, and the core calls `on_change` when something changed.
 - `macos/Sources/Xat`: `Models` (state, one for each part of the window, tested), `Views` (SwiftUI) and `Support` (what talks to macOS). `XatCore` holds the generated bindings.

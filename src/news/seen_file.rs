@@ -1,7 +1,6 @@
 //! The last version whose notes were seen, in a file of its own: logging out keeps it.
 
-use crate::application::ports::SeenVersion;
-use crate::domain::Version;
+use super::{SeenVersion, Version};
 use std::path::PathBuf;
 
 pub struct SeenVersionFile(pub PathBuf);

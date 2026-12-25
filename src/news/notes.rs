@@ -1,5 +1,7 @@
 //! What is new in each version of Xat, and which of it the user has not seen yet.
 
+use crate::texts::Language;
+
 /// A version that is published to everyone, such as `1.2.3`. The ones to try out are not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {
@@ -29,6 +31,24 @@ impl std::fmt::Display for Version {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseNotes {
     pub version: Version,
+    /// Every version is written in this one.
+    pub spanish: Notes,
+    pub translations: Vec<(Language, Notes)>,
+}
+
+impl ReleaseNotes {
+    /// In Spanish when they were not written in that language.
+    pub fn in_language(self, language: Language) -> Notes {
+        let translated = self
+            .translations
+            .into_iter()
+            .find(|(written, _)| *written == language);
+        translated.map_or(self.spanish, |(_, notes)| notes)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Notes {
     /// What the version is about, in a sentence or two. Empty if it does not say.
     pub summary: String,
     pub sections: Vec<NewsSection>,
@@ -84,8 +104,8 @@ mod tests {
             .iter()
             .map(|number| ReleaseNotes {
                 version: version(number),
-                summary: String::new(),
-                sections: Vec::new(),
+                spanish: Notes::default(),
+                translations: Vec::new(),
             })
             .collect();
         unseen(published, last_seen.map(version), version(current))
@@ -111,6 +131,24 @@ mod tests {
             ["0.8.0", "0.7.0"]
         );
         assert_eq!(shown(&published, None, "0.8.0"), ["0.8.0"]);
+    }
+
+    #[test]
+    fn notes_without_a_translation_are_in_spanish() {
+        let notes = |summary: &str| Notes {
+            summary: summary.into(),
+            sections: Vec::new(),
+        };
+        let release = ReleaseNotes {
+            version: version("0.8.0"),
+            spanish: notes("hola"),
+            translations: vec![(Language::English, notes("hello"))],
+        };
+        assert_eq!(
+            release.clone().in_language(Language::English),
+            notes("hello")
+        );
+        assert_eq!(release.in_language(Language::Catalan), notes("hola"));
     }
 
     #[test]

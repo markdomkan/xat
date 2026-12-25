@@ -11,7 +11,6 @@ pub mod incoming;
 pub mod media;
 pub mod mentions;
 pub mod messages;
-pub mod news;
 pub mod notifications;
 pub mod opening;
 pub mod ports;

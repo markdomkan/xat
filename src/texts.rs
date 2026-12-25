@@ -26,7 +26,8 @@ impl Language {
 
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
-fn current() -> Language {
+/// The one the app speaks.
+pub fn language() -> Language {
     match CURRENT.load(Ordering::Relaxed) {
         1 => Language::Spanish,
         2 => Language::Catalan,
@@ -262,13 +263,13 @@ pub fn set_language(locale: String) {
 /// The text in the language of the app.
 #[uniffi::export]
 pub fn localized(key: TextKey) -> String {
-    key.in_language(current()).to_string()
+    key.in_language(language()).to_string()
 }
 
 /// The same, with a value where the text says `{}`.
 #[uniffi::export]
 pub fn localized_with(key: TextKey, value: String) -> String {
-    key.in_language(current()).replacen("{}", &value, 1)
+    key.in_language(language()).replacen("{}", &value, 1)
 }
 
 /// The notice that a message was refused, as it is saved inside it: in English.
@@ -286,7 +287,7 @@ pub fn says_not_sent(text: &str) -> bool {
 /// Some notices are saved inside the messages, always in English: the text of a message as the user
 /// reads it.
 pub fn shown(text: &str) -> String {
-    shown_in(current(), text)
+    shown_in(language(), text)
 }
 
 fn shown_in(language: Language, text: &str) -> String {

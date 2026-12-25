@@ -5,6 +5,7 @@ mod adapters;
 mod application;
 mod domain;
 pub mod ffi;
+mod news;
 pub mod texts;
 
 #[cfg(test)]

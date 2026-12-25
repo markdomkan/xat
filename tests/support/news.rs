@@ -1,7 +1,6 @@
 //! Stand-ins for where the notes of each version are, and for what remembers the last one seen.
 
-use crate::application::ports::{NotesError, PublishedNotes, SeenVersion};
-use crate::domain::{ReleaseNotes, Version};
+use crate::news::{Notes, NotesError, PublishedNotes, ReleaseNotes, SeenVersion, Version};
 use std::sync::Mutex;
 
 pub struct FakeNotes(Option<Vec<ReleaseNotes>>);
@@ -10,8 +9,8 @@ impl FakeNotes {
     pub fn of(versions: &[&str]) -> Self {
         let notes = versions.iter().map(|number| ReleaseNotes {
             version: Version::parse(number).unwrap(),
-            summary: String::new(),
-            sections: Vec::new(),
+            spanish: Notes::default(),
+            translations: Vec::new(),
         });
         Self(Some(notes.collect()))
     }

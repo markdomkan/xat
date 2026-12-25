@@ -1,7 +1,8 @@
 //! What is new, after an update.
 
 use super::Core;
-use crate::domain::{Change, NewsSection, ReleaseNotes};
+use crate::news::{Change, NewsSection, ReleaseNotes};
+use crate::texts::{Language, language};
 
 #[derive(uniffi::Record, Clone)]
 pub struct ReleaseItem {
@@ -24,10 +25,12 @@ pub struct ChangeItem {
     pub detail: String,
 }
 
-impl From<ReleaseNotes> for ReleaseItem {
-    fn from(notes: ReleaseNotes) -> Self {
+impl ReleaseItem {
+    fn new(release: ReleaseNotes, language: Language) -> Self {
+        let version = release.version.to_string();
+        let notes = release.in_language(language);
         Self {
-            version: notes.version.to_string(),
+            version,
             summary: notes.summary,
             sections: notes.sections.into_iter().map(Into::into).collect(),
         }
@@ -57,7 +60,11 @@ impl Core {
     /// What is new since the last version the user saw, the newest first. Empty when there is
     /// nothing to show.
     pub fn news(&self) -> Vec<ReleaseItem> {
-        self.news.pending().into_iter().map(Into::into).collect()
+        let language = language();
+        let pending = self.news.pending().into_iter();
+        pending
+            .map(|release| ReleaseItem::new(release, language))
+            .collect()
     }
 
     pub fn dismiss_news(&self) {

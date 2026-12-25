@@ -1,19 +1,49 @@
-//! Reads the notes of a release: a summary, then a `###` heading for each section, with a `-` line
-//! for each change. They end where the section about installing begins.
+//! Reads the notes in the text of a release. They are in Spanish: a summary, then a `###` heading
+//! for each section, with a `-` line for each change, up to the section about installing. Each
+//! translation follows, written the same way, in a `<details>` block named after its language.
 
-use crate::domain::{Change, NewsSection, ReleaseNotes, Version};
+use crate::news::{Change, NewsSection, Notes, ReleaseNotes, Version};
+use crate::texts::Language;
 
 const SECTION: &str = "### ";
 const CHANGE: &str = "- ";
 /// Who reads the notes inside Xat has already installed it.
 const INSTALLING: &str = "### Cómo instalarla";
+/// A block that GitHub shows folded, and the line with its name.
+const BLOCK: &str = "<details>";
+const BLOCK_END: &str = "</details>";
+const NAME: &str = "<summary>";
+const NAME_END: &str = "</summary>";
 
 /// None when no change is written yet: a release is created with only the titles of its pull
 /// requests.
 pub fn parse(version: Version, body: &str) -> Option<ReleaseNotes> {
+    let mut blocks = body.split(BLOCK);
+    let spanish = written(blocks.next()?)?;
+    Some(ReleaseNotes {
+        version,
+        spanish,
+        translations: blocks.filter_map(translation).collect(),
+    })
+}
+
+fn translation(block: &str) -> Option<(Language, Notes)> {
+    let (content, _) = block.split_once(BLOCK_END)?;
+    let (_, content) = content.split_once(NAME)?;
+    let (name, text) = content.split_once(NAME_END)?;
+    let language = match name.trim() {
+        "Català" => Language::Catalan,
+        "English" => Language::English,
+        _ => return None,
+    };
+    Some((language, written(text)?))
+}
+
+/// The notes of one language.
+fn written(text: &str) -> Option<Notes> {
     let mut summary = Vec::new();
     let mut sections: Vec<NewsSection> = Vec::new();
-    let lines = body.lines().map(str::trim);
+    let lines = text.lines().map(str::trim);
     for line in lines.take_while(|line| *line != INSTALLING) {
         if let Some(title) = line.strip_prefix(SECTION) {
             sections.push(NewsSection {
@@ -29,8 +59,7 @@ pub fn parse(version: Version, body: &str) -> Option<ReleaseNotes> {
         }
     }
     sections.retain(|section| !section.changes.is_empty());
-    (!sections.is_empty()).then(|| ReleaseNotes {
-        version,
+    (!sections.is_empty()).then(|| Notes {
         summary: summary.join(" "),
         sections,
     })
@@ -82,7 +111,7 @@ mod tests {
     fn the_changes_are_read_without_their_format() {
         let body = "Xat ahora hace más.\r\n\r\n### Nuevo\r\n\r\n- **Menciones:** escribe `@` (#91).\r\n\
                     - Una reacción ya no se pierde (#120)\r\n\r\n### Cómo instalarla\r\n\r\n- **macOS:** descarga.";
-        let notes = parse(version(), body).unwrap();
+        let notes = parse(version(), body).unwrap().spanish;
         assert_eq!(notes.summary, "Xat ahora hace más.");
         let change = |subject: &str, detail: &str| Change {
             subject: subject.into(),
@@ -96,6 +125,22 @@ mod tests {
             ],
         };
         assert_eq!(notes.sections, [expected]);
+    }
+
+    #[test]
+    fn each_translation_is_in_its_block() {
+        let body = "### Nuevo\n- Uno\n### Cómo instalarla\n- Baja\n\
+                    <details>\n<summary>Català</summary>\n\n### Novetats\n- Un\n</details>\n\
+                    <details>\n<summary>English</summary>\n\n### New\n- One\n</details>";
+        let notes = parse(version(), body).unwrap();
+        let titles = |language| {
+            let notes = notes.clone().in_language(language);
+            let titles = notes.sections.into_iter().map(|section| section.title);
+            titles.collect::<Vec<_>>()
+        };
+        assert_eq!(titles(Language::Spanish), ["Nuevo"]);
+        assert_eq!(titles(Language::Catalan), ["Novetats"]);
+        assert_eq!(titles(Language::English), ["New"]);
     }
 
     #[test]

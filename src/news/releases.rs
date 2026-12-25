@@ -1,9 +1,8 @@
 //! The notes of each version, as written in its release on GitHub.
 
-mod notes;
+mod body;
 
-use crate::application::ports::{NotesError, PublishedNotes};
-use crate::domain::{ReleaseNotes, Version};
+use super::{NotesError, PublishedNotes, ReleaseNotes, Version};
 use serde::Deserialize;
 use std::time::Duration;
 use ureq::Agent;
@@ -51,7 +50,7 @@ impl Release {
             return None;
         }
         let version = Version::parse(self.tag_name.strip_prefix('v')?)?;
-        notes::parse(version, &self.body?)
+        body::parse(version, &self.body?)
     }
 }
 
