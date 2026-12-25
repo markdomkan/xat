@@ -154,16 +154,16 @@ Every text is in `src/texts.rs`. To add one, write a line there with the three l
 
 ## Checks
 
-Run `scripts/check.sh` before you push. It runs only what your change needs, and every pull request follows the same rules:
+Run `scripts/check.sh` before you push. It runs only the tests that your change needs, and every pull request follows the same rules:
 
 | You change | It runs |
 | --- | --- |
-| The core (`src`, `tests`) | Rust |
-| What the apps see of the core (the exported items of `src/ffi.rs` and `src/texts.rs`), `src/lib.rs`, the UniFFI files or the dependencies | Everything |
+| The core (`src`, `tests`) | Rust, and C# if the file has code only for Windows |
+| What the apps see of the core (the exported items of `src/ffi.rs` and `src/texts.rs`), `src/lib.rs`, the UniFFI files, `.cargo` or the dependencies | Everything |
 | `macos` | Swift, and the test for texts in views if you touch a view |
 | `windows` | C#, and the test for texts in views if you touch the window |
 
-`scripts/check.sh --all` runs everything. Swift needs a Mac. Without .NET and PowerShell, the C# part runs in the Windows VM over SSH.
+After the tests, it builds the complete app for macOS if you changed the core or that app, and the one for Windows whenever it runs the C# tests. Before a release, `scripts/check.sh --all` runs everything and builds both. Swift needs a Mac. The app for Windows is built for x64 in the Windows VM over SSH, and the C# tests run there too without .NET and PowerShell. To try the app inside an ARM VM: `scripts/vm-build.sh`.
 
 These are the checks:
 
@@ -173,7 +173,7 @@ These are the checks:
 | Swift | `swift format lint --strict --recursive macos/Sources/Xat macos/Tests macos/Package.swift` | `./macos/build-core.sh --debug`, then `swift test` inside `macos` |
 | C# | `dotnet format whitespace windows --folder --verify-no-changes` | `windows/bindings.ps1` with the compiled core, then `dotnet test windows/Xat.Tests` |
 
-They do not build the complete apps, so the feedback is fast. An error in the Windows window (`windows/Xat`), in the packaging or in the installer only shows up in a build: before you merge a change to those, push a tag such as `test-installer` on your branch.
+The checks on GitHub do not build the complete apps, so the feedback is fast: an error in the Windows window (`windows/Xat`) or in how an app is put together only shows up in `scripts/check.sh`. Before you merge a change to the installer, push a tag such as `test-installer` on your branch: only that builds and tests it.
 
 The rules are in `.editorconfig`, `.swift-format` and `[lints]` in `Cargo.toml`. To skip the commits that only change format in `git blame`: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
