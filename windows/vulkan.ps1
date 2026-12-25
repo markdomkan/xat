@@ -4,7 +4,7 @@
 #                   open on a PC that has no Vulkan
 $ErrorActionPreference = "Stop"
 # With 1.4.370.0, glslc cannot compile some shaders of the whisper.cpp that Xat uses.
-$version = "1.4.313.2"
+$version = "1.4.313.0"
 $folder = "$(Split-Path $PSScriptRoot -Parent)\target\vulkan"
 if (Test-Path "$folder\$version") { return }
 

@@ -1,3 +1,6 @@
-# For whisper.cpp: any computer has to run what is built here, not only ones with the same processor.
+# For whisper.cpp: which instructions it uses does not depend on the processor that builds it. `can_run` in
+# src/adapters/whisper/mod.rs checks that the user's processor has them.
 [env]
 GGML_NATIVE = "OFF"
+GGML_AVX2 = "ON"
+GGML_BMI2 = "ON"
