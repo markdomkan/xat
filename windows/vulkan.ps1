@@ -3,7 +3,8 @@
 #   vulkan-1.dll    finds the drivers of the card; it goes with the app, because without it Xat would not even
 #                   open on a PC that has no Vulkan
 $ErrorActionPreference = "Stop"
-$version = "1.4.370.0"
+# With 1.4.370.0, glslc cannot compile some shaders of the whisper.cpp that Xat uses.
+$version = "1.4.313.2"
 $folder = "$(Split-Path $PSScriptRoot -Parent)\target\vulkan"
 if (Test-Path "$folder\$version") { return }
 
