@@ -56,4 +56,5 @@ async fn follow(cx: &Context, presence: &dyn Presence, following: &mut Option<St
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/presence.rs"]
 mod tests;

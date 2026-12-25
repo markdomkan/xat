@@ -102,7 +102,7 @@ impl Speakers {
             position: current.output.get_pos().as_secs_f32(),
             duration: current.duration,
         };
-        self.current.as_ref().map(playing).unwrap_or_default()
+        self.current.as_ref().map_or_default(playing)
     }
 }
 

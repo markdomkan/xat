@@ -27,8 +27,8 @@ pub const FEATURES: Features = Features {
     attachments: true,
     reactions: true,
     // The limits of WhatsApp.
-    edit_window: Some(Duration::from_secs(15 * 60)),
-    deletion_window: Some(Duration::from_secs(60 * 3600)),
+    edit_window: Some(Duration::from_mins(15)),
+    deletion_window: Some(Duration::from_hours(60)),
 };
 
 /// It was the first channel, so its files are not in a folder of their own.

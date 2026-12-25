@@ -205,7 +205,7 @@ fn read_json(file: &Path) -> anyhow::Result<Chats> {
 fn is_damage(error: &anyhow::Error) -> bool {
     let code = error
         .downcast_ref::<rusqlite::Error>()
-        .and_then(|e| e.sqlite_error_code());
+        .and_then(rusqlite::Error::sqlite_error_code);
     matches!(
         code,
         Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase)
@@ -229,4 +229,5 @@ fn remove(file: &Path) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/adapters/chats_db.rs"]
 mod tests;

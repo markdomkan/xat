@@ -132,4 +132,5 @@ pub fn matches(name: &str, number: &str, query: &str) -> bool {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/domain/mention.rs"]
 mod tests;

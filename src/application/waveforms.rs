@@ -43,4 +43,5 @@ impl Waveforms {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/waveforms.rs"]
 mod tests;

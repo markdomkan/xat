@@ -267,4 +267,5 @@ fn read(st: &mut AppState, ids: &[String], who: Option<&str>) {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/incoming.rs"]
 mod tests;

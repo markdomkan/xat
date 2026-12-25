@@ -53,7 +53,7 @@ fn a_message_deleted_for_me_on_the_phone_goes_away() {
             .message_id("a".into())
             .from_me(false)
             .timestamp(chrono::DateTime::from_timestamp(1, 0).unwrap())
-            .action(Default::default())
+            .action(Box::default())
             .from_full_sync(false)
             .build();
         incoming::apply_all(

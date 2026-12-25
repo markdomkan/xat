@@ -107,7 +107,7 @@ async fn obey(
                 tokio::spawn(async move { presence::keep_online(&cx, &account).await });
                 continue;
             }
-            _ = logged_out.notified() => return End::LoggedOut { by_user },
+            () = logged_out.notified() => return End::LoggedOut { by_user },
         };
         match command {
             None => return End::Stop,

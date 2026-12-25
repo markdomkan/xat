@@ -40,7 +40,7 @@ impl Source {
             sticker_message: message.sticker_message.clone(),
             ..Default::default()
         };
-        with_media!(message, as_option_mut, m => m.context_info = Default::default());
+        with_media!(message, as_option_mut, m => m.context_info = MessageField::default());
         if let Some(m) = message.image_message.as_option_mut() {
             m.jpeg_thumbnail = None;
         }

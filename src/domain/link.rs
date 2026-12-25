@@ -56,4 +56,5 @@ pub fn host(link: &str) -> String {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/domain/link.rs"]
 mod tests;

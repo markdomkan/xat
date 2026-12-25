@@ -67,4 +67,5 @@ pub async fn wait(cx: &Context, link: &str) -> Option<Arc<LinkCard>> {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/previews.rs"]
 mod tests;

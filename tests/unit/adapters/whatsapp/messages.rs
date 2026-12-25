@@ -56,7 +56,7 @@ fn protocol(kind: Type, target: &str, edited: Option<wa::Message>) -> wa::Messag
             }
             .into(),
             r#type: Some(kind),
-            edited_message: edited.map(Into::into).unwrap_or_default(),
+            edited_message: edited.map_or_default(Into::into),
             ..Default::default()
         }
         .into(),

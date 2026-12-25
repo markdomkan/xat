@@ -57,4 +57,5 @@ fn candidate(st: &AppState, id: &str, query: &str) -> Option<Candidate> {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/mentions.rs"]
 mod tests;

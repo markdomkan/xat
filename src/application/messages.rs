@@ -139,8 +139,8 @@ fn keep_copy(cx: &Context, id: &str, file: &OutgoingFile) -> Media {
     let thumbnail = file.thumbnail.as_ref();
     let thumb = thumbnail.and_then(|jpeg| files.save_thumbnail(id, jpeg).ok());
     Media {
-        local,
         thumb,
+        local,
         ..media
     }
 }
@@ -151,7 +151,7 @@ fn finish_send(cx: &Context, chat: &str, local_id: &str, result: Result<String, 
     if let Some(m) = st.data.message_mut(chat, local_id) {
         match result {
             Ok(id) => {
-                m.id = id.clone();
+                m.id.clone_from(&id);
                 st.claim_time(&id);
             }
             Err(e) => {
@@ -244,4 +244,5 @@ pub fn reference(st: &AppState, chat: &str, message: &Message) -> MessageRef {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/messages.rs"]
 mod tests;

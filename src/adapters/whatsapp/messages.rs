@@ -20,20 +20,16 @@ const WAITING: &str = "⏳ Waiting for this message. This may take a while.";
 /// Shown for messages that WhatsApp only sends to the phone, such as "view once".
 const OPEN_ON_PHONE: &str = "📱 Open WhatsApp on your phone to see this message.";
 
-/// An edit or a "deleted for everyone". `None` if the message is something else; `Some(None)` if
+/// An edit or a "deleted for everyone". `None` if the message is something else; nothing inside if
 /// it only matters to the protocol.
-fn change_of(
-    message: &wa::Message,
-    chat: &str,
-    thumbnails: &Thumbnails,
-) -> Option<Option<Incoming>> {
+fn change_of(message: &wa::Message, chat: &str, thumbnails: &Thumbnails) -> Option<Vec<Incoming>> {
     use wa::message::protocol_message::Type;
     let p = message.get_base_message().protocol_message.as_option()?;
     let Some(id) = p.key.as_option().and_then(|k| k.id.clone()) else {
-        return Some(None);
+        return Some(Vec::new());
     };
     let chat = chat.to_string();
-    Some(match p.r#type {
+    let change = match p.r#type {
         Some(Type::REVOKE) => Some(Incoming::Deleted { chat, id }),
         Some(Type::MESSAGE_EDIT) => p.edited_message.as_option().map(|new| {
             Incoming::Edited(Edit {
@@ -50,32 +46,33 @@ fn change_of(
             })
         }),
         _ => None,
-    })
+    };
+    Some(change.into_iter().collect())
 }
 
-/// A reaction. `None` if the message is something else; `Some(None)` if it is for no message.
-fn reaction_of(message: &wa::Message, info: &MessageInfo) -> Option<Option<Incoming>> {
+/// A reaction. `None` if the message is something else; nothing inside if it is for no message.
+fn reaction_of(message: &wa::Message, info: &MessageInfo) -> Option<Vec<Incoming>> {
     let r = message.get_base_message().reaction_message.as_option()?;
     let src = &info.source;
-    Some(r.key.as_option().and_then(|k| k.id.clone()).map(|id| {
-        Incoming::Reacted {
-            chat: id_of(&src.chat),
-            id,
-            reaction: Reaction {
-                sender_id: (!src.is_from_me).then(|| id_of(&src.sender)),
-                emoji: r.text.clone().unwrap_or_default(),
-                ts: r
-                    .sender_timestamp_ms
-                    .unwrap_or_else(|| info.timestamp.timestamp_millis()),
-            },
-        }
-    }))
+    let id = r.key.as_option().and_then(|k| k.id.clone());
+    let reacted = id.map(|id| Incoming::Reacted {
+        chat: id_of(&src.chat),
+        id,
+        reaction: Reaction {
+            sender_id: (!src.is_from_me).then(|| id_of(&src.sender)),
+            emoji: r.text.clone().unwrap_or_default(),
+            ts: r
+                .sender_timestamp_ms
+                .unwrap_or_else(|| info.timestamp.timestamp_millis()),
+        },
+    });
+    Some(reacted.into_iter().collect())
 }
 
 /// What a message that has just arrived says.
 pub fn live(message: &wa::Message, info: &MessageInfo, thumbnails: &Thumbnails) -> Vec<Incoming> {
     let chat = id_of(&info.source.chat);
-    let id = info.id.to_string();
+    let id = info.id.clone();
     let not_shown = Incoming::NotShown {
         chat: chat.clone(),
         id: id.clone(),
@@ -161,7 +158,7 @@ fn other_form(src: &MessageSource) -> Option<Incoming> {
 fn message_of(info: &MessageInfo, text: String) -> Message {
     let src = &info.source;
     Message {
-        id: info.id.to_string(),
+        id: info.id.clone(),
         from_me: src.is_from_me,
         sender_id: src.is_group.then(|| id_of(&src.sender)),
         sender_name: (src.is_group && !info.push_name.is_empty()).then(|| info.push_name.clone()),
@@ -172,4 +169,5 @@ fn message_of(info: &MessageInfo, text: String) -> Message {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/unit/adapters/whatsapp/messages.rs"]
 mod tests;

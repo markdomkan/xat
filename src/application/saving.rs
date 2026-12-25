@@ -76,4 +76,5 @@ impl Saving {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/saving.rs"]
 mod tests;

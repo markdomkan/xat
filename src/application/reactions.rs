@@ -81,4 +81,5 @@ fn undo(st: &mut AppState, chat: &str, id: &str) {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/reactions.rs"]
 mod tests;

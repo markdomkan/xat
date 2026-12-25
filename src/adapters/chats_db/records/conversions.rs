@@ -1,11 +1,15 @@
 //! Between what is saved and the types of the domain. Each one names every field, so the compiler
 //! says when a new one is not saved.
 
-use super::*;
+use super::{
+    AccountRecord, ChatRecord, EarlyReactionRecord, KindRecord, LinkRecord, MediaRecord,
+    MessageRecord, MuteRecord, OldChat, OldFile, QuoteRecord, ReactionRecord, UnsentReadRecord,
+};
 use crate::domain::{
     Chat, Chats, Completed, EarlyReaction, LinkPreview, Media, Message, Mute, People, Quote,
     Reaction, UnsentRead,
 };
+use std::collections::HashMap;
 
 /// Converts each one of a collection.
 fn all<A: Into<B>, B, From: IntoIterator<Item = A>, To: FromIterator<B>>(items: From) -> To {

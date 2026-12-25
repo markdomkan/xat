@@ -106,4 +106,5 @@ fn media<'a>(st: &'a AppState, chat: &str, id: &str) -> Option<&'a Media> {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/opening.rs"]
 mod tests;

@@ -77,4 +77,5 @@ impl Folder {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/adapters/storage.rs"]
 mod tests;

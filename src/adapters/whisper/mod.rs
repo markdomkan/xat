@@ -6,8 +6,9 @@ use self::model::Model;
 use super::audio;
 use super::storage::data_dir;
 use crate::application::ports::{Transcriber, TranscriptionError, TranscriptionStep};
+use std::num::NonZero;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 /// What Whisper listens to.
@@ -66,7 +67,7 @@ impl Transcriber for Whisper {
         audio: &str,
         progress: &dyn Fn(TranscriptionStep),
     ) -> Result<String, TranscriptionError> {
-        let _turn = self.busy.lock().unwrap_or_else(|e| e.into_inner());
+        let _turn = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
         self.try_transcribe(audio, progress)
             .map_err(|e| TranscriptionError(e.to_string()))
     }
@@ -94,7 +95,7 @@ impl Whisper {
             return Ok(());
         }
         TURBO.download(&self.folder, |percent| {
-            progress(TranscriptionStep::Downloading { percent })
+            progress(TranscriptionStep::Downloading { percent });
         })?;
         progress(TranscriptionStep::Writing);
         Ok(())
@@ -125,9 +126,10 @@ fn write_down(model: &Path, samples: &[f32], graphics: bool) -> anyhow::Result<S
 
 /// Half of what the processor offers: the other half is of slower or shared cores.
 fn threads() -> i32 {
-    let all = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let all = std::thread::available_parallelism().map_or(4, NonZero::get);
     (all / 2).clamp(1, 8) as i32
 }
 
 #[cfg(test)]
+#[path = "../../../tests/unit/adapters/whisper.rs"]
 mod tests;

@@ -50,7 +50,7 @@ impl Microphone for DefaultMicrophone {
             })),
             Ok(Err(e)) => Err(RecordingError(localized_with(
                 TextKey::MicrophoneUnavailable,
-                e.to_string(),
+                e,
             ))),
             Err(_) => Err(RecordingError(localized(TextKey::MicrophoneFailed))),
         }

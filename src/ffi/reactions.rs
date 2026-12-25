@@ -31,7 +31,7 @@ pub struct EmojiItem {
 }
 
 pub fn reaction_items(st: &AppState, message: &Message) -> Vec<ReactionItem> {
-    let name = |person: &Option<&str>| match person {
+    let name = |person: Option<&str>| match person {
         Some(id) => st.data.display_name(&st.data.people.canonical(id)),
         None => localized(TextKey::You),
     };
@@ -40,7 +40,7 @@ pub fn reaction_items(st: &AppState, message: &Message) -> Vec<ReactionItem> {
         .map(|group| ReactionItem {
             emoji: group.emoji.to_string(),
             mine: group.people.contains(&None),
-            names: group.people.iter().map(name).collect(),
+            names: group.people.iter().copied().map(name).collect(),
         })
         .collect()
 }
@@ -71,7 +71,7 @@ impl Core {
         };
         let sections = emoji_sections(&query).into_iter();
         let groups = sections.map(|section| EmojiGroup {
-            name: section.name.to_string(),
+            name: section.name,
             emojis: section.emojis.into_iter().map(item).collect(),
         });
         groups.collect()

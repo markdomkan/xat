@@ -158,7 +158,7 @@ fn reactions_name_their_people() {
     let item = |emoji: &str, mine, names: &[&str]| ReactionItem {
         emoji: emoji.into(),
         mine,
-        names: names.iter().map(|n| n.to_string()).collect(),
+        names: names.iter().copied().map(String::from).collect(),
     };
     assert_eq!(
         reaction_items(&st, &message),

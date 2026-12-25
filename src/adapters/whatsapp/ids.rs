@@ -53,4 +53,5 @@ pub fn same_person(lid: &str, pn: &str) -> Option<Incoming> {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/unit/adapters/whatsapp/ids.rs"]
 mod tests;

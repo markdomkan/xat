@@ -88,4 +88,5 @@ fn shorten(text: String) -> String {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/notifications.rs"]
 mod tests;

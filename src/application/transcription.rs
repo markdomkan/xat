@@ -77,4 +77,5 @@ fn progress(cx: Context, id: String) -> impl Fn(TranscriptionStep) {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/transcription.rs"]
 mod tests;

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// How long a profile picture is used before asking for it again.
-const PICTURE_AGE: Duration = Duration::from_secs(3 * 24 * 3600);
+const PICTURE_AGE: Duration = Duration::from_hours(3 * 24);
 
 /// The folder of a channel on this computer.
 pub struct DiskFiles(pub Folder);

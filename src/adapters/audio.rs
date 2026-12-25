@@ -35,4 +35,5 @@ fn loudness(samples: &[f32]) -> f32 {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/adapters/audio.rs"]
 mod tests;

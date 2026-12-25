@@ -64,4 +64,5 @@ pub async fn send_unsent(cx: &Context, read_receipts: &dyn ReadReceipts) {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/reads.rs"]
 mod tests;

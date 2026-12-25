@@ -203,4 +203,5 @@ impl Chats {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/domain/chats.rs"]
 mod tests;

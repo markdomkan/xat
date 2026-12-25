@@ -127,7 +127,7 @@ fn acknowledged(ack: &ServerAck) -> Vec<Incoming> {
     };
     let is_message = ack.class.as_deref() == Some("message") && ack.error.is_none();
     let delivered = is_message.then(|| Incoming::Delivered {
-        id: ack.id.to_string(),
+        id: ack.id.clone(),
         ts: now,
     });
     let clock = [Incoming::Clock { now }];
@@ -153,7 +153,7 @@ fn read_receipt(receipt: &Receipt) -> Option<Incoming> {
         ReceiptType::Read => Some(id(&receipt.source.sender)),
         _ => return None,
     };
-    let ids = receipt.message_ids.iter().map(|id| id.to_string());
+    let ids = receipt.message_ids.iter().cloned();
     Some(Incoming::Read {
         ids: ids.collect(),
         who,
@@ -199,4 +199,5 @@ fn group(jid: &Jid, meta: &GroupMetadata) -> Vec<Incoming> {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/unit/adapters/whatsapp/events.rs"]
 mod tests;

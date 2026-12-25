@@ -62,4 +62,5 @@ pub fn muted(update: &MuteUpdate) -> Incoming {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/unit/adapters/whatsapp/mutes.rs"]
 mod tests;

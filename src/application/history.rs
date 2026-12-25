@@ -117,4 +117,5 @@ pub async fn request(history: &dyn History, before: &MessageRef, count: u32) {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/history.rs"]
 mod tests;

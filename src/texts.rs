@@ -42,9 +42,6 @@ macro_rules! texts {
         }
 
         impl TextKey {
-            #[cfg(test)]
-            const ALL: &[TextKey] = &[$(TextKey::$key),*];
-
             pub fn in_language(self, language: Language) -> &'static str {
                 match self {
                     $(TextKey::$key => match language {
@@ -55,7 +52,29 @@ macro_rules! texts {
                 }
             }
         }
+
+        $(const _: () = assert_translated($en, $es, $ca);)*
     };
+}
+
+/// Fails to compile when a language misses a text, or the `{}` that `localized_with` fills.
+const fn assert_translated(english: &str, spanish: &str, catalan: &str) {
+    assert!(!english.is_empty() && !spanish.is_empty() && !catalan.is_empty());
+    let holes = count_holes(english);
+    assert!(holes <= 1, "localized_with fills only one");
+    assert!(count_holes(spanish) == holes && count_holes(catalan) == holes);
+}
+
+const fn count_holes(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let (mut holes, mut at) = (0, 1);
+    while at < bytes.len() {
+        if bytes[at - 1] == b'{' && bytes[at] == b'}' {
+            holes += 1;
+        }
+        at += 1;
+    }
+    holes
 }
 
 texts! {
@@ -284,4 +303,5 @@ fn shown_in(language: Language, text: &str) -> String {
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/texts.rs"]
 mod tests;

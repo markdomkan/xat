@@ -200,4 +200,5 @@ async fn ask_for_picture(
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/media.rs"]
 mod tests;

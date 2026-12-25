@@ -114,7 +114,7 @@ impl VoiceNotes {
 
     pub fn state(&self) -> NoteState {
         let note = self.note.lock().unwrap();
-        note.as_ref().map(Note::state).unwrap_or_default()
+        note.as_ref().map_or_default(Note::state)
     }
 }
 
@@ -125,7 +125,7 @@ fn failed(error: &RecordingError) -> String {
 impl Note {
     /// Everything recorded, before and after the pauses.
     fn finish(self) -> Result<Recording, RecordingError> {
-        let last = self.take.map(|take| take.finish()).transpose()?;
+        let last = self.take.map(Take::finish).transpose()?;
         match (self.recorded, last) {
             (Some(mut recorded), Some(last)) => {
                 recorded.append(last);
@@ -150,4 +150,5 @@ impl Note {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/voice_notes.rs"]
 mod tests;

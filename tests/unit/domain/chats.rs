@@ -121,7 +121,7 @@ fn only_received_messages_count_as_unread() {
 fn the_oldest_messages_are_dropped_past_the_limit() {
     let mut st = chats();
     for i in 0..=500 {
-        st.push_message(ANA, message(&i.to_string(), i as i64), false);
+        st.push_message(ANA, message(&i.to_string(), i64::from(i)), false);
     }
     let ids = ids(&st, ANA);
     assert_eq!(ids.len(), 500);

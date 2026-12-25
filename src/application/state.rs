@@ -91,4 +91,5 @@ impl AppState {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/state.rs"]
 mod tests;

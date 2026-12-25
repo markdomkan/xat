@@ -113,9 +113,10 @@ fn a_damaged_file_is_copied_before_it_is_replaced() {
     for damage_json in [true, false] {
         let (dir, repository) = folder();
         let damaged = b"{\"chats\": {\"cut";
-        let file = match damage_json {
-            true => &repository.old_json,
-            false => &repository.file,
+        let file = if damage_json {
+            &repository.old_json
+        } else {
+            &repository.file
         };
         std::fs::write(file, damaged).unwrap();
         let Err(LoadError::Damaged { copy }) = repository.load() else {

@@ -20,7 +20,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// Here a message can always be changed.
-const FOREVER: Duration = Duration::from_secs(100 * 365 * 24 * 3600);
+const FOREVER: Duration = Duration::from_hours(100 * 365 * 24);
 
 const ME: &str = "me";
 const ANA: &str = "ana";
@@ -31,9 +31,10 @@ pub struct SimulatedIds;
 
 impl Ids for SimulatedIds {
     fn kind(&self, id: &str) -> Kind {
-        match id.starts_with("group-") {
-            true => Kind::Group,
-            false => Kind::Person,
+        if id.starts_with("group-") {
+            Kind::Group
+        } else {
+            Kind::Person
         }
     }
 }
@@ -337,4 +338,5 @@ impl Pictures for Simulated {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/adapters/simulated.rs"]
 mod tests;

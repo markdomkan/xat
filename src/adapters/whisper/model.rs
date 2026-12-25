@@ -50,10 +50,18 @@ impl Model {
             }
         }
         file.sync_all()?;
-        let hash: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let hash = hex(&hash.finalize());
         anyhow::ensure!(hash == self.sha256, "the model did not arrive complete");
         Ok(())
     }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
 }
 
 /// Patient with slow connections, but not with a server that does not answer.
@@ -61,10 +69,11 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
-        .timeout_recv_body(Some(Duration::from_secs(2 * 3600)))
+        .timeout_recv_body(Some(Duration::from_hours(2)))
         .build()
         .into()
 }
 
 #[cfg(test)]
+#[path = "../../../tests/unit/adapters/whisper/model.rs"]
 mod tests;

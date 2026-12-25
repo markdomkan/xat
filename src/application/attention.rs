@@ -102,4 +102,5 @@ impl AppState {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/application/attention.rs"]
 mod tests;

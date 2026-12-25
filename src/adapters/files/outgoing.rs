@@ -101,4 +101,5 @@ fn hide_window(command: &mut Command) {
 fn hide_window(_: &mut Command) {}
 
 #[cfg(test)]
+#[path = "../../../tests/unit/adapters/files/outgoing.rs"]
 mod tests;

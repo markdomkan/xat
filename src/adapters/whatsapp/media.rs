@@ -68,7 +68,7 @@ fn picture(base: &wa::Message) -> Option<(Media, String)> {
             size: m.file_length.unwrap_or(0),
             width: m.width.unwrap_or(0),
             height: m.height.unwrap_or(0),
-            ..described(MediaKind::Image, &m.mimetype, "image/jpeg")
+            ..described(MediaKind::Image, m.mimetype.as_deref(), "image/jpeg")
         };
         return Some((media, m.caption.clone().unwrap_or_default()));
     }
@@ -84,7 +84,7 @@ fn picture(base: &wa::Message) -> Option<(Media, String)> {
             width: m.width.unwrap_or(0),
             height: m.height.unwrap_or(0),
             seconds: m.seconds.unwrap_or(0),
-            ..described(kind, &m.mimetype, "video/mp4")
+            ..described(kind, m.mimetype.as_deref(), "video/mp4")
         };
         return Some((media, m.caption.clone().unwrap_or_default()));
     }
@@ -93,7 +93,7 @@ fn picture(base: &wa::Message) -> Option<(Media, String)> {
         size: m.file_length.unwrap_or(0),
         width: m.width.unwrap_or(0),
         height: m.height.unwrap_or(0),
-        ..described(MediaKind::Sticker, &m.mimetype, "image/webp")
+        ..described(MediaKind::Sticker, m.mimetype.as_deref(), "image/webp")
     };
     Some((media, String::new()))
 }
@@ -109,7 +109,7 @@ fn sound(base: &wa::Message) -> Option<(Media, String)> {
     let media = Media {
         size: m.file_length.unwrap_or(0),
         seconds: m.seconds.unwrap_or(0),
-        ..described(kind, &m.mimetype, "audio/ogg")
+        ..described(kind, m.mimetype.as_deref(), "audio/ogg")
     };
     Some((media, String::new()))
 }
@@ -119,13 +119,17 @@ fn file(base: &wa::Message) -> Option<(Media, String)> {
     let media = Media {
         file_name: m.file_name.clone().or_else(|| m.title.clone()),
         size: m.file_length.unwrap_or(0),
-        ..described(MediaKind::Document, &m.mimetype, "application/octet-stream")
+        ..described(
+            MediaKind::Document,
+            m.mimetype.as_deref(),
+            "application/octet-stream",
+        )
     };
     Some((media, m.caption.clone().unwrap_or_default()))
 }
 
-fn described(kind: MediaKind, mime: &Option<String>, usual: &str) -> Media {
-    Media::new(kind, mime.as_deref().unwrap_or(usual))
+fn described(kind: MediaKind, mime: Option<&str>, usual: &str) -> Media {
+    Media::new(kind, mime.unwrap_or(usual))
 }
 
 /// The CDN refused the stored reference (401/403/404/410). The library has already retried
@@ -137,4 +141,5 @@ pub fn is_expired(err: &anyhow::Error) -> bool {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/unit/adapters/whatsapp/media.rs"]
 mod tests;

@@ -95,15 +95,12 @@ fn decode_entities(text: &str) -> String {
         let entity = part
             .split_once(';')
             .and_then(|(name, after)| Some((entity(name)?, after)));
-        match entity {
-            Some((character, after)) => {
-                decoded.push(character);
-                decoded.push_str(after);
-            }
-            None => {
-                decoded.push('&');
-                decoded.push_str(part);
-            }
+        if let Some((character, after)) = entity {
+            decoded.push(character);
+            decoded.push_str(after);
+        } else {
+            decoded.push('&');
+            decoded.push_str(part);
         }
     }
     decoded

@@ -14,4 +14,5 @@ pub fn person_color(key: &str) -> u32 {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/domain/color.rs"]
 mod tests;

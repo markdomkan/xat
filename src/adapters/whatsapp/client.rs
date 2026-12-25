@@ -33,7 +33,7 @@ pub fn outgoing_context(reply: Option<&ReplyTo>, mentions: &[String]) -> Option<
     if reply.is_none() && mentions.is_empty() {
         return None;
     }
-    let mut context = reply.map(context_info).unwrap_or_default();
+    let mut context = reply.map_or_default(context_info);
     context.mentioned_jid = mentions.to_vec();
     Some(context)
 }
@@ -77,7 +77,7 @@ impl Account {
             description: Some(preview.description.clone()).filter(|s| !s.is_empty()),
             jpeg_thumbnail: card.thumbnail.clone(),
             preview_type: Some(wa::message::extended_text_message::PreviewType::NONE),
-            context_info: context.map(MessageField::some).unwrap_or_default(),
+            context_info: context.map_or_default(MessageField::some),
             ..Default::default()
         };
         if let Some(large) = &card.large_thumbnail
@@ -112,9 +112,10 @@ impl Account {
 
     /// While the QR code is shown there is a connection, but nobody to be online.
     fn check_logged_in(&self) -> Result<(), ChannelError> {
-        match self.0.is_logged_in() {
-            true => Ok(()),
-            false => Err(ChannelError("not logged in".into())),
+        if self.0.is_logged_in() {
+            Ok(())
+        } else {
+            Err(ChannelError("not logged in".into()))
         }
     }
 }

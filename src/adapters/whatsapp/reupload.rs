@@ -165,4 +165,5 @@ impl<'a> Answers<'a> {
 }
 
 #[cfg(test)]
+#[path = "../../../tests/unit/adapters/whatsapp/reupload.rs"]
 mod tests;

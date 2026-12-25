@@ -13,7 +13,7 @@ impl Recording {
     }
 
     /// Put `next` after this one, whatever its rate.
-    pub fn append(&mut self, next: Recording) {
+    pub fn append(&mut self, next: Self) {
         self.samples.extend(next.at_rate(self.rate).samples);
     }
 
@@ -40,4 +40,5 @@ impl Recording {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/domain/recording.rs"]
 mod tests;

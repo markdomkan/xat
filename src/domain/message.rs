@@ -163,7 +163,7 @@ impl Message {
     }
 
     /// Take what this message lacks from another copy of it.
-    pub(super) fn fill_in(&mut self, copy: Message, people: &People) {
+    pub(super) fn fill_in(&mut self, copy: Self, people: &People) {
         if self.deleted {
             return;
         }
@@ -185,7 +185,7 @@ impl Message {
     }
 
     /// The readable copy of a message that could not be read arrived.
-    pub(super) fn become_readable(&mut self, copy: Message, people: &People) {
+    pub(super) fn become_readable(&mut self, copy: Self, people: &People) {
         let reactions = std::mem::replace(self, copy).reactions;
         for reaction in reactions {
             self.add_reaction(reaction, people);
@@ -308,4 +308,5 @@ pub fn is_media_placeholder(text: &str) -> bool {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/domain/message.rs"]
 mod tests;

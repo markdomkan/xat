@@ -64,7 +64,28 @@ panic = "abort"
 [lints.rust]
 unsafe_code = "forbid"
 
+# The conventions are in docs/code-style.md. The checks treat a warning as an error.
 [lints.clippy]
 all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# UniFFI passes the parameters of an exported function by value.
+needless_pass_by_value = "allow"
+# Only the apps and the tests call the core: nobody depends on it as a library.
+must_use_candidate = "allow"
+# Colours are read as 0xRRGGBB.
+unreadable_literal = "allow"
+# Samples of audio, pixels and percentages: losing decimals is the point.
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+# What a message or a chat has is a list of yes or no.
+struct_excessive_bools = "allow"
+# `Chats::chats` and `assert!(list.is_empty())` read better than what these ask for.
+assert_is_empty = "allow"
+struct_field_names = "allow"
+allow_attributes_without_reason = "warn"
+redundant_clone = "warn"
+use_self = "warn"
 dbg_macro = "warn"
 todo = "warn"

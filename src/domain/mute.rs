@@ -38,4 +38,5 @@ impl Chats {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/domain/mute.rs"]
 mod tests;

@@ -202,4 +202,5 @@ fn resolve(page: &str, link: &str) -> String {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/adapters/web.rs"]
 mod tests;

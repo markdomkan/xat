@@ -67,4 +67,5 @@ impl Core {
 }
 
 #[cfg(test)]
+#[path = "../tests/unit/ffi.rs"]
 mod tests;

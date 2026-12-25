@@ -86,7 +86,10 @@ pub fn emoji_sections(query: &str) -> Vec<EmojiSection> {
 }
 
 fn section_name(group: emojis::Group) -> String {
-    use emojis::Group::*;
+    use emojis::Group::{
+        Activities, AnimalsAndNature, Flags, FoodAndDrink, Objects, PeopleAndBody,
+        SmileysAndEmotion, Symbols, TravelAndPlaces,
+    };
     localized(match group {
         SmileysAndEmotion => TextKey::EmojiSmileys,
         PeopleAndBody => TextKey::EmojiPeople,
@@ -101,4 +104,5 @@ fn section_name(group: emojis::Group) -> String {
 }
 
 #[cfg(test)]
+#[path = "../../tests/unit/domain/reaction.rs"]
 mod tests;

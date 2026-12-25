@@ -104,7 +104,7 @@ impl Chat {
     }
 
     /// Put the messages of another chat of the same person here.
-    pub(super) fn absorb(&mut self, other: Chat) {
+    pub(super) fn absorb(&mut self, other: Self) {
         for message in other.messages {
             self.insert(message);
         }
