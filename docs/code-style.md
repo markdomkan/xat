@@ -14,7 +14,7 @@ A type or a file is about one subject, and changes for one reason. Two pieces of
 
 ### Small functions and files
 
-At most 10 of cyclomatic complexity (paths through a function), 15 of cognitive complexity (how hard it is to follow: nesting counts more), 60 lines and 5 parameters for a function, and 400 lines for a file. A `match` or a `switch` is one decision however many cases it has, because the compiler checks that none is missing. The tests follow the same limits.
+At most 10 of cyclomatic complexity (paths through a function), 15 of cognitive complexity (how hard it is to follow: nesting counts more), 60 lines and 5 parameters for a function, and 400 lines for a file. In Rust, a file and its unit tests are counted apart. A `match` or a `switch` is one decision however many cases it has, because the compiler checks that none is missing. The tests follow the same limits.
 
 **Why**: what does not fit in the head hides errors. When a limit fails, look for the part that has its own name; do not cut at random.
 
@@ -36,7 +36,7 @@ Enforced by: `tests/conventions/infrastructure_words.rs`.
 
 ### Testing code apart
 
-The folders of the code hold nothing that only serves to test it: no fakes, no tests, no constant for the tests. In Rust, which wants the unit tests inside the module, each file brings its own from `tests/unit` with `#[path]`. The fakes and the tests that every channel must pass are in `tests/support`.
+The code holds nothing that only serves to test it: no fakes and no constant for the tests. The tests of Swift and C# are in their own projects. In Rust the unit tests of a file go where the language wants them, at its end, in `#[cfg(test)] mod tests`. The fakes and the tests that every channel must pass are in `tests/support`.
 
 Enforced by: `tests/conventions/testing_code.rs`.
 

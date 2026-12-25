@@ -75,7 +75,14 @@ class ComplexityTest(unittest.TestCase):
         self.check(lambda _: [], None, parameters=5)
 
     def test_long_file(self):
-        self.check(lambda _: ["}", *["// Text."] * 400], "the file has 403 lines")
+        self.check(lambda _: ["}", *["// Text."] * 400], "the file: 403 lines")
+
+    def test_unit_tests_are_counted_apart(self):
+        def body(tests):
+            return ["}", *["// Text."] * 300, "#[cfg(test)]", "mod tests {", *["// Text."] * tests]
+
+        self.check(lambda _: body(300), None)
+        self.check(lambda _: body(400), "its unit tests: 401 lines")
 
     def test_a_match_is_one_decision(self):
         arms = {

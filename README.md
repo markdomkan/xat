@@ -140,7 +140,7 @@ Dotted lines mean "implements".
 - `src/ffi.rs` and `src/ffi`: what the apps see, exported with UniFFI. They name nothing of a channel. The apps pull snapshots, and the core calls `on_change` when something changed.
 - `macos/Sources/Xat`: `Models` (state, one for each part of the window, tested), `Views` (SwiftUI) and `Support` (what talks to macOS). `XatCore` holds the generated bindings.
 - `windows/Xat.ViewModels`: state and generated bindings, without WinUI, so it can be tested anywhere. `windows/Xat` is the window: `Views`, the `Rows` with their colours and images, and `Platform` (what talks to Windows).
-- `tests`: `unit` has the tests of each file of `src`, `support` the fakes and the tests that every channel must pass, and `conventions` the rules about the code.
+- `tests`: `support` has the fakes and the tests that every channel must pass, and `conventions` the rules about the code. The unit tests are at the end of each file of `src`.
 
 A rule that both apps need goes in the core. The tests of each layer use a fake of the next one: never a real account or your own data folder.
 
