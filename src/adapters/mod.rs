@@ -3,7 +3,7 @@
 pub mod audio;
 pub mod chats_db;
 pub mod files;
-pub mod player;
+mod images;
 #[cfg(debug_assertions)]
 pub mod simulated;
 pub mod storage;

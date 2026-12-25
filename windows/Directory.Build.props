@@ -1,7 +1,13 @@
 <Project>
   <PropertyGroup>
     <Nullable>enable</Nullable>
-    <WarningsAsErrors>nullable</WarningsAsErrors>
+    <!-- The rules are in .editorconfig. A warning is an error: nobody reads the warnings of a build that passes. -->
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Without it the compiler does not look for unused `using` lines. CS1591 asks for a comment on every member. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
     <!-- The compiled files must not say where they were built, nor the user name in that path. -->
     <PathMap>$(MSBuildThisFileDirectory)=/xat/windows/</PathMap>
     <EnableSourceLink>false</EnableSourceLink>

@@ -13,7 +13,7 @@ struct BubbleStackTests {
     /// Where a photo of 100 pt goes under a quote of 300 pt.
     private func photoFrame(trailing: Bool) -> CGRect {
         let box = Box()
-        let stack = BubbleStack(trailing: trailing) {
+        let stack = BubbleStack(isTrailing: trailing) {
             Color.clear.frame(width: 300, height: 10)
             Color.clear.frame(width: 100, height: 10)
                 .background {

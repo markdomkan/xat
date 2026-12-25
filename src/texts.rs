@@ -42,9 +42,6 @@ macro_rules! texts {
         }
 
         impl TextKey {
-            #[cfg(test)]
-            const ALL: &[TextKey] = &[$(TextKey::$key),*];
-
             pub fn in_language(self, language: Language) -> &'static str {
                 match self {
                     $(TextKey::$key => match language {
@@ -55,7 +52,29 @@ macro_rules! texts {
                 }
             }
         }
+
+        $(const _: () = assert_translated($en, $es, $ca);)*
     };
+}
+
+/// Fails to compile when a language misses a text, or the `{}` that `localized_with` fills.
+const fn assert_translated(english: &str, spanish: &str, catalan: &str) {
+    assert!(!english.is_empty() && !spanish.is_empty() && !catalan.is_empty());
+    let holes = count_holes(english);
+    assert!(holes <= 1, "localized_with fills only one");
+    assert!(count_holes(spanish) == holes && count_holes(catalan) == holes);
+}
+
+const fn count_holes(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let (mut holes, mut at) = (0, 1);
+    while at < bytes.len() {
+        if bytes[at - 1] == b'{' && bytes[at] == b'}' {
+            holes += 1;
+        }
+        at += 1;
+    }
+    holes
 }
 
 texts! {
@@ -247,6 +266,18 @@ pub fn localized_with(key: TextKey, value: String) -> String {
     key.in_language(current()).replacen("{}", &value, 1)
 }
 
+/// The notice that a message was refused, as it is saved inside it: in English.
+pub fn not_sent_notice(error: &str) -> String {
+    let notice = TextKey::NotSent.in_language(Language::English);
+    notice.replace("{}", error)
+}
+
+/// Whether the text of a message has that notice.
+pub fn says_not_sent(text: &str) -> bool {
+    text.lines()
+        .any(|line| line.starts_with(&not_sent_notice("")))
+}
+
 /// Some notices are saved inside the messages, always in English: the text of a message as the user
 /// reads it.
 pub fn shown(text: &str) -> String {
@@ -260,7 +291,7 @@ fn shown_in(language: Language, text: &str) -> String {
             return notice.in_language(language).to_string();
         }
     }
-    let mark = NotSent.in_language(Language::English).replace("{}", "");
+    let mark = not_sent_notice("");
     let translated = NotSent.in_language(language).replace("{}", "");
     text.split('\n')
         .map(|line| match line.strip_prefix(&mark) {
@@ -272,47 +303,5 @@ fn shown_in(language: Language, text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const LANGUAGES: [Language; 3] = [Language::English, Language::Spanish, Language::Catalan];
-
-    #[test]
-    fn every_language_has_each_text_with_its_placeholder() {
-        for &key in TextKey::ALL {
-            let holes = key.in_language(Language::English).matches("{}").count();
-            assert!(holes <= 1, "{key:?}: localized_with fills only one");
-            for language in LANGUAGES {
-                let text = key.in_language(language);
-                assert!(!text.trim().is_empty(), "{key:?} {language:?}");
-                assert_eq!(text.matches("{}").count(), holes, "{key:?} {language:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn the_language_comes_from_the_locale_and_english_is_the_fallback() {
-        assert_eq!(Language::of("ca-ES"), Language::Catalan);
-        assert_eq!(Language::of("es_419"), Language::Spanish);
-        assert_eq!(Language::of("ES"), Language::Spanish);
-        assert_eq!(Language::of("fr-FR"), Language::English);
-        assert_eq!(Language::of(""), Language::English);
-    }
-
-    #[test]
-    fn saved_notices_are_read_in_the_language_of_the_app() {
-        let waiting = TextKey::WaitingForMessage.in_language(Language::English);
-        assert_eq!(
-            shown_in(Language::Spanish, waiting),
-            "⏳ Esperando este mensaje. Puede tardar un poco."
-        );
-        assert_eq!(
-            shown_in(Language::Catalan, "hello\n⚠ Not sent: offline"),
-            "hello\n⚠ No enviat: offline"
-        );
-        assert_eq!(
-            shown_in(Language::Catalan, "📍 Location here"),
-            "📍 Location here"
-        );
-    }
-}
+#[path = "../tests/unit/texts.rs"]
+mod tests;

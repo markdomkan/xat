@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl x:Class="Xat.Views.PairingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Xat">
+
+  <Grid ColumnSpacing="48" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <StackPanel Spacing="14" VerticalAlignment="Center" MaxWidth="380">
+      <TextBlock Text="{x:Bind local:L.LinkTitle}" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind local:L.LinkStepOpen}" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
+      <TextBlock Text="{x:Bind local:L.LinkStepDevices}" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" TextWrapping="Wrap" />
+      <TextBlock Text="{x:Bind local:L.LinkStepScan}" Style="{StaticResource BodyTextBlockStyle}" FontSize="18" />
+    </StackPanel>
+    <Grid Grid.Column="1" Width="312" MinHeight="312" VerticalAlignment="Center">
+      <StackPanel Visibility="{x:Bind Model.HasQr, Mode=OneWay}" Spacing="10">
+        <Border Background="White" CornerRadius="16" Padding="16">
+          <Image x:Name="QrImage" Width="280" Height="280" />
+        </Border>
+        <TextBlock Text="{x:Bind Model.QrCountdown, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+      </StackPanel>
+      <StackPanel Visibility="{x:Bind Model.IsQrExpired, Mode=OneWay}" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <TextBlock Text="{x:Bind local:L.CodeExpired}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+        <Button Content="{x:Bind local:L.NewCode}" Style="{StaticResource AccentButtonStyle}" Click="{x:Bind Model.RequestNewQr}" HorizontalAlignment="Center" />
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -15,8 +15,8 @@ struct XatApp: App {
         setLanguage(locale: Bundle.main.preferredLocalizations.first ?? "en")
         let notifier = SystemNotifier.make()
         let model = AppModel.live(notifier: notifier) { NSWorkspace.shared.open($0) }
-        notifier?.open = { jid in
-            model.selected = jid
+        notifier?.open = { chat in
+            model.selected = chat
             AppDelegate.showMainWindow()
         }
         _model = State(initialValue: model)
@@ -40,7 +40,7 @@ struct XatApp: App {
             }
             // Same commands WhatsApp (Chat menu) and Messages (Edit menu) offer.
             CommandMenu(t(.chatMenu)) {
-                Button(t(.replyToLast)) { model.replyToLast() }
+                Button(t(.replyToLast)) { model.conversation.replyToLast() }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(model.selected == nil)
             }
@@ -49,7 +49,7 @@ struct XatApp: App {
         Settings {
             SettingsView()
                 .environment(model)
-                .tint(accent)
+                .tint(.brand)
         }
     }
 }

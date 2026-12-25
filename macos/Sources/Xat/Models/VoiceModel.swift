@@ -1,19 +1,26 @@
 import Observation
 import XatCore
 
-/// The voice note being recorded. The functions that can fail return the error for the user.
+/// The voice note being recorded.
 @MainActor
 @Observable
 final class VoiceModel {
-    private(set) var recording = RecordingState(active: false, paused: false, seconds: 0, level: 0)
-    /// Mic levels sampled every 0.1 s while recording, drawn as the live waveform.
+    private static let sampleInterval = Duration.milliseconds(100)
+
+    private(set) var recording: RecordingState
+    /// Mic levels sampled while recording, drawn as the live waveform.
     private(set) var levels: [Float] = []
 
     private var sampling: Task<Void, Never>?
-    private let core: any WaCoreProtocol
+    private let core: any CoreProtocol
+    private let openChat: OpenChat
+    private let toast: ToastModel
 
-    init(core: any WaCoreProtocol) {
+    init(core: any CoreProtocol, openChat: OpenChat, toast: ToastModel) {
         self.core = core
+        self.openChat = openChat
+        self.toast = toast
+        recording = core.voiceState()
     }
 
     func refresh() {
@@ -21,18 +28,16 @@ final class VoiceModel {
     }
 
     /// Start a note, or go on with the paused one.
-    func record() -> String? {
+    func record() {
         if !recording.active { levels = [] }
-        let error = core.voiceRecord()
+        show(core.voiceRecord())
         refresh()
         startSampling()
-        return error
     }
 
-    func pause() -> String? {
-        let error = core.voicePause()
+    func pause() {
+        show(core.voicePause())
         refresh()
-        return error
     }
 
     func discard() {
@@ -45,11 +50,14 @@ final class VoiceModel {
         if recording.active { discard() }
     }
 
-    func send(to chat: String, replyingTo id: String?) -> String? {
-        let error = core.voiceSend(jid: chat, replyTo: id)
+    /// Returns whether the note is on its way.
+    func send(replyingTo id: String?) -> Bool {
+        guard let chat = openChat.id else { return false }
+        let error = core.voiceSend(chat: chat, replyTo: id)
+        show(error)
         levels = []
         refresh()
-        return error
+        return error == nil
     }
 
     func togglePreview() {
@@ -60,12 +68,16 @@ final class VoiceModel {
         core.voicePreviewFrom(fraction: fraction)
     }
 
+    private func show(_ error: String?) {
+        if let error { toast.show(error) }
+    }
+
     /// The core doesn't notify the mic level and the time, so ask for them while a note is open.
     private func startSampling() {
         sampling?.cancel()
         sampling = Task {
             while !Task.isCancelled, recording.active {
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await Task.sleep(for: Self.sampleInterval)
                 refresh()
                 if recording.active, !recording.paused { levels.append(recording.level) }
             }

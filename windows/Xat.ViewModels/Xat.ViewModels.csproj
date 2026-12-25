@@ -3,10 +3,13 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- CS0618: the generated bindings use an obsolete member of theirs. -->
-    <NoWarn>$(NoWarn);CS0618</NoWarn>
+    <!-- Only the generated bindings: they use an obsolete member of theirs, and misplace their comments. -->
+    <NoWarn>$(NoWarn);CS0618;CS1573;CS1587</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Xat.Tests" />
   </ItemGroup>
 </Project>

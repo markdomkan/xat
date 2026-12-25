@@ -4,5 +4,17 @@
   "indentation": { "spaces": 4 },
   "maximumBlankLines": 1,
   "respectsExistingLineBreaks": true,
-  "lineBreakBeforeEachArgument": false
+  "lineBreakBeforeEachArgument": false,
+  "rules": {
+    "AlwaysUseLiteralForEmptyCollectionInit": true,
+    "NeverForceUnwrap": true,
+    "NeverUseForceTry": true,
+    "NeverUseImplicitlyUnwrappedOptionals": true,
+    "NoEmptyLinesOpeningClosingBraces": true,
+    "NoLeadingUnderscores": true,
+    "OmitExplicitReturns": true,
+    "UseEarlyExits": true,
+    "UseWhereClausesInForLoops": true,
+    "ValidateDocumentationComments": true
+  }
 }

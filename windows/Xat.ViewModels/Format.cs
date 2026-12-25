@@ -1,41 +1,52 @@
 using System;
+using System.Globalization;
 using uniffi.xat_core;
 
 namespace Xat.ViewModels;
 
-/// Dates, times and sizes as the user reads them.
+/// <summary>Dates, times and sizes as the user reads them.</summary>
 public static class Format
 {
-    public static DateTimeOffset Date(long ts) => DateTimeOffset.FromUnixTimeSeconds(ts).ToLocalTime();
+    const int BytesPerUnit = 1024;
+    static readonly string[] Units = ["B", "KB", "MB", "GB"];
 
-    public static string Clock(long ts) => Date(ts).ToString("t");
+    static DateTimeOffset Local(long ts) => DateTimeOffset.FromUnixTimeSeconds(ts).ToLocalTime();
 
+    public static string Clock(long ts) => Local(ts).ToString("t", CultureInfo.CurrentCulture);
+
+    /// <summary>The time of today, or the day.</summary>
     public static string ShortTime(long ts)
     {
         if (ts <= 0) return "";
-        return Date(ts).Date == DateTime.Today ? Clock(ts) : Yesterday(ts) ?? Date(ts).ToString("d");
+        return IsToday(ts) ? Clock(ts) : IsYesterday(ts) ? Texts.T(TextKey.Yesterday) : Local(ts).ToString("d", CultureInfo.CurrentCulture);
     }
 
     public static string DayLabel(long ts) =>
-        Date(ts).Date == DateTime.Today ? Texts.T(TextKey.Today) : Yesterday(ts) ?? Date(ts).ToString("D");
+        IsToday(ts) ? Texts.T(TextKey.Today) : IsYesterday(ts) ? Texts.T(TextKey.Yesterday) : Local(ts).ToString("D", CultureInfo.CurrentCulture);
 
-    static string? Yesterday(long ts) => Date(ts).Date == DateTime.Today.AddDays(-1) ? Texts.T(TextKey.Yesterday) : null;
+    static bool IsToday(long ts) => Local(ts).Date == DateTime.Today;
 
-    public static bool SameDay(long a, long b) => Date(a).Date == Date(b).Date;
+    static bool IsYesterday(long ts) => Local(ts).Date == DateTime.Today.AddDays(-1);
 
-    public static string Duration(double secs)
+    public static bool IsSameDay(long one, long other) => Local(one).Date == Local(other).Date;
+
+    /// <summary>Minutes and seconds.</summary>
+    public static string Duration(double seconds)
     {
-        var s = (int)Math.Max(0, secs);
-        return $"{s / 60}:{s % 60:00}";
+        var whole = (int)Math.Max(0, seconds);
+        return $"{whole / 60}:{whole % 60:00}";
     }
 
     public static string Size(ulong bytes)
     {
         if (bytes == 0) return "";
-        string[] units = ["B", "KB", "MB", "GB"];
-        double v = bytes;
-        var u = 0;
-        while (v >= 1024 && u < units.Length - 1) { v /= 1024; u++; }
-        return u == 0 ? $"{bytes} B" : $"{v:0.#} {units[u]}";
+        double size = bytes;
+        var unit = 0;
+        while (size >= BytesPerUnit && unit < Units.Length - 1)
+        {
+            size /= BytesPerUnit;
+            unit++;
+        }
+        return $"{size:0.#} {Units[unit]}";
     }
 }

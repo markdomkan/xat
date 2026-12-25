@@ -41,7 +41,7 @@ final class SystemNotifier: NSObject, Notifier {
         content.body = item.text
         content.sound = .default
         // Groups the notifications of each chat, and says which one to open.
-        content.threadIdentifier = item.jid
+        content.threadIdentifier = item.chat
         let request = UNNotificationRequest(identifier: item.id, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
     }
@@ -67,8 +67,8 @@ extension SystemNotifier: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
-        let jid = response.notification.request.content.threadIdentifier
-        Task { @MainActor in open?(jid) }
+        let chat = response.notification.request.content.threadIdentifier
+        Task { @MainActor in open?(chat) }
         completionHandler()
     }
 }

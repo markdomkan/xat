@@ -3,10 +3,10 @@ using uniffi.xat_core;
 
 namespace Xat.ViewModels;
 
-/// The texts in the language of the app. They are all in `src/texts.rs`.
+/// <summary>The texts in the language of the app. They are all in `src/texts.rs`.</summary>
 public static class Texts
 {
-    /// Call it once, before anything shows a text. Dates and times follow the same language.
+    /// <summary>Call it once, before anything shows a text. Dates and times follow the same language.</summary>
     public static void UseSystemLanguage()
     {
         var system = CultureInfo.CurrentUICulture;
@@ -26,6 +26,6 @@ public static class Texts
 
     public static string T(TextKey key) => XatCoreMethods.Localized(key);
 
-    /// The same, with a value where the text says `{}`.
+    /// <summary>The same, with a value where the text says `{}`.</summary>
     public static string T(TextKey key, string value) => XatCoreMethods.LocalizedWith(key, value);
 }

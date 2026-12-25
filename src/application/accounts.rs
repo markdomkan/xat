@@ -1,9 +1,10 @@
 //! The accounts of the user, one for each channel. Each has its own chats and connection, and the
 //! apps see them together.
 
-use super::AppState;
 use super::commands::{Command, Shared};
 use super::ports::Features;
+use super::waveforms::Waveforms;
+use super::{AppState, history};
 use std::sync::MutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -12,6 +13,7 @@ pub struct Account {
     pub channel: &'static str,
     pub features: Features,
     pub state: Shared,
+    pub waveforms: Waveforms,
     pub commands: UnboundedSender<Command>,
 }
 
@@ -28,11 +30,63 @@ impl Account {
     pub fn key(&self, id: &str) -> String {
         format!("{}/{id}", self.channel)
     }
+
+    /// The user has this chat on screen: mark it as read, and ask for what it lacks.
+    fn show(&self, chat: &str) {
+        let mut st = self.state();
+        for page in history::to_repair(&mut st, chat) {
+            self.send(Command::FetchHistory {
+                before: page.before,
+                count: page.count,
+            });
+        }
+        if let Some(messages) = st.read_chat(chat) {
+            let chat = chat.to_string();
+            self.send(Command::MarkRead { chat, messages });
+        }
+    }
 }
 
-/// The account of a `key`, and the id that the channel gave it.
-pub fn find<'a>(accounts: &'a [Account], key: &'a str) -> Option<(&'a Account, &'a str)> {
-    let (channel, id) = key.split_once('/')?;
-    let account = accounts.iter().find(|a| a.channel == channel)?;
-    Some((account, id))
+pub struct Accounts(pub Vec<Account>);
+
+impl Accounts {
+    pub fn iter(&self) -> std::slice::Iter<'_, Account> {
+        self.0.iter()
+    }
+
+    pub fn of_channel(&self, channel: &str) -> Option<&Account> {
+        self.iter().find(|account| account.channel == channel)
+    }
+
+    /// The account of a `key`, and the id that the channel gave it.
+    pub fn find<'a>(&'a self, key: &'a str) -> Option<(&'a Account, &'a str)> {
+        let (channel, id) = key.split_once('/')?;
+        Some((self.of_channel(channel)?, id))
+    }
+
+    /// The user has this chat on screen, and no other. Its contact is followed.
+    pub fn open_chat(&self, key: &str) {
+        let Some((opened, chat)) = self.find(key) else {
+            return;
+        };
+        for account in self.iter() {
+            let here = (account.channel == opened.channel).then_some(chat);
+            if account.state().open_chat(here) {
+                account.send(Command::FollowContact);
+            }
+        }
+        opened.show(chat);
+    }
+
+    /// Xat came to the front, or left it. Returns whether that is a change.
+    pub fn set_foreground(&self, foreground: bool) -> bool {
+        let mut changed = false;
+        for account in self.iter() {
+            if account.state().set_foreground(foreground) {
+                changed = true;
+                account.send(Command::AnnouncePresence);
+            }
+        }
+        changed
+    }
 }

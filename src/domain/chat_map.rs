@@ -1,12 +1,10 @@
-use super::chats::Chat;
-use serde::Deserialize;
+use super::chat::Chat;
 use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
 
 /// The chats by their id. It can be read like any map, but whoever changes a chat leaves it
 /// written down, so only those are saved.
-#[derive(Default, Deserialize)]
-#[serde(from = "HashMap<String, Chat>")]
+#[derive(Default)]
 pub struct ChatMap {
     all: HashMap<String, Chat>,
     changed: HashSet<String>,
@@ -23,7 +21,7 @@ impl ChatMap {
     pub fn entry(&mut self, id: &str) -> &mut Chat {
         self.changed.insert(id.to_string());
         self.all.entry(id.to_string()).or_insert_with(|| Chat {
-            jid: id.to_string(),
+            id: id.to_string(),
             ..Default::default()
         })
     }
@@ -52,8 +50,9 @@ impl Deref for ChatMap {
 }
 
 /// None of them is saved yet.
-impl From<HashMap<String, Chat>> for ChatMap {
-    fn from(all: HashMap<String, Chat>) -> Self {
+impl FromIterator<Chat> for ChatMap {
+    fn from_iter<T: IntoIterator<Item = Chat>>(chats: T) -> Self {
+        let all: HashMap<_, _> = chats.into_iter().map(|c| (c.id.clone(), c)).collect();
         let changed = all.keys().cloned().collect();
         Self { all, changed }
     }

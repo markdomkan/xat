@@ -62,9 +62,10 @@ flowchart LR
     previews[previews<br/>link cards]
     transcription[transcription<br/>text of an audio]
     mentions[mentions<br/>suggest who to mention]
+    notes[voice notes<br/>record, listen, send]
     state[state<br/>what the apps show]
   end
-  ffi --> accounts & mentions
+  ffi --> accounts & mentions & notes
   accounts --> commands & state
   commands --> messages & reactions & reads & presence & history & media & previews & transcription
 
@@ -72,7 +73,8 @@ flowchart LR
     channel{{Channel<br/>send text, log out}}
     optional{{Optional for a channel<br/>Attachments, Edits, Deletions,<br/>Reactions, ReadReceipts,<br/>Presence, Pictures, History}}
     files{{MediaFiles}}
-    player{{Player}}
+    player{{Player, Waveforms}}
+    microphone{{Microphone}}
     transcriber{{Transcriber}}
     links{{LinkPreviews}}
     repo{{ChatRepository}}
@@ -82,6 +84,7 @@ flowchart LR
   reactions & reads & presence & history --> optional
   media --> optional & files & player
   previews --> links
+  notes --> microphone & player
   transcription --> transcriber
   state --> repo
 
@@ -96,7 +99,7 @@ flowchart LR
   end
   channel & optional -.- whatsapp & simulated
   files -.- disk
-  player -.- sound
+  player & microphone -.- sound
   links -.- web
   transcriber -.- whisper
   repo -.- sqlite
@@ -118,8 +121,8 @@ flowchart LR
   classDef incomings fill:#fcc2d7,stroke:#c2255c,color:#40091f
   classDef domains fill:#ffec99,stroke:#f08c00,color:#3a2a00,stroke-width:3px
   class mac,win,ffi apps
-  class accounts,commands,messages,reactions,reads,presence,history,media,previews,transcription,mentions,state usecases
-  class channel,optional,files,player,transcriber,links,repo ports
+  class accounts,commands,messages,reactions,reads,presence,history,media,previews,transcription,mentions,notes,state usecases
+  class channel,optional,files,player,microphone,transcriber,links,repo ports
   class whatsapp,simulated,disk,sound,web,whisper,sqlite adapters
   class incoming,notifications incomings
   class domain domains
@@ -129,16 +132,19 @@ flowchart LR
   style IN fill:transparent,stroke:#c2255c
 ```
 
-Dotted lines mean "implements". Recording voice notes is left out: it uses the microphone directly, with no port.
+Dotted lines mean "implements".
 
 - `src/domain`: chats, messages and people, and their rules. It depends on nothing else.
-- `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports.rs`. A channel only has to send text; each other feature (reactions, edits, files…) is a trait it may implement.
+- `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports`. A channel only has to send text; each other feature (reactions, edits, files…) is a trait it may implement.
 - `src/adapters`: the real implementations. Only `adapters/whatsapp` knows the protocol.
-- `src/ffi.rs`: what the apps see, exported with UniFFI. The apps pull snapshots, and the core calls `on_change` when something changed.
-- `macos/Sources/Xat`: `Models` (state, tested) and `Views` (SwiftUI). `XatCore` holds the generated bindings.
-- `windows/Xat.ViewModels`: state and generated bindings, without WinUI, so it can be tested anywhere. `windows/Xat` is the window.
+- `src/ffi.rs` and `src/ffi`: what the apps see, exported with UniFFI. They name nothing of a channel. The apps pull snapshots, and the core calls `on_change` when something changed.
+- `macos/Sources/Xat`: `Models` (state, one for each part of the window, tested), `Views` (SwiftUI) and `Support` (what talks to macOS). `XatCore` holds the generated bindings.
+- `windows/Xat.ViewModels`: state and generated bindings, without WinUI, so it can be tested anywhere. `windows/Xat` is the window: `Views`, the `Rows` with their colours and images, and `Platform` (what talks to Windows).
+- `tests`: `unit` has the tests of each file of `src`, `support` the fakes and the tests that every channel must pass, and `conventions` the rules about the code.
 
 A rule that both apps need goes in the core. The tests of each layer use a fake of the next one: never a real account or your own data folder.
+
+How to write the code of each language, and what checks it, is in [docs/code-style.md](docs/code-style.md).
 
 ## Languages
 
@@ -158,10 +164,11 @@ Run `scripts/check.sh` before you push. It runs only the tests that your change 
 
 | You change | It runs |
 | --- | --- |
+| Any code | The limits of complexity and the conventions about the code (`tests/conventions`) |
 | The core (`src`, `tests`) | Rust, and C# if the file has code only for Windows |
-| What the apps see of the core (the exported items of `src/ffi.rs` and `src/texts.rs`), `src/lib.rs`, the UniFFI files, `.cargo` or the dependencies | Everything |
-| `macos` | Swift, and the test for texts in views if you touch a view |
-| `windows` | C#, and the test for texts in views if you touch the window |
+| What the apps see of the core (the exported items of `src/ffi` and `src/texts.rs`), `src/lib.rs`, the UniFFI files, `.cargo` or the dependencies | Everything |
+| `macos` | Swift |
+| `windows` | C# |
 
 After the tests, it builds the complete app for macOS if you changed the core or that app, and the one for Windows whenever it runs the C# tests. Before a release, `scripts/check.sh --all` runs everything and builds both. Swift needs a Mac. The app for Windows is built for x64 in the Windows VM over SSH, and the C# tests run there too without .NET and PowerShell. To try the app inside an ARM VM: `scripts/vm-build.sh`.
 
@@ -169,13 +176,14 @@ These are the checks:
 
 | | Format and lint | Tests |
 | --- | --- | --- |
+| All | `scripts/complexity.sh` | `cargo test --test conventions` |
 | Rust | `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` | `cargo test` |
 | Swift | `swift format lint --strict --recursive macos/Sources/Xat macos/Tests macos/Package.swift` | `./macos/build-core.sh --debug`, then `swift test` inside `macos` |
-| C# | `dotnet format whitespace windows --folder --verify-no-changes` | `windows/bindings.ps1` with the compiled core, then `dotnet test windows/Xat.Tests` |
+| C# | `dotnet format whitespace windows --folder --verify-no-changes`, and the compiler checks the style | `windows/bindings.ps1` with the compiled core, then `dotnet test windows/Xat.Tests` |
 
 The checks on GitHub do not build the complete apps, so the feedback is fast: an error in the Windows window (`windows/Xat`) or in how an app is put together only shows up in `scripts/check.sh`. Before you merge a change to the installer, push a tag such as `test-installer` on your branch: only that builds and tests it.
 
-The rules are in `.editorconfig`, `.swift-format` and `[lints]` in `Cargo.toml`. To skip the commits that only change format in `git blame`: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
+The rules are in `.editorconfig`, `.swift-format`, `[lints]` in `Cargo.toml`, `scripts/complexity.py` and `tests/conventions`. To skip the commits that only change format in `git blame`: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
 
 ## App icon
 

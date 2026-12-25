@@ -2,16 +2,15 @@
 //! the adapters implement.
 
 pub mod accounts;
+pub mod attention;
+mod clock;
 pub mod commands;
-#[cfg(test)]
-pub mod contract;
-#[cfg(test)]
-pub mod fakes;
+pub mod connection;
 pub mod history;
 pub mod incoming;
-mod media;
+pub mod media;
 pub mod mentions;
-mod messages;
+pub mod messages;
 pub mod notifications;
 pub mod opening;
 pub mod ports;
@@ -19,7 +18,12 @@ pub mod presence;
 pub mod previews;
 pub mod reactions;
 pub mod reads;
+mod saving;
 mod state;
 pub mod transcription;
+pub mod voice_notes;
+pub mod waveforms;
 
-pub use state::{AppState, Avatar, Status, keep_saved};
+pub use connection::Status;
+pub use saving::keep_saved;
+pub use state::{AppState, Avatar};

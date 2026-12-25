@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl x:Class="Xat.Views.Sidebar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Xat"
+             xmlns:rows="using:Xat.Rows">
+
+  <Grid Width="340" Padding="8,0,4,8" RowSpacing="8">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <Button Grid.Row="3" Click="{x:Bind Model.OpenSettings}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+            Margin="4,0" Style="{StaticResource PlainButtonStyle}"
+            AutomationProperties.Name="{x:Bind local:L.Settings}">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <FontIcon Glyph="&#xE713;" FontSize="16" />
+        <TextBlock Text="{x:Bind local:L.Settings}" />
+      </StackPanel>
+    </Button>
+    <AutoSuggestBox Text="{x:Bind Model.ChatList.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{x:Bind local:L.Search}" QueryIcon="Find" Margin="4,0" />
+    <StackPanel Grid.Row="1" Spacing="8">
+      <InfoBar IsClosable="False" IsOpen="{x:Bind Model.Account.HasStatusMessage, Mode=OneWay}" Message="{x:Bind Model.Account.StatusMessage, Mode=OneWay}"
+               Severity="{x:Bind local:Theme.StatusSeverity(Model.Account.IsDisconnected), Mode=OneWay}" Margin="4,0" />
+      <InfoBar x:Name="UpdateBar" IsOpen="False" Severity="Success" Margin="4,0">
+        <InfoBar.ActionButton>
+          <Button Content="{x:Bind local:L.Restart}" Click="OnRestart" />
+        </InfoBar.ActionButton>
+      </InfoBar>
+    </StackPanel>
+    <ListView x:Name="Chats" Grid.Row="2" ItemsSource="{x:Bind Model.ChatList.Chats}" SelectionMode="Single"
+              SelectionChanged="OnChatSelected" ContainerContentChanging="OnChatContainerChanging">
+      <ListView.ItemTemplate>
+        <DataTemplate x:DataType="rows:StyledChatRow">
+          <Grid Padding="0,8" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <PersonPicture Width="44" Height="44" DisplayName="{x:Bind Name}" ProfilePicture="{x:Bind Avatar}" />
+            <Grid Grid.Column="1" RowSpacing="2" VerticalAlignment="Center">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+              <TextBlock Grid.Column="1" Text="{x:Bind Time}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind TimeBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+              <TextBlock Grid.Row="1" Text="{x:Bind Preview}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+              <Border Grid.Row="1" Grid.Column="1" Visibility="{x:Bind HasUnread}" Background="{StaticResource XatAccentBrush}"
+                      CornerRadius="9" MinWidth="18" Height="18" Padding="5,0" Margin="8,0,0,0" HorizontalAlignment="Right">
+                <TextBlock Text="{x:Bind Unread}" FontSize="11" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+            </Grid>
+          </Grid>
+        </DataTemplate>
+      </ListView.ItemTemplate>
+    </ListView>
+  </Grid>
+</UserControl>

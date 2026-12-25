@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl x:Class="Xat.Views.DraftLinkCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Xat">
+
+  <Grid ColumnSpacing="10" Padding="4,0">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <Grid VerticalAlignment="Center">
+      <ProgressRing IsActive="{x:Bind Model.IsLoading, Mode=OneWay}" Width="20" Height="20" />
+      <Border CornerRadius="6" Visibility="{x:Bind Model.HasThumbnail, Mode=OneWay}">
+        <Image Source="{x:Bind local:Images.Load(Model.Thumbnail, 44), Mode=OneWay}" Width="44" Height="44" Stretch="UniformToFill" />
+      </Border>
+    </Grid>
+    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+      <TextBlock Text="{x:Bind Model.Title, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+      <TextBlock Text="{x:Bind Model.Description, Mode=OneWay}" Visibility="{x:Bind Model.HasDescription, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+      <TextBlock Text="{x:Bind Model.Domain, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+    </StackPanel>
+    <Button Grid.Column="2" Click="{x:Bind Model.Dismiss}" Padding="6" Style="{StaticResource PlainButtonStyle}" ToolTipService.ToolTip="{x:Bind local:L.SendWithoutPreview}">
+      <FontIcon Glyph="&#xE711;" FontSize="12" />
+    </Button>
+  </Grid>
+</UserControl>

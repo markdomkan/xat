@@ -1,0 +1,95 @@
+//! Puts the pieces together: which adapters each account uses. Nothing else knows them all.
+
+use super::Core;
+use crate::adapters::audio::{AudioPlayer, DefaultMicrophone, FileWaveforms};
+use crate::adapters::chats_db::ChatsDb;
+use crate::adapters::files::DiskFiles;
+#[cfg(debug_assertions)]
+use crate::adapters::simulated;
+use crate::adapters::storage::Folder;
+use crate::adapters::web::WebPreviews;
+use crate::adapters::{self, whatsapp};
+use crate::application::accounts::{Account, Accounts};
+use crate::application::commands::{Command, Context, Notify, Tools};
+use crate::application::ports::Features;
+use crate::application::voice_notes::VoiceNotes;
+use crate::application::waveforms::{CarriedWaveform, Waveforms};
+use crate::application::{AppState, keep_saved};
+use std::sync::{Arc, Mutex};
+use tokio::sync::mpsc::UnboundedSender;
+
+/// What it takes to start an account.
+pub struct Setup {
+    pub channel: &'static str,
+    pub features: Features,
+    pub state: AppState,
+    pub folder: Folder,
+    pub waveform: CarriedWaveform,
+    pub connect: fn(Context) -> UnboundedSender<Command>,
+}
+
+/// The accounts of the user.
+pub fn chosen() -> Vec<Setup> {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("XAT_SIMULATED").is_some() {
+        return vec![simulated()];
+    }
+    vec![whatsapp()]
+}
+
+fn whatsapp() -> Setup {
+    let folder = whatsapp::folder();
+    let chats = ChatsDb::new(folder.file("chats-whatsapp.db"), folder.file("chats.json"));
+    Setup {
+        channel: whatsapp::NAME,
+        features: whatsapp::FEATURES,
+        state: AppState::load(Arc::new(chats), &whatsapp::WhatsAppIds),
+        folder,
+        waveform: whatsapp::waveform,
+        connect: whatsapp::spawn,
+    }
+}
+
+#[cfg(debug_assertions)]
+pub fn simulated() -> Setup {
+    let mut state = AppState::default();
+    state.data.ids = &simulated::SimulatedIds;
+    Setup {
+        channel: simulated::NAME,
+        features: simulated::features(),
+        state,
+        folder: simulated::folder(),
+        waveform: |_| None,
+        connect: simulated::spawn,
+    }
+}
+
+/// `notify` is called whenever something changes.
+pub fn start(notify: Notify, setups: Vec<Setup>) -> Arc<Core> {
+    let player = Arc::new(AudioPlayer::start(notify.clone()));
+    let transcriber = adapters::transcriber();
+    let start = |setup: Setup| {
+        let state = Arc::new(Mutex::new(setup.state));
+        keep_saved(state.clone());
+        let tools = Tools {
+            links: Arc::new(WebPreviews(setup.folder.clone())),
+            files: Arc::new(DiskFiles(setup.folder)),
+            player: player.clone(),
+            transcriber: transcriber.clone(),
+        };
+        Account {
+            channel: setup.channel,
+            features: setup.features,
+            waveforms: Waveforms::new(setup.waveform, Arc::new(FileWaveforms)),
+            commands: (setup.connect)(Context::new(state.clone(), tools, notify.clone())),
+            state,
+        }
+    };
+    Arc::new(Core {
+        accounts: Accounts(setups.into_iter().map(start).collect()),
+        voice: VoiceNotes::new(Arc::new(DefaultMicrophone), player.clone()),
+        transcriber,
+        player,
+        notify,
+    })
+}

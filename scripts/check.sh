@@ -21,9 +21,10 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# rust: the whole core. texts: only the test that reads the views. swift and csharp: each app.
-rust=false texts=false swift=false csharp=false
-everything() { rust=true swift=true csharp=true; }
+# rust: the whole core. conventions: only the ones that read the code of the three languages (docs/code-style.md).
+# swift and csharp: each app.
+rust=false conventions=false swift=false csharp=false
+everything() { rust=true conventions=true swift=true csharp=true; }
 
 # Did what the apps can see of this file change?
 interface_changed() {
@@ -39,28 +40,26 @@ else
   while IFS= read -r file; do
     case $file in
       # The apps test against a fake core: they only depend on what the core shows them.
-      src/ffi.rs | src/texts.rs)
-        rust=true
+      src/ffi.rs | src/ffi/*.rs | src/texts.rs)
+        rust=true conventions=true
         if interface_changed "$file"; then everything; fi
         ;;
       # A new dependency or build setting can break the build of either app.
-      Cargo.toml | Cargo.lock | .cargo/* | src/lib.rs | uniffi.toml | uniffi-bindgen.rs) everything ;;
-      scripts/check.sh | scripts/interface.awk | .github/workflows/checks.yml) everything ;;
+      Cargo.toml | Cargo.lock | clippy.toml | .cargo/* | src/lib.rs | uniffi.toml | uniffi-bindgen.rs) everything ;;
+      scripts/check.sh | scripts/interface.awk | scripts/complexity* | .github/workflows/checks.yml) everything ;;
       src/* | tests/*)
-        rust=true
+        rust=true conventions=true
         # Code only for Windows, which the Mac does not compile.
         if grep -qs 'cfg.*windows' "$file"; then csharp=true; fi
         ;;
-      macos/Sources/Xat/*) swift=true texts=true ;;
-      macos/* | .swift-format) swift=true ;;
-      windows/Xat/*) csharp=true texts=true ;;
-      windows/* | .editorconfig) csharp=true ;;
+      macos/* | .swift-format) swift=true conventions=true ;;
+      windows/* | .editorconfig) csharp=true conventions=true ;;
     esac
   done < <(git diff --name-only --no-renames "$from" && git ls-files --others --exclude-standard)
 fi
 
 if $list; then
-  printf 'rust=%s\ntexts=%s\nswift=%s\ncsharp=%s\n' $rust $texts $swift $csharp
+  printf 'rust=%s\nconventions=%s\nswift=%s\ncsharp=%s\n' $rust $conventions $swift $csharp
   exit
 fi
 
@@ -71,12 +70,16 @@ run() {
 skipped=()
 vm_is_on() { ssh -o BatchMode=yes -o ConnectTimeout=5 "${XAT_VM:-xat-vm}" exit 2>/dev/null; }
 
+if $conventions; then
+  run ./scripts/complexity.sh
+fi
+
 if $rust; then
   run cargo fmt --check
   run cargo clippy --locked --all-targets -- -D warnings
   run cargo test --locked
-elif $texts; then
-  run cargo test --locked --test ui_texts
+elif $conventions; then
+  run cargo test --locked --test conventions
 fi
 
 if $swift; then
@@ -126,6 +129,6 @@ if [ ${#skipped[@]} -gt 0 ]; then
   printf 'NOT RUN: %s\n' "${skipped[@]}" >&2
   exit 1
 fi
-if ! $rust && ! $texts && ! $swift && ! $csharp; then
+if ! $rust && ! $conventions && ! $swift && ! $csharp; then
   echo "Nothing to check for this change."
 fi

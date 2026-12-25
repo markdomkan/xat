@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.list.outputs.rust }}
-      texts: ${{ steps.list.outputs.texts }}
+      conventions: ${{ steps.list.outputs.conventions }}
       swift: ${{ steps.list.outputs.swift }}
       csharp: ${{ steps.list.outputs.csharp }}
     steps:
@@ -42,13 +42,12 @@ jobs:
   # their tests do not need Windows. The window itself does: only build.yml compiles it.
   rust-csharp:
     needs: changes
-    if: >-
-      needs.changes.outputs.rust == 'true' || needs.changes.outputs.texts == 'true' ||
-      needs.changes.outputs.csharp == 'true'
+    if: needs.changes.outputs.conventions == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - run: ./scripts/complexity.sh
       - uses: actions/setup-dotnet@v4
         if: needs.changes.outputs.csharp == 'true'
         with:
@@ -69,9 +68,9 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - if: needs.changes.outputs.rust == 'true'
         run: cargo test --locked
-      # A change to a view can put a text in it: this test catches it without the rest of the core ones.
-      - if: needs.changes.outputs.rust != 'true' && needs.changes.outputs.texts == 'true'
-        run: cargo test --locked --test ui_texts
+      # They read the apps too: these tests check them without the rest of the core ones.
+      - if: needs.changes.outputs.rust != 'true'
+        run: cargo test --locked --test conventions
       - if: needs.changes.outputs.csharp == 'true'
         run: cargo build --locked --lib
       - if: needs.changes.outputs.csharp == 'true'
