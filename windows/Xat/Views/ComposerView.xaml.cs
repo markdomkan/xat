@@ -37,8 +37,10 @@ public sealed partial class ComposerView : UserControl
 
     void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // The first chat also brings the box to the screen, and until then it cannot have the focus.
+        if (e.PropertyName == nameof(Model.Selected)) DispatcherQueue.TryEnqueue(FocusDraft);
         // Without the sidebar, the focus may have been in the search box or the list, which are now hidden.
-        if (e.PropertyName == nameof(Model.Selected) || (e.PropertyName == nameof(Model.IsSidebarVisible) && !Model.IsSidebarVisible)) FocusDraft();
+        if (e.PropertyName == nameof(Model.IsSidebarVisible) && !Model.IsSidebarVisible) FocusDraft();
     }
 
     void OnComposerChanged(object? sender, PropertyChangedEventArgs e)
