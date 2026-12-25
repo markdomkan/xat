@@ -6,9 +6,11 @@ mod channel;
 mod chats;
 mod files;
 mod links;
+mod news;
 
 pub use audio::*;
 pub use channel::*;
 pub use chats::*;
 pub use files::*;
 pub use links::*;
+pub use news::*;

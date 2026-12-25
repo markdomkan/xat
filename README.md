@@ -29,6 +29,8 @@ Pushing a tag builds both apps, with the **Build** workflow. The tag decides wha
 
 `version` in `Cargo.toml` is the version of both apps. Raise it before you tag: a version tag must have the same number. Installed apps look for new versions in GitHub Releases: Sparkle on macOS, [Velopack](https://velopack.io) on Windows.
 
+After an update, Xat shows once what is new: the notes of every release since the version it had. It reads them from the text of each release, so write it after publishing, with a `###` heading for each section and a `-` line for each change. `### Cómo instalarla` and what follows it is not shown. Until it has at least one change written that way, Xat shows nothing and looks again the next time it starts.
+
 macOS only accepts updates signed with our Sparkle key. To set it up once, on the Mac:
 
 1. Run `./macos/build.sh --no-install`, then `macos/.build/artifacts/sparkle/Sparkle/bin/generate_keys`. It keeps the private key in the login keychain and prints the public key.
@@ -63,9 +65,11 @@ flowchart LR
     transcription[transcription<br/>text of an audio]
     mentions[mentions<br/>suggest who to mention]
     notes[voice notes<br/>record, listen, send]
+    news[news<br/>what is new after an update]
     state[state<br/>what the apps show]
   end
-  ffi --> accounts & mentions & notes
+  ffi --> accounts & mentions & notes & news
+  news --> releases
   accounts --> commands & state
   commands --> messages & reactions & reads & presence & history & media & previews & transcription
 
@@ -78,6 +82,7 @@ flowchart LR
     transcriber{{Transcriber}}
     links{{LinkPreviews}}
     repo{{ChatRepository}}
+    releases{{PublishedNotes, SeenVersion}}
   end
   commands --> channel
   messages --> channel & optional & files
@@ -103,6 +108,7 @@ flowchart LR
   links -.- web
   transcriber -.- whisper
   repo -.- sqlite
+  releases -.- web & disk
 
   subgraph IN[What comes in]
     incoming[incoming<br/>messages, edits, reads...]
@@ -121,8 +127,8 @@ flowchart LR
   classDef incomings fill:#fcc2d7,stroke:#c2255c,color:#40091f
   classDef domains fill:#ffec99,stroke:#f08c00,color:#3a2a00,stroke-width:3px
   class mac,win,ffi apps
-  class accounts,commands,messages,reactions,reads,presence,history,media,previews,transcription,mentions,notes,state usecases
-  class channel,optional,files,player,microphone,transcriber,links,repo ports
+  class accounts,commands,messages,reactions,reads,presence,history,media,previews,transcription,mentions,notes,news,state usecases
+  class channel,optional,files,player,microphone,transcriber,links,repo,releases ports
   class whatsapp,simulated,disk,sound,web,whisper,sqlite adapters
   class incoming,notifications incomings
   class domain domains
@@ -193,6 +199,7 @@ The rules are in `.editorconfig`, `.swift-format`, `[lints]` in `Cargo.toml`, `s
 
 Stored in the OS data dir (`~/Library/Application Support/xat` on macOS, `%APPDATA%\xat` on Windows):
 
+- `seen-version` — the last version whose news were seen.
 - `whatsapp.db` — session keys (SQLite). Anyone with this file can impersonate this linked device; keep it private.
 - `chats-whatsapp.db` — cached chats and messages (last 500 per chat). Version 0.6.0 and older used `chats.json`, which is imported the first time and left as it was.
 
@@ -222,6 +229,7 @@ Log out in Settings to delete the session, the chats and the files from this fol
 - Replies, edits and deletions.
 - Emoji reactions: add, change or remove yours, and see who reacted. They show the ones made on other devices too.
 - The header of a 1:1 chat shows when the other person is online, while Xat is in front. WhatsApp hides it from whoever hides their own.
+- After an update, a list of what is new.
 - Settings (⌘, on macOS, at the bottom of the chat list on Windows): the version of Xat, and log out.
 - The chat list can be hidden to give the conversation the whole window (on Windows, the button in the title bar or Ctrl+B).
 - Notifications of new messages while Xat is not in front, except for muted chats.

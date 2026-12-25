@@ -33,6 +33,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         Pairing.Model = Model.Account;
         Settings.Model = Model;
+        News.Model = Model;
         ChatSidebar.Model = Model;
         Conversation.Model = Model;
         SetUpFrame();

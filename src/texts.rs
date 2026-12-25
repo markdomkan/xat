@@ -229,6 +229,11 @@ texts! {
     ChatsDamaged => "Your saved chats could not be read. A copy was kept as {}", "No se han podido leer tus chats guardados. Se ha guardado una copia como {}", "No s'han pogut llegir els xats desats. Se n'ha guardat una còpia com a {}";
     ChatsUnreadable => "Your saved chats could not be read. New messages will not be saved", "No se han podido leer tus chats guardados. Los mensajes nuevos no se guardarán", "No s'han pogut llegir els xats desats. Els missatges nous no es desaran";
 
+    // What is new, after an update.
+    WhatsNew => "What’s New in Xat", "Novedades de Xat", "Novetats del Xat";
+    VersionNumber => "Version {}", "Versión {}", "Versió {}";
+    CloseNews => "Continue", "Continuar", "Continua";
+
     // Settings.
     Settings => "Settings", "Ajustes", "Configuració";
     SettingsHint => "Settings (⌘,)", "Ajustes (⌘,)", "Configuració (⌘,)";

@@ -4,6 +4,7 @@ pub mod audio;
 pub mod chats_db;
 pub mod files;
 mod images;
+pub mod seen_version;
 #[cfg(debug_assertions)]
 pub mod simulated;
 pub mod storage;

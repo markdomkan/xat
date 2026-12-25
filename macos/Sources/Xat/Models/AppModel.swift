@@ -14,6 +14,7 @@ final class AppModel {
     let voice: VoiceModel
     let player: PlayerModel
     let toast: ToastModel
+    let news: NewsModel
     let version: String
 
     /// The open chat.
@@ -35,6 +36,7 @@ final class AppModel {
         self.notifier = notifier
         version = core.version()
         toast = ToastModel()
+        news = NewsModel(core: core)
         account = AccountModel(core: core)
         chatList = ChatListModel(core: core)
         composer = ComposerModel(core: core, openChat: openChat)
@@ -70,6 +72,7 @@ final class AppModel {
         composer.refresh()
         player.refresh()
         voice.refresh()
+        news.refresh()
         notifier?.apply(core.takeNotifications())
         if let text = core.takeToast() { toast.show(text) }
     }
