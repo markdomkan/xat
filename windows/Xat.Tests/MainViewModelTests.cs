@@ -14,7 +14,7 @@ public class MainViewModelTests
     readonly List<string> _opened = [];
     readonly MainViewModel _model;
 
-    public MainViewModelTests() => _model = new(_core, new PlainRows(), _notifier, _opened.Add);
+    public MainViewModelTests() => _model = new(_core, new PlainRows(), _notifier, new FakeUpdates(), _opened.Add);
 
     [TestMethod]
     public void NotificationsAreShownOnceAfterRemovingTheOldOnes()

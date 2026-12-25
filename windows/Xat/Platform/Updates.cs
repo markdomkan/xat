@@ -1,22 +1,26 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using Velopack;
 using Velopack.Sources;
+using Xat.ViewModels;
 
 namespace Xat.Platform;
 
 /// <summary>Downloads new versions from GitHub Releases. They install on "Restart" or the next time Xat opens.</summary>
-sealed class Updates
+sealed class Updates : IUpdates
 {
     const string Repository = "https://github.com/markdomkan/xat";
     static readonly TimeSpan Interval = TimeSpan.FromHours(6);
 
     readonly UpdateManager _manager = new(Source());
+    /// <summary>The user can ask while the periodic check is downloading.</summary>
+    readonly SemaphoreSlim _oneAtATime = new(1);
     VelopackAsset? _ready;
 
-    /// <summary>Raised from a background thread with the version that is ready to install.</summary>
+    /// <summary>Raised from a background thread with a version that the periodic check downloaded.</summary>
     public event Action<string>? Ready;
 
     /// <summary>A folder in XAT_UPDATE_FEED replaces GitHub, to test an update without publishing it.</summary>
@@ -25,11 +29,28 @@ sealed class Updates
             ? new SimpleFileSource(new DirectoryInfo(folder))
             : new GithubSource(Repository, null, false);
 
+    public bool CanUpdate => _manager.IsInstalled;
+
     public void Start()
     {
-        // Builds that did not come from the installer cannot update themselves.
-        if (_manager.IsInstalled) _ = Task.Run(CheckForever);
+        if (CanUpdate) _ = Task.Run(CheckForever);
     }
+
+    public Task<string?> DownloadNewestAsync() => Task.Run(async () =>
+    {
+        await _oneAtATime.WaitAsync();
+        try
+        {
+            if (await _manager.CheckForUpdatesAsync() is not { } update) return null;
+            await _manager.DownloadUpdatesAsync(update);
+            _ready = update.TargetFullRelease;
+            return _ready.Version.ToString();
+        }
+        finally
+        {
+            _oneAtATime.Release();
+        }
+    });
 
     async Task CheckForever()
     {
@@ -37,12 +58,7 @@ sealed class Updates
         {
             try
             {
-                if (await _manager.CheckForUpdatesAsync() is { } update)
-                {
-                    await _manager.DownloadUpdatesAsync(update);
-                    _ready = update.TargetFullRelease;
-                    Ready?.Invoke(_ready.Version.ToString());
-                }
+                if (await DownloadNewestAsync() is { } version) Ready?.Invoke(version);
             }
             catch (Exception ex)
             {

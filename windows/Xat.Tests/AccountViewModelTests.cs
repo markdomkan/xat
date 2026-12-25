@@ -12,7 +12,7 @@ public class AccountViewModelTests
     readonly FakeCore _core = new();
     readonly MainViewModel _model;
 
-    public AccountViewModelTests() => _model = new(_core, new PlainRows(), new FakeNotifier(), _ => { });
+    public AccountViewModelTests() => _model = new(_core, new PlainRows(), new FakeNotifier(), new FakeUpdates(), _ => { });
 
     [TestMethod]
     public void EachStatusShowsItsScreen()
