@@ -1,4 +1,5 @@
-//! The folders of the code hold nothing that only serves to test it.
+//! The code holds nothing that only serves to test it. Rust has its unit tests at the end of each
+//! file, as is usual there; the rest is in the folders of the tests.
 
 use crate::repository::{SourceFile, check, example, files, names, numbered};
 
@@ -17,8 +18,20 @@ const TEST_FRAMEWORKS: &[&str] = &[
     "import XCTest",
     "VisualStudio.TestTools",
 ];
+const UNIT_TESTS: &str = "#[cfg(test)]\nmod tests {\n";
 
-/// `#[cfg(test)]` can only bring a file from the folder of the tests.
+/// The code of a Rust file without its unit tests, which go last in a module of their own.
+fn without_unit_tests(text: &str) -> &str {
+    let Some((code, tests)) = text.split_once(UNIT_TESTS) else {
+        return text;
+    };
+    let is_last = tests
+        .split_once("\n}\n")
+        .is_some_and(|(_, rest)| rest.is_empty());
+    if is_last { code } else { text }
+}
+
+/// `src/lib.rs` brings what the unit tests share from the folder of the tests.
 fn is_brought_from_tests(attribute: &str, next: Option<&str>) -> bool {
     attribute.trim() == "#[cfg(test)]"
         && next.is_some_and(|line| line.starts_with("#[path = \"") && line.contains("../tests/"))
@@ -30,9 +43,10 @@ fn is_double(name: &str) -> bool {
 }
 
 fn testing_code(file: &SourceFile) -> Vec<String> {
+    let code = without_unit_tests(&file.text);
     let mut found = Vec::new();
-    for (number, line) in numbered(&file.text) {
-        let next = file.text.lines().nth(number);
+    for (number, line) in numbered(code) {
+        let next = code.lines().nth(number);
         if line.contains("cfg(test)") && !is_brought_from_tests(line, next) {
             found.push(format!("line {number} is only for the tests"));
         }
@@ -53,7 +67,7 @@ fn the_code_has_nothing_only_for_the_tests() {
     check(
         &files(CODE, &[".rs", ".swift", ".cs"]),
         testing_code,
-        "Move it to tests, macos/Tests or windows/Xat.Tests.",
+        "Move it to the unit tests of the file, tests/support, macos/Tests or windows/Xat.Tests.",
     );
 }
 
@@ -73,8 +87,19 @@ fn testing_code_is_found() {
 }
 
 #[test]
+fn the_unit_tests_go_last() {
+    let tests = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn works() {}\n}\n";
+    let of = |text: String| testing_code(&example("a.rs", &text));
+    assert!(of(format!("fn work() {{}}\n\n{tests}")).is_empty());
+    assert_eq!(
+        of(format!("{tests}\nfn work() {{}}\n")),
+        ["line 1 is only for the tests", "line 3 is a test"]
+    );
+}
+
+#[test]
 fn what_comes_from_the_folder_of_the_tests_is_right() {
-    let brought = "#[cfg(test)]\n#[path = \"../tests/unit/a.rs\"]\nmod tests;";
+    let brought = "#[cfg(test)]\n#[path = \"../tests/support/mod.rs\"]\nmod testing;";
     assert!(testing_code(&example("a.rs", brought)).is_empty());
     assert!(testing_code(&example("a.rs", "let mocking = Stubborn;")).is_empty());
 }

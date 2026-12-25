@@ -26,6 +26,8 @@ MAX_COGNITIVE = 15
 MAX_FUNCTION_LINES = 60
 MAX_PARAMETERS = 5
 MAX_FILE_LINES = 400
+# In Rust the unit tests go at the end of the file that they test.
+UNIT_TESTS = "\n#[cfg(test)]\nmod tests {\n"
 
 
 class MatchIsOneDecision(rust.RustStates):
@@ -59,9 +61,11 @@ def sources(paths):
 
 def problems(analyze, file):
     text = file.read_text(encoding="utf-8-sig")
-    lines = len(text.splitlines())
-    if lines > MAX_FILE_LINES:
-        yield 1, f"the file has {lines} lines (at most {MAX_FILE_LINES}): split it by subject"
+    code, _, tests = text.partition(UNIT_TESTS)
+    for part, content in [("the file", code), ("its unit tests", tests)]:
+        lines = len(content.splitlines())
+        if lines > MAX_FILE_LINES:
+            yield 1, f"{part}: {lines} lines (at most {MAX_FILE_LINES}), split it by subject"
     if file.suffix in MARKUP:
         return
     for function in analyze.analyze_source_code(str(file), text).function_list:
