@@ -15,6 +15,9 @@ export MACOSX_DEPLOYMENT_TARGET=26.0
 # user name of whoever builds it. 037 is the separator that cargo expects, so paths can have spaces.
 CARGO_ENCODED_RUSTFLAGS=$(printf -- '--remap-path-prefix=%s=/home\037--remap-path-prefix=%s=/xat' "$HOME" "$PWD")
 export CARGO_ENCODED_RUSTFLAGS
+# The same for the C and C++ code inside the core.
+C_FLAGS="-ffile-prefix-map=$HOME=/home -ffile-prefix-map=$PWD=/xat"
+export CFLAGS="$C_FLAGS" CXXFLAGS="$C_FLAGS"
 cargo build --profile "$PROFILE" --lib
 cargo run -q --profile "$PROFILE" --bin uniffi-bindgen -- generate --library "target/$DIR/libxat_core.a" --language swift --out-dir target/uniffi
 mkdir -p macos/Sources/XatCore macos/Sources/xat_coreFFI

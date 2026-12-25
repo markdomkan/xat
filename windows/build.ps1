@@ -25,9 +25,11 @@ $jobArgs = if ($Jobs -gt 0) { @("-j", $Jobs) } else { @() }
 # Rust keeps the path of each source file for its error messages. Without this, the app would show the
 # user name of whoever builds it. 0x1f is the separator that cargo expects, so paths can have spaces.
 $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$HOME=/home", "--remap-path-prefix=$root=/xat" -join [char]0x1f
+# The same for the C and C++ code inside the core: its compiler reads this variable.
+$env:CL = "/d1trimfile:$root\"
 cargo build --release --lib --no-default-features --target $target @jobArgs
 $buildExit = $LASTEXITCODE
-Remove-Item Env:CARGO_ENCODED_RUSTFLAGS
+Remove-Item Env:CARGO_ENCODED_RUSTFLAGS, Env:CL
 if ($buildExit) { throw "cargo build failed" }
 $dll = "target\$target\release\xat_core.dll"
 
@@ -42,11 +44,15 @@ $out = "dist\Xat-$Arch"
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 # The dotnet CLI ships without the PRI/MSIX tasks WinUI needs; borrow them from Visual Studio.
 $extra = @()
-$vsMsbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-$appx = "$vsMsbuild\MSBuild\Microsoft\VisualStudio\v17.0\AppxPackage/"
+$visualStudio = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+$appx = "$visualStudio\MSBuild\Microsoft\VisualStudio\v17.0\AppxPackage/"
 if (Test-Path $appx) { $extra += "-p:AppxMSBuildToolsPath=$appx" }
 dotnet publish windows\Xat\Xat.csproj -c Release -r "win-$Arch" -p:Platform=$platform -p:Version=$version -o $out @extra
 if ($LASTEXITCODE) { throw "dotnet publish failed" }
+# The core needs the Visual C++ runtime, which not every Windows has.
+$runtime = Get-ChildItem "$visualStudio\VC\Redist\MSVC\*\$Arch\Microsoft.VC*.CRT" | Select-Object -Last 1
+if (-not $runtime) { throw "Visual Studio does not have the Visual C++ runtime for $Arch" }
+Copy-Item "$($runtime.FullName)\*.dll" $out
 
 # The app goes to other people: it must not say who built it, or where. Paths can be in UTF-8 or UTF-16.
 $latin1 = [Text.Encoding]::GetEncoding(28591)
