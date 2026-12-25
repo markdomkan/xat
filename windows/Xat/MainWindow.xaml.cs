@@ -24,7 +24,6 @@ public sealed partial class MainWindow : Window
     readonly Updates _updates = new();
     readonly Notifier _notifier = new();
     readonly TrayIcon _tray;
-    readonly ForegroundMonitor _foreground;
     bool _isQuitting;
 
     public MainWindow()
@@ -39,7 +38,7 @@ public sealed partial class MainWindow : Window
         SetUpFrame();
 
         _tray = new TrayIcon(this, IconPath);
-        _foreground = new ForegroundMonitor(this, Model.SetForeground);
+        ForegroundMonitor.Watch(this, Model.SetForeground);
         ConnectTray();
         ConnectNotifications();
         ConnectUpdates();
@@ -104,7 +103,7 @@ public sealed partial class MainWindow : Window
 
     void OnClosed(object sender, WindowEventArgs args)
     {
-        _tray.Dispose();
+        _tray.Remove();
         _notifier.Stop();
         Model.Save();
     }
@@ -118,7 +117,7 @@ public sealed partial class MainWindow : Window
     void RestartToUpdate()
     {
         Model.Save();
-        _tray.Dispose();
+        _tray.Remove();
         _updates.Restart();
     }
 

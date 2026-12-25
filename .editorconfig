@@ -32,6 +32,12 @@ dotnet_sort_system_directives_first = true
 dotnet_style_require_accessibility_modifiers = omit_if_default
 # The style is checked when it compiles, and in Directory.Build.props a warning is an error.
 dotnet_analyzer_diagnostic.category-Style.severity = warning
+# These ask for noise: a `_ =` before each call that returns something, every value of an enum next to the
+# default case, and no parentheses where they make a condition clearer.
+dotnet_diagnostic.IDE0010.severity = none
+dotnet_diagnostic.IDE0047.severity = none
+dotnet_diagnostic.IDE0058.severity = none
+dotnet_diagnostic.IDE0072.severity = none
 
 # Names, as Microsoft asks: https://learn.microsoft.com/dotnet/csharp/fundamentals/coding-style/identifier-names
 dotnet_naming_rule.constants.symbols = constants

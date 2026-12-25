@@ -1,5 +1,4 @@
 using System;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -13,9 +12,6 @@ public sealed partial class Waveform : Canvas
 {
     const double Gap = 2, ThinnestBar = 1.5, ShortestBar = 3, NotPlayed = 0.35;
 
-    double[] _levels = [];
-    double _progress;
-    Brush? _tint;
     double? _dragging;
 
     /// <summary>Where the user wants to listen from, from 0 to 1.</summary>
@@ -36,47 +32,47 @@ public sealed partial class Waveform : Canvas
     /// <summary>Height of each bar, from 0 to 1.</summary>
     public double[] Levels
     {
-        get => _levels;
+        get;
         set
         {
-            _levels = value;
-            while (Children.Count > _levels.Length) Children.RemoveAt(Children.Count - 1);
-            while (Children.Count < _levels.Length) Children.Add(new Rectangle { Fill = _tint });
+            field = value;
+            while (Children.Count > Levels.Length) Children.RemoveAt(Children.Count - 1);
+            while (Children.Count < Levels.Length) Children.Add(new Rectangle { Fill = Tint });
             PlaceBars();
             ShowProgress();
         }
-    }
+    } = [];
 
     /// <summary>How much has been played, from 0 to 1.</summary>
     public double Progress
     {
-        get => _progress;
+        get;
         set
         {
-            _progress = value;
+            field = value;
             ShowProgress();
         }
     }
 
     public Brush? Tint
     {
-        get => _tint;
+        get;
         set
         {
-            _tint = value;
-            foreach (var child in Children) ((Rectangle)child).Fill = _tint;
+            field = value;
+            foreach (var child in Children) ((Rectangle)child).Fill = Tint;
         }
     }
 
     void PlaceBars()
     {
-        if (_levels.Length == 0 || ActualWidth == 0) return;
-        var width = Math.Max((ActualWidth - (_levels.Length - 1) * Gap) / _levels.Length, ThinnestBar);
-        for (var i = 0; i < _levels.Length; i++)
+        if (Levels.Length == 0 || ActualWidth == 0) return;
+        var width = Math.Max((ActualWidth - (Levels.Length - 1) * Gap) / Levels.Length, ThinnestBar);
+        for (var i = 0; i < Levels.Length; i++)
         {
             var bar = (Rectangle)Children[i];
             bar.Width = width;
-            bar.Height = Math.Max(ActualHeight * _levels[i], ShortestBar);
+            bar.Height = Math.Max(ActualHeight * Levels[i], ShortestBar);
             bar.RadiusX = bar.RadiusY = width / 2;
             SetLeft(bar, i * (width + Gap));
             SetTop(bar, (ActualHeight - bar.Height) / 2);
@@ -85,7 +81,7 @@ public sealed partial class Waveform : Canvas
 
     void ShowProgress()
     {
-        var shown = _dragging ?? _progress;
+        var shown = _dragging ?? Progress;
         for (var i = 0; i < Children.Count; i++) Children[i].Opacity = (i + 0.5) / Children.Count <= shown ? 1 : NotPlayed;
     }
 

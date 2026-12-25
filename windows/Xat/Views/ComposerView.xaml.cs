@@ -104,6 +104,6 @@ public sealed partial class ComposerView : UserControl
 
     void OnDetach(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is Attachment file) Model.Composer.Detach(file);
+        if (sender is FrameworkElement { DataContext: Attachment file }) Model.Composer.Detach(file);
     }
 }

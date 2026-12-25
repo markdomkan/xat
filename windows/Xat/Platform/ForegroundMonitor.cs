@@ -1,5 +1,4 @@
 using System;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 
 namespace Xat.Platform;
@@ -9,22 +8,20 @@ namespace Xat.Platform;
 /// enough: when Xat starts behind another window, Windows says that it is active, and says nothing
 /// the first time the user goes to it. So it also looks once a second.
 /// </summary>
-sealed class ForegroundMonitor
+static class ForegroundMonitor
 {
     static readonly TimeSpan Interval = TimeSpan.FromSeconds(1);
 
-    readonly DispatcherQueueTimer _timer; // Kept in a field, or it stops.
-
-    public ForegroundMonitor(Window window, Action<bool> onLook)
+    public static void Watch(Window window, Action<bool> onLook)
     {
         var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
         void Look() => onLook(Win32.GetForegroundWindow() == handle);
 
         window.Activated += (_, _) => Look();
-        _timer = window.DispatcherQueue.CreateTimer();
-        _timer.Interval = Interval;
-        _timer.Tick += (_, _) => Look();
-        _timer.Start();
-        window.Closed += (_, _) => _timer.Stop();
+        var timer = window.DispatcherQueue.CreateTimer();
+        timer.Interval = Interval;
+        timer.Tick += (_, _) => Look();
+        timer.Start();
+        window.Closed += (_, _) => timer.Stop();
     }
 }

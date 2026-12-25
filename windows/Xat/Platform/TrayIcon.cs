@@ -8,7 +8,7 @@ using static Xat.Platform.Win32;
 namespace Xat.Platform;
 
 /// <summary>The icon next to the clock. WinUI has none, so it talks to Win32 and listens to the messages of the window.</summary>
-sealed class TrayIcon : IDisposable
+sealed class TrayIcon
 {
     const uint CallbackMessage = WM_APP + 1;
     const nuint SubclassId = 1;
@@ -59,7 +59,8 @@ sealed class TrayIcon : IDisposable
         if (IsShown) Shell_NotifyIcon(NIM_SETVERSION, ref _data);
     }
 
-    public void Dispose()
+    /// <summary>Takes the icon away, and stops listening to the window.</summary>
+    public void Remove()
     {
         if (_data.Icon == 0) return;
         Shell_NotifyIcon(NIM_DELETE, ref _data);
@@ -74,7 +75,7 @@ sealed class TrayIcon : IDisposable
     {
         if (message == CallbackMessage)
         {
-            OnIconEvent((uint)LowWord(lParam), wParam);
+            OnIconEvent(LowWord(lParam), wParam);
             return true;
         }
         // Explorer restarted and forgot the icons.

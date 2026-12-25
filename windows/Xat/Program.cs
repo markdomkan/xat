@@ -30,11 +30,11 @@ static class Program
             Task.Run(() => first.RedirectActivationToAsync(activation).AsTask()).Wait();
             return;
         }
-        Application.Start(_ =>
+        Application.Start(parameters =>
         {
             SynchronizationContext.SetSynchronizationContext(
                 new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            new App();
+            _ = new App();
         });
     }
 }
