@@ -25,6 +25,7 @@ struct NewsView: View {
                 .padding(16)
         }
         .frame(width: 480, height: 520)
+        .onExitCommand { model.news.dismiss() }
     }
 }
 
