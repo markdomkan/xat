@@ -8,15 +8,16 @@ use crate::adapters::player::AudioPlayer;
 use crate::adapters::simulated;
 use crate::adapters::storage::Folder;
 use crate::adapters::web::WebPreviews;
-use crate::adapters::{audio, whatsapp};
+use crate::adapters::{self, audio, whatsapp};
 use crate::application::accounts::{self, Account};
 use crate::application::commands::{Command, Context, Notify};
 use crate::application::history;
 use crate::application::mentions;
 use crate::application::opening::{self, AfterDownload};
-use crate::application::ports::Features;
+use crate::application::ports::{Features, Transcriber, TranscriptionStep};
 use crate::application::previews::{self, Preview};
 use crate::application::reactions;
+use crate::application::transcription;
 use crate::application::{AppState, Avatar, Status, keep_saved};
 use crate::domain::{
     Chat, LinkPreview, Media, MediaKind, Mention, Msg, QUICK_REACTIONS, Quote, emoji_sections,
@@ -112,6 +113,12 @@ pub struct MediaItem {
     /// Downloading, but waiting for the phone to upload expired media again.
     pub asking_phone: bool,
     pub failed: bool,
+    /// What is said in the audio, once it is written down.
+    pub transcript: Option<String>,
+    /// How far the transcript is, to show in its place.
+    pub transcribing: Option<String>,
+    /// The label of the action that writes it down, when it can be done.
+    pub transcribe: Option<String>,
 }
 
 /// A person tagged with `@` in a text; the text shows `@` followed by `name`.
@@ -316,6 +323,7 @@ enum Voice {
 #[derive(uniffi::Object)]
 pub struct WaCore {
     accounts: Vec<Account>,
+    transcriber: Option<Arc<dyn Transcriber>>,
     player: Arc<AudioPlayer>,
     notify: Notify,
     voice: Mutex<Option<Voice>>,
@@ -476,6 +484,15 @@ fn reaction_items(st: &AppState, m: &Msg) -> Vec<ReactionItem> {
         .collect()
 }
 
+fn step_text(step: TranscriptionStep) -> String {
+    match step {
+        TranscriptionStep::Downloading { percent } => {
+            localized_with(TextKey::PreparingTranscription, percent.to_string())
+        }
+        TranscriptionStep::Writing => localized(TextKey::Transcribing),
+    }
+}
+
 fn whatsapp() -> Setup {
     let folder = whatsapp::folder();
     let chats = ChatsDb::new(folder.file("chats-whatsapp.db"), folder.file("chats.json"));
@@ -531,6 +548,7 @@ fn encode_mentions(
 impl WaCore {
     fn start(notify: Notify, setups: Vec<Setup>) -> Arc<Self> {
         let player = Arc::new(AudioPlayer::start(notify.clone()));
+        let transcriber = adapters::transcriber();
         let start = |setup: Setup| {
             let state = Arc::new(Mutex::new(setup.state));
             keep_saved(state.clone());
@@ -539,6 +557,7 @@ impl WaCore {
                 Arc::new(WebPreviews(setup.folder.clone())),
                 Arc::new(DiskFiles(setup.folder)),
                 player.clone(),
+                transcriber.clone(),
                 notify.clone(),
             ));
             Account {
@@ -550,6 +569,7 @@ impl WaCore {
         };
         Arc::new(Self {
             accounts: setups.into_iter().map(start).collect(),
+            transcriber,
             player,
             notify,
             voice: Mutex::new(None),
@@ -577,6 +597,17 @@ impl WaCore {
             account.send(Command::Download { chat, id });
         }
         (self.notify)();
+    }
+
+    fn transcribe_label(&self, st: &AppState, chat: &str, id: &str) -> Option<String> {
+        let transcriber = self.transcriber.as_ref()?;
+        transcription::possible(st, chat, id).then(|| match transcriber.first_download() {
+            Some(bytes) => {
+                let megabytes = bytes / 1_000_000;
+                localized_with(TextKey::TranscribeFirstTime, megabytes.to_string())
+            }
+            None => localized(TextKey::Transcribe),
+        })
     }
 
     fn is_playing(&self, id: &str) -> bool {
@@ -719,7 +750,7 @@ impl WaCore {
                         height: md.height,
                         seconds: md.seconds,
                         thumb_path: md.thumb.clone(),
-                        waveform: if matches!(md.kind, MediaKind::Voice | MediaKind::Audio) {
+                        waveform: if md.is_audio() {
                             self.waveform(&m.id, md)
                         } else {
                             Vec::new()
@@ -728,6 +759,9 @@ impl WaCore {
                         downloading: st.downloading.contains(&m.id),
                         asking_phone: st.asking_phone.contains(&m.id),
                         failed: st.failed.contains(&m.id),
+                        transcript: md.transcript.clone(),
+                        transcribing: st.transcribing.get(&m.id).copied().map(step_text),
+                        transcribe: self.transcribe_label(&st, jid, &m.id),
                     }),
                     can_reply: m.can_reply(),
                     can_edit: can.edits && m.can_edit(now),
@@ -819,6 +853,17 @@ impl WaCore {
     /// `take_files_to_open` returns it.
     pub fn open_file(&self, jid: String, id: String) {
         self.with_file(&jid, id, AfterDownload::Open);
+    }
+
+    /// Write down what an audio says, downloading it first if needed.
+    pub fn transcribe(&self, jid: String, id: String) {
+        if let Some((account, chat)) = self.find(&jid)
+            && transcription::request(&mut account.state(), chat, &id)
+        {
+            let chat = chat.to_string();
+            account.send(Command::Transcribe { chat, id });
+            (self.notify)();
+        }
     }
 
     /// Files of this chat that are ready for the app to open, once.

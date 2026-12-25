@@ -442,6 +442,15 @@ impl Chats {
         }
     }
 
+    /// What is said in the audio of a message.
+    pub fn set_transcript(&mut self, chat: &str, id: &str, text: String) {
+        let message = self.find_msg_mut(chat, id);
+        if let Some(media) = message.and_then(|m| m.media.as_mut()) {
+            media.transcript = Some(text);
+            self.dirty = true;
+        }
+    }
+
     /// Remove a message from the local history ("delete for me").
     pub fn remove_message(&mut self, chat: &str, id: &str) {
         if let Some(c) = self.chats.get_mut(chat) {

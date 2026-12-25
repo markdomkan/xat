@@ -19,6 +19,8 @@ let package = Package(
                 // build-core.sh leaves only one core here.
                 .unsafeFlags(["-L../target/macos"]),
                 .linkedLibrary("xat_core"),
+                .linkedLibrary("c++"),
+                .linkedFramework("Accelerate"),
                 .linkedFramework("CoreAudio"),
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("AudioUnit"),
@@ -26,6 +28,8 @@ let package = Package(
                 .linkedFramework("Security"),
                 .linkedFramework("SystemConfiguration"),
                 .linkedFramework("CoreServices"),
+                .linkedFramework("Metal"),
+                .linkedFramework("MetalKit"),
             ]
         ),
         .executableTarget(

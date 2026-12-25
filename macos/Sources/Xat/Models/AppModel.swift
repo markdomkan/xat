@@ -219,6 +219,11 @@ final class AppModel {
         if let jid = selected { core.openFile(jid: jid, id: message.id) }
     }
 
+    /// Write down what an audio says.
+    func transcribe(_ message: MessageItem) {
+        if let jid = selected { core.transcribe(jid: jid, id: message.id) }
+    }
+
     private func open(_ file: FileItem) {
         let url = URL(fileURLWithPath: file.path)
         if file.kind == .document { openDocument(url) } else { preview = url }

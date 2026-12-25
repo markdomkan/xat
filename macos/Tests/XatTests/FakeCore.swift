@@ -41,6 +41,7 @@ final class FakeCore: WaCoreProtocol, @unchecked Sendable {
 
     func messageSeen(jid: String, id: String) { calls.append("seen \(id)") }
     func openFile(jid: String, id: String) { calls.append("file \(id)") }
+    func transcribe(jid: String, id: String) { calls.append("transcribe \(id)") }
     func takeFilesToOpen(jid: String) -> [FileItem] {
         defer { files = [] }
         return files

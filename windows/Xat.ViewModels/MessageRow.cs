@@ -125,6 +125,12 @@ public class MessageRow(MessageItem item, bool firstOfDay, bool isGroup) : Obser
     }
 
     // Audio
+    /// What is said in it, or how far writing it down is.
+    public string Transcript => Media?.Transcript ?? Media?.Transcribing ?? "";
+    public bool HasTranscript => Transcript.Length > 0;
+    public string? TranscribeLabel => Media?.Transcribe;
+    /// What "Copy" takes.
+    public string TextToCopy => Item.Deleted ? "" : Item.Text.Length > 0 ? Item.Text : Media?.Transcript ?? "";
     public bool IsVoice => Media?.Kind == MediaType.Voice;
     public bool ShowsPlayButton => !Downloading;
     /// From 0 to 1.

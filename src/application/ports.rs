@@ -106,6 +106,33 @@ pub trait Player: Send + Sync {
     fn play(&self, id: &str, path: &str, from: f32);
 }
 
+/// Writes down what is said in an audio, on this computer.
+pub trait Transcriber: Send + Sync {
+    /// How many bytes it has to download before the first time.
+    fn first_download(&self) -> Option<u64>;
+
+    /// The text of the file, empty if nobody speaks. It takes a while, and tells `progress` when
+    /// its step changes; it starts as `Writing`.
+    fn transcribe(
+        &self,
+        audio: &str,
+        progress: &dyn Fn(TranscriptionStep),
+    ) -> Result<String, TranscriptionError>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TranscriptionStep {
+    /// What it needs the first time.
+    Downloading {
+        percent: u8,
+    },
+    Writing,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct TranscriptionError(pub String);
+
 /// An account of a messaging service. This is all a channel needs: connecting and receiving are
 /// up to its adapter. Each other feature is a trait of its own, for the channels that have it.
 ///

@@ -281,6 +281,9 @@
                           </StackPanel>
                         </Grid>
 
+                        <TextBlock Visibility="{x:Bind HasTranscript}" Text="{x:Bind Transcript}" TextWrapping="Wrap" MaxWidth="260" HorizontalAlignment="Left"
+                                   Foreground="{x:Bind TextBrush}" />
+
                         <!-- Document -->
                         <Grid Visibility="{x:Bind IsDocument}" ColumnSpacing="10" MinWidth="240">
                           <Grid.ColumnDefinitions>

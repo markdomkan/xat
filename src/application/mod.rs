@@ -20,5 +20,6 @@ pub mod previews;
 pub mod reactions;
 pub mod reads;
 mod state;
+pub mod transcription;
 
 pub use state::{AppState, Avatar, Status, keep_saved};

@@ -271,6 +271,12 @@ public sealed partial class MainViewModel(IWaCore core, IRowFactory rows, INotif
         if (Selected != null) core.OpenFile(Selected, message.Id);
     }
 
+    /// Write down what an audio says.
+    public void Transcribe(MessageItem message)
+    {
+        if (Selected != null) core.Transcribe(Selected, message.Id);
+    }
+
     public void PlayOrPause(MessageRow message)
     {
         if (Selected != null) core.PlayOrPause(Selected, message.Id);

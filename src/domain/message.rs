@@ -124,6 +124,9 @@ pub struct Media {
     /// Path of the downloaded (or sent) file on disk.
     #[serde(default)]
     pub local: Option<String>,
+    /// What is said in it, if the user asked for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<String>,
 }
 
 impl Msg {
@@ -191,6 +194,10 @@ impl Media {
     /// Pictures download by themselves when they are on screen; the rest wait for a click.
     pub fn is_picture(&self) -> bool {
         matches!(self.kind, MediaKind::Image | MediaKind::Sticker)
+    }
+
+    pub fn is_audio(&self) -> bool {
+        matches!(self.kind, MediaKind::Voice | MediaKind::Audio)
     }
 }
 

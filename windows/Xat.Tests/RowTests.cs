@@ -85,6 +85,16 @@ public class RowTests
     }
 
     [TestMethod]
+    public void AnAudioShowsAndCopiesItsText()
+    {
+        var voice = Media(MediaType.Voice) with { Transcribing = "Transcribing…" };
+        Assert.AreEqual(("Transcribing…", ""), (Row(voice).Transcript, Row(voice).TextToCopy));
+        voice = voice with { Transcript = "hello", Transcribing = null };
+        Assert.AreEqual(("hello", "hello"), (Row(voice).Transcript, Row(voice).TextToCopy));
+        Assert.IsFalse(Row(Media(MediaType.Voice)).HasTranscript);
+    }
+
+    [TestMethod]
     public void ADeletedMessageShowsNothingElse()
     {
         var row = new MessageRow(Message("a", "secret", deleted: true, media: Media(MediaType.Image)), false, false);
