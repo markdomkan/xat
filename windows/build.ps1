@@ -25,13 +25,19 @@ $jobArgs = if ($Jobs -gt 0) { @("-j", $Jobs) } else { @() }
 # Rust keeps the path of each source file for its error messages. Without this, the app would show the
 # user name of whoever builds it. 0x1f is the separator that cargo expects, so paths can have spaces.
 $env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$HOME=/home", "--remap-path-prefix=$root=/xat" -join [char]0x1f
-# The same for the C and C++ code inside the core: its compiler reads this variable.
-$env:CL = "/d1trimfile:$root\"
+# Whisper has very long paths, and Windows only takes 260 characters. That is also why it is built with Ninja
+# below. From here, its C++ code does not keep the path of the repository either.
+$env:CARGO_TARGET_DIR = "$env:SystemDrive\t"
+$dll = "$env:CARGO_TARGET_DIR\$target\release\xat_core.dll"
+if ($Arch -eq "x64") {
+    & "$PSScriptRoot\vulkan.ps1"
+    $env:VULKAN_SDK = "$root\target\vulkan\sdk"
+    $env:CMAKE_GENERATOR = "Ninja"
+}
 cargo build --release --lib --no-default-features --target $target @jobArgs
 $buildExit = $LASTEXITCODE
-Remove-Item Env:CARGO_ENCODED_RUSTFLAGS, Env:CL
+Remove-Item Env:CARGO_ENCODED_RUSTFLAGS, Env:CARGO_TARGET_DIR
 if ($buildExit) { throw "cargo build failed" }
-$dll = "target\$target\release\xat_core.dll"
 
 Write-Host "== C# bindings"
 & "$PSScriptRoot\bindings.ps1" -Library $dll
@@ -53,6 +59,7 @@ if ($LASTEXITCODE) { throw "dotnet publish failed" }
 $runtime = Get-ChildItem "$visualStudio\VC\Redist\MSVC\*\$Arch\Microsoft.VC*.CRT" | Select-Object -Last 1
 if (-not $runtime) { throw "Visual Studio does not have the Visual C++ runtime for $Arch" }
 Copy-Item "$($runtime.FullName)\*.dll" $out
+if ($Arch -eq "x64") { Copy-Item target\vulkan\vulkan-1.dll $out }
 
 # The app goes to other people: it must not say who built it, or where. Paths can be in UTF-8 or UTF-16.
 $latin1 = [Text.Encoding]::GetEncoding(28591)

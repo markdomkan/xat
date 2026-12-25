@@ -10,7 +10,7 @@ A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://
 
 ## Build & run
 
-Requires stable Rust (`rustup`), CMake, Xcode 26 or later for macOS, and Visual Studio Build Tools with Clang and the .NET 10 SDK for Windows.
+Requires stable Rust (`rustup`), CMake, Xcode 26 or later for macOS, and Visual Studio Build Tools with Clang, Ninja and the .NET 10 SDK for Windows.
 
 - **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/Xat.app` and installs it in `~/Applications` (`--no-install` skips that).
 - **Windows**: run `windows/build.ps1` on Windows (or `./scripts/vm-build.sh` from the Mac to build in the Windows VM).
