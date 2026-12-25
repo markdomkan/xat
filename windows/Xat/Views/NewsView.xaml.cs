@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
 using Xat.ViewModels;
 
 namespace Xat.Views;
@@ -10,15 +12,17 @@ public sealed partial class NewsView : UserControl
     public NewsView()
     {
         InitializeComponent();
-        RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => TakeFocus());
+        // Keys only reach a window that has the focus somewhere. The button has no size until it is shown.
+        Close.SizeChanged += (_, _) => Close.Focus(FocusState.Programmatic);
     }
 
     /// <summary>The window sets it before the view loads.</summary>
     public MainViewModel Model { get; set; } = null!;
 
-    /// <summary>Keys only reach a window that has the focus somewhere. It waits for the layout, which shows the button.</summary>
-    void TakeFocus()
+    void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (Visibility == Visibility.Visible) DispatcherQueue.TryEnqueue(() => Close.Focus(FocusState.Programmatic));
+        if (e.Key != VirtualKey.Escape) return;
+        e.Handled = true;
+        Model.News.Dismiss();
     }
 }

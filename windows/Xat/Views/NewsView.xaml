@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <UserControl x:Class="Xat.Views.NewsView"
+             KeyDown="OnKeyDown"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:Xat"
@@ -36,7 +37,7 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <!-- The button stays in view, with the focus, so Esc and Enter close the news without scrolling to it. -->
+  <!-- The button stays in view, with the focus, so Enter and Esc close the news without scrolling to it. -->
   <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="*" />
@@ -53,10 +54,6 @@
       </StackPanel>
     </ScrollViewer>
     <Button x:Name="Close" Grid.Row="1" Content="{x:Bind local:L.CloseNews}" Click="{x:Bind Model.News.Dismiss}" HorizontalAlignment="Center"
-            Margin="0,16" Style="{StaticResource AccentButtonStyle}">
-      <Button.KeyboardAccelerators>
-        <KeyboardAccelerator Key="Escape" />
-      </Button.KeyboardAccelerators>
-    </Button>
+            Margin="0,16" Style="{StaticResource AccentButtonStyle}" />
   </Grid>
 </UserControl>
