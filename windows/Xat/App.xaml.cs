@@ -20,7 +20,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Texts.UseSystemLanguage();
+        Texts.UseLanguage(new LanguageStore().Read());
         _window = new MainWindow();
         _window.Activate();
         // The user opened Xat again: Program.cs passes it here, from a background thread.

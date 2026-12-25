@@ -6,13 +6,21 @@ using Xat.ViewModels;
 
 namespace Xat.Views;
 
-/// <summary>The version of Xat, and logging out.</summary>
+/// <summary>The version of Xat, its language, and logging out.</summary>
 public sealed partial class SettingsView : UserControl
 {
     public SettingsView() => InitializeComponent();
 
     /// <summary>The window sets it before the view loads.</summary>
     public MainViewModel Model { get; set; } = null!;
+
+    /// <summary>The window sets it before the view loads.</summary>
+    public LanguageViewModel Languages { get; set; } = null!;
+
+    /// <summary>The user wants to start Xat again now.</summary>
+    public event Action? RestartRequested;
+
+    void OnRestart(object sender, RoutedEventArgs e) => RestartRequested?.Invoke();
 
     async void OnLogOut(object sender, RoutedEventArgs e)
     {

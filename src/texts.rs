@@ -239,6 +239,13 @@ texts! {
     LogOutTitle => "Log out of Xat?", "¿Cerrar la sesión de Xat?", "Vols tancar la sessió del Xat?";
     LogOutWarning => "Your chats and files will be deleted from this computer. Your phone keeps them.", "Tus chats y archivos se borrarán de este ordenador. Tu teléfono los conserva.", "Els xats i fitxers s'esborraran d'aquest ordinador. El telèfon els conserva.";
     LogOutOffline => "Xat is offline, so also remove this device on your phone, in WhatsApp → Linked devices.", "Xat no tiene conexión: quita también este dispositivo en tu teléfono, en WhatsApp → Dispositivos vinculados.", "Xat no té connexió: treu també aquest dispositiu al telèfon, a WhatsApp → Dispositius vinculats.";
+    AppLanguage => "Language", "Idioma", "Idioma";
+    SystemLanguage => "Same as the system", "El del sistema", "El del sistema";
+    // Each language says its own name in all of them.
+    CatalanName => "Català", "Català", "Català";
+    SpanishName => "Castellano", "Castellano", "Castellano";
+    EnglishName => "English", "English", "English";
+    RestartForLanguage => "Restart Xat to use the new language.", "Reinicia Xat para usar el nuevo idioma.", "Reinicia Xat per fer servir l'idioma nou.";
 
     // Menus and updates.
     ChatMenu => "Chat", "Chat", "Xat";
@@ -248,7 +255,7 @@ texts! {
     Restart => "Restart", "Reiniciar", "Reinicia";
 }
 
-/// The apps call it once, before anything else, with the language of the system.
+/// The apps call it once, before anything else, with the language the user chose or the system's.
 #[uniffi::export]
 pub fn set_language(locale: String) {
     CURRENT.store(Language::of(&locale) as u8, Ordering::Relaxed);

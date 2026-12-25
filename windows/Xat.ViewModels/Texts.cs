@@ -7,10 +7,10 @@ namespace Xat.ViewModels;
 public static class Texts
 {
     /// <summary>Call it once, before anything shows a text. Dates and times follow the same language.</summary>
-    public static void UseSystemLanguage()
+    public static void UseLanguage(string? chosen)
     {
         var system = CultureInfo.CurrentUICulture;
-        var (language, fallback) = system.TwoLetterISOLanguageName switch
+        var (language, fallback) = (chosen ?? system.TwoLetterISOLanguageName) switch
         {
             "ca" => ("ca", "ca-ES"),
             "es" => ("es", "es-ES"),

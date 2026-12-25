@@ -22,6 +22,17 @@
         <TextBlock Text="{x:Bind Model.Version}" HorizontalAlignment="Right" IsTextSelectionEnabled="True"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
       </Grid>
+      <Grid Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+        <TextBlock Text="{x:Bind local:L.AppLanguage}" VerticalAlignment="Center" />
+        <ComboBox ItemsSource="{x:Bind Languages.Names}" SelectedIndex="{x:Bind Languages.SelectedIndex, Mode=TwoWay}"
+                  AutomationProperties.Name="{x:Bind local:L.AppLanguage}" MinWidth="200" HorizontalAlignment="Right" />
+      </Grid>
+      <StackPanel Spacing="8" Visibility="{x:Bind Languages.NeedsRestart, Mode=OneWay}">
+        <TextBlock Text="{x:Bind local:L.RestartForLanguage}" TextWrapping="Wrap"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Button Content="{x:Bind local:L.Restart}" Click="OnRestart" />
+      </StackPanel>
       <Button Content="{x:Bind local:L.LogOut}" Click="OnLogOut" />
     </StackPanel>
   </ScrollViewer>

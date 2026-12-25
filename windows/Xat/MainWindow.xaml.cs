@@ -5,6 +5,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.Windows.AppLifecycle;
 using uniffi.xat_core;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics;
@@ -33,6 +34,8 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         Pairing.Model = Model.Account;
         Settings.Model = Model;
+        Settings.Languages = new LanguageViewModel(new LanguageStore());
+        Settings.RestartRequested += Restart;
         ChatSidebar.Model = Model;
         Conversation.Model = Model;
         SetUpFrame();
@@ -119,6 +122,15 @@ public sealed partial class MainWindow : Window
         Model.Save();
         _tray.Remove();
         _updates.Restart();
+    }
+
+    /// <summary>Starts Xat again, for a new language.</summary>
+    void Restart()
+    {
+        Model.Save();
+        _tray.Remove();
+        _notifier.Stop();
+        AppInstance.Restart("");
     }
 
     void OnReplyShortcut(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)

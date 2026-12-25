@@ -9,9 +9,11 @@ struct XatApp: App {
     @State private var model: AppModel
     private let foreground: ForegroundMonitor
     private let updater = Updates.controller
+    @State private var language = LanguageModel()
 
     init() {
-        // Before anything shows a text. macOS has already chosen among the languages of Info.plist.
+        // Before anything shows a text. macOS has already chosen among the languages of Info.plist,
+        // with the one of the settings first.
         setLanguage(locale: Bundle.main.preferredLocalizations.first ?? "en")
         let notifier = SystemNotifier.make()
         let model = AppModel.live(notifier: notifier) { NSWorkspace.shared.open($0) }
@@ -47,7 +49,7 @@ struct XatApp: App {
         }
 
         Settings {
-            SettingsView()
+            SettingsView(language: language)
                 .environment(model)
                 .tint(.brand)
         }
