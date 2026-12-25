@@ -8,140 +8,147 @@ namespace Xat.Tests;
 [TestClass]
 public class ComposerViewModelTests
 {
-    readonly FakeCore core = new();
-    readonly ComposerViewModel composer;
+    readonly FakeCore _core = new();
+    readonly OpenChat _openChat = new() { Id = Ana };
+    readonly ComposerViewModel _composer;
 
-    public ComposerViewModelTests()
-    {
-        composer = new(core);
-        composer.Open(Ana);
-        composer.TakesFiles = true;
-    }
+    public ComposerViewModelTests() => _composer = new(_core, _openChat) { TakesFiles = true };
 
     [TestMethod]
     public void SendsTheTextTrimmedAndStartsOver()
     {
-        composer.StartReply(Message("a"));
-        composer.Draft = "  one\rtwo\r";
-        composer.Send();
-        CollectionAssert.AreEqual(new[] { $"text one\ntwo to {Ana}, reply a, preview True" }, core.Calls);
-        Assert.AreEqual("", composer.Draft);
-        Assert.IsFalse(composer.IsReplying);
+        _composer.StartReply(Message("a"));
+        _composer.Draft = "  one\rtwo\r";
+        _composer.Send();
+        CollectionAssert.AreEqual(new[] { $"text one\ntwo to {Ana}, reply a, preview True" }, _core.Calls);
+        Assert.AreEqual("", _composer.Draft);
+        Assert.IsFalse(_composer.IsReplying);
     }
 
     [TestMethod]
     public void OnlyTextWhereTheChatTakesNoFiles()
     {
-        composer.TakesFiles = false;
-        composer.Attach(["/a.jpg"]);
-        Assert.IsFalse(composer.CanAttach || composer.CanRecord || composer.HasAttachments);
+        _composer.TakesFiles = false;
+        _composer.Attach(["/a.jpg"]);
+        Assert.IsFalse(_composer.CanAttach || _composer.CanRecord || _composer.HasAttachments);
     }
 
     [TestMethod]
     public void WithoutTextItOffersToRecord()
     {
-        composer.Draft = "  ";
-        Assert.IsTrue(composer.CanRecord);
-        composer.Send();
-        Assert.IsEmpty(core.Calls);
+        _composer.Draft = "  ";
+        Assert.IsTrue(_composer.CanRecord);
+        _composer.Send();
+        Assert.IsEmpty(_core.Calls);
     }
 
     [TestMethod]
     public void TheTextIsTheCaptionOfTheFiles()
     {
-        composer.Attach(["/a.jpg", "/b.jpg", "/a.jpg"]);
-        Assert.AreEqual("Add a caption", composer.Placeholder);
-        composer.Draft = "look";
-        composer.Send();
-        CollectionAssert.AreEqual(new[] { "files /a.jpg /b.jpg caption look, reply -" }, core.Calls);
-        Assert.IsFalse(composer.HasAttachments);
+        _composer.Attach(["/a.jpg", "/b.jpg", "/a.jpg"]);
+        Assert.AreEqual("Add a caption", _composer.Placeholder);
+        _composer.Draft = "look";
+        _composer.Send();
+        CollectionAssert.AreEqual(new[] { "files /a.jpg /b.jpg caption look, reply -" }, _core.Calls);
+        Assert.IsFalse(_composer.HasAttachments);
+    }
+
+    [TestMethod]
+    [DataRow("/a photo.JPG", "a photo.JPG", AttachmentKind.Picture)]
+    [DataRow("/a.mov", "a.mov", AttachmentKind.Video)]
+    [DataRow("/a.ogg", "a.ogg", AttachmentKind.Audio)]
+    [DataRow("/a.pdf", "a.pdf", AttachmentKind.Document)]
+    public void AFileShowsItsNameAndKind(string path, string name, AttachmentKind kind)
+    {
+        _composer.Attach([path]);
+        Assert.AreEqual((name, kind), (_composer.Attachments[0].Name, _composer.Attachments[0].Kind));
     }
 
     [TestMethod]
     public void AnEditIsSentOnlyIfTheTextChanged()
     {
-        composer.StartEdit(Message("a", "one\ntwo"));
+        _composer.StartEdit(Message("a", "one\ntwo"));
         // The text box gives the same text back with its own line ends.
-        composer.Draft = "one\rtwo";
-        composer.Send();
-        Assert.IsEmpty(core.Calls);
-        Assert.IsFalse(composer.IsEditing);
+        _composer.Draft = "one\rtwo";
+        _composer.Send();
+        Assert.IsEmpty(_core.Calls);
+        Assert.IsFalse(_composer.IsEditing);
 
-        composer.StartEdit(Message("a", "one"));
-        composer.Draft = "two";
-        composer.Send();
-        CollectionAssert.AreEqual(new[] { "edit a two" }, core.Calls);
+        _composer.StartEdit(Message("a", "one"));
+        _composer.Draft = "two";
+        _composer.Send();
+        CollectionAssert.AreEqual(new[] { "edit a two" }, _core.Calls);
     }
 
     [TestMethod]
     public void AReplyKeepsTheDraftButAnEditDoesNot()
     {
-        composer.Draft = "typed";
-        composer.StartReply(Message("a"));
-        Assert.AreEqual("typed", composer.Draft);
+        _composer.Draft = "typed";
+        _composer.StartReply(Message("a"));
+        Assert.AreEqual("typed", _composer.Draft);
 
-        composer.StartEdit(Message("b", "old"));
-        Assert.IsFalse(composer.IsReplying);
-        composer.StartReply(Message("a"));
-        Assert.AreEqual("", composer.Draft);
-        Assert.IsFalse(composer.IsEditing);
+        _composer.StartEdit(Message("b", "old"));
+        Assert.IsFalse(_composer.IsReplying);
+        _composer.StartReply(Message("a"));
+        Assert.AreEqual("", _composer.Draft);
+        Assert.IsFalse(_composer.IsEditing);
     }
 
     [TestMethod]
     public void ADismissedLinkIsSentWithoutPreview()
     {
-        core.Link = new DraftLink("xat.example", false, null);
-        composer.Draft = "see xat.example";
-        Assert.IsTrue(composer.HasLink);
-        composer.DismissLink();
-        composer.RefreshLink();
-        Assert.IsFalse(composer.HasLink);
-        composer.Send();
-        CollectionAssert.AreEqual(new[] { $"text see xat.example to {Ana}, reply -, preview False" }, core.Calls);
+        _core.Link = new DraftLink("xat.example", false, null);
+        _composer.Draft = "see xat.example";
+        Assert.IsTrue(_composer.Link.IsVisible);
+        _composer.Link.Dismiss();
+        _composer.Link.Refresh();
+        Assert.IsFalse(_composer.Link.IsVisible);
+        _composer.Send();
+        CollectionAssert.AreEqual(new[] { $"text see xat.example to {Ana}, reply -, preview False" }, _core.Calls);
     }
 
-    static MentionCandidate Person(string name) => new($"{name}@lid", name, "", 0, null, name);
+    static MentionCandidate Person(string name) => new($"{name}-id", name, "", 0, null, name);
 
     [TestMethod]
     public void PickingSomeoneWritesTheirNameWhereTheCursorIs()
     {
-        core.People = [Person("Ana"), Person("Berta")];
-        composer.Draft = "🙂 @ tail";
-        composer.Cursor = 4;
-        Assert.HasCount(2, composer.Suggestions);
-        composer.MoveSuggestion(-1);
+        _core.People = [Person("Ana"), Person("Berta")];
+        _composer.Draft = "🙂 @ tail";
+        _composer.MoveCursor(4);
+        Assert.HasCount(2, _composer.Mentions.Suggestions);
+        _composer.Mentions.MoveSelection(-1);
         var moved = 0;
-        composer.CursorMoved += at => moved = at;
-        composer.Mention();
-        Assert.AreEqual("🙂 @Berta  tail", composer.Draft);
+        _composer.CursorMoved += at => moved = at;
+        _composer.Mention();
+        Assert.AreEqual("🙂 @Berta  tail", _composer.Draft);
         Assert.AreEqual(10, moved);
-        Assert.IsFalse(composer.HasSuggestions);
-        composer.Send();
-        CollectionAssert.Contains(core.Calls, $"text 🙂 @Berta  tail to {Ana}, reply -, preview True @Berta@lid");
+        Assert.IsFalse(_composer.Mentions.HasSuggestions);
+        _composer.Send();
+        CollectionAssert.Contains(_core.Calls, $"text 🙂 @Berta  tail to {Ana}, reply -, preview True @Berta-id");
     }
 
     [TestMethod]
     public void AClosedListStaysClosedForThatAt()
     {
-        core.People = [Person("Ana")];
-        composer.Draft = "@";
-        composer.DismissSuggestions();
-        composer.Draft = "@A";
-        Assert.IsFalse(composer.HasSuggestions);
-        composer.Draft = "@A @";
-        Assert.IsTrue(composer.HasSuggestions);
-        composer.Open("other");
-        Assert.IsFalse(composer.HasSuggestions);
+        _core.People = [Person("Ana")];
+        _composer.Draft = "@";
+        _composer.Mentions.Dismiss();
+        _composer.Draft = "@A";
+        Assert.IsFalse(_composer.Mentions.HasSuggestions);
+        _composer.Draft = "@A @";
+        Assert.IsTrue(_composer.Mentions.HasSuggestions);
+        _composer.StartOver();
+        Assert.IsFalse(_composer.Mentions.HasSuggestions);
     }
 
     [TestMethod]
     public void AttachingFilesHidesTheLink()
     {
-        core.Link = new DraftLink("xat.example", false, null);
-        composer.Draft = "xat.example";
-        composer.Attach(["/a.jpg"]);
-        Assert.IsFalse(composer.HasLink);
-        composer.Attachments.Clear();
-        Assert.IsTrue(composer.HasLink);
+        _core.Link = new DraftLink("xat.example", false, null);
+        _composer.Draft = "xat.example";
+        _composer.Attach(["/a.jpg"]);
+        Assert.IsFalse(_composer.Link.IsVisible);
+        _composer.Detach(new("/a.jpg"));
+        Assert.IsTrue(_composer.Link.IsVisible);
     }
 }

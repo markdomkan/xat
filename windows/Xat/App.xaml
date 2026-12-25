@@ -18,7 +18,29 @@
       <Color x:Key="SystemAccentColor">#FF0B6B4F</Color>
       <Color x:Key="SystemAccentColorDark2">#FF0B6B4F</Color>
       <Color x:Key="SystemAccentColorDark3">#FF0B6B4F</Color>
-      <SolidColorBrush x:Key="WaAccentBrush" Color="#FF25B074" />
+      <SolidColorBrush x:Key="XatAccentBrush" Color="#FF25B074" />
+      <!-- Deep emerald, so white text stays readable in light and dark mode. -->
+      <SolidColorBrush x:Key="XatOutgoingBrush" Color="#FF0B6B4F" />
+
+      <Style x:Key="RoundButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="20" />
+      </Style>
+      <Style x:Key="RoundAccentButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="20" />
+      </Style>
+      <Style x:Key="PlainButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+      </Style>
+      <Style x:Key="SecondaryCaptionStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+      </Style>
     </ResourceDictionary>
   </Application.Resources>
 </Application>

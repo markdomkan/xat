@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl x:Class="Xat.Views.ConversationView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Xat"
+             xmlns:views="using:Xat.Views">
+
+  <Grid Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+        BorderThickness="1,1,0,0" CornerRadius="8,0,0,0">
+    <StackPanel Visibility="{x:Bind Model.HasNoSelection, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+      <FontIcon Glyph="&#xE8BD;" FontSize="48" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+      <TextBlock Text="{x:Bind local:L.SelectChat}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </StackPanel>
+
+    <Grid Visibility="{x:Bind Model.HasSelection, Mode=OneWay}">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <!-- Header -->
+      <Grid Padding="20,12" ColumnSpacing="12" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <PersonPicture DisplayName="{x:Bind Model.Conversation.Name, Mode=OneWay}" ProfilePicture="{x:Bind local:Images.Load(Model.Conversation.Avatar, 72), Mode=OneWay}" Width="36" Height="36" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock Text="{x:Bind Model.Conversation.Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{x:Bind Model.Conversation.Subtitle, Mode=OneWay}" Visibility="{x:Bind Model.Conversation.HasSubtitle, Mode=OneWay}" Style="{StaticResource SecondaryCaptionStyle}" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Grid>
+
+      <views:MessageList x:Name="Messages" Grid.Row="1" />
+      <views:ComposerView x:Name="Composer" Grid.Row="2" Margin="16,8,16,16" />
+
+      <InfoBar Grid.Row="1" IsOpen="{x:Bind Model.Toast.IsVisible, Mode=OneWay}" IsClosable="False" Message="{x:Bind Model.Toast.Text, Mode=OneWay}"
+               Severity="Informational" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,8" />
+    </Grid>
+  </Grid>
+</UserControl>

@@ -2,37 +2,33 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using uniffi.xat_core;
 
 namespace Xat.ViewModels;
 
-/// The message being written: a new one, a reply or an edit.
+/// <summary>The message being written: a new one, a reply or an edit.</summary>
 public sealed partial class ComposerViewModel : ObservableObject
 {
-    static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(600);
+    readonly ICore _core;
+    readonly OpenChat _openChat;
+    int? _cursor;
 
-    readonly IWaCore core;
-    CancellationTokenSource typing = new();
-    string? chat;
-    /// Link whose card the user closed with ✕; it goes out as plain text.
-    string? dismissedLink;
-
-    public ComposerViewModel(IWaCore core)
+    public ComposerViewModel(ICore core, OpenChat openChat)
     {
-        this.core = core;
-        Attachments.CollectionChanged += (_, _) =>
-        {
-            // Files and the link card share a row; the text is a caption while files are attached.
-            RefreshLink();
-            OnPropertyChanged(nameof(HasAttachments));
-            OnPropertyChanged(nameof(CanSend));
-            OnPropertyChanged(nameof(CanRecord));
-            OnPropertyChanged(nameof(Placeholder));
-        };
+        _core = core;
+        _openChat = openChat;
+        Mentions = new MentionsViewModel(core, openChat);
+        Link = new DraftLinkViewModel(core, openChat);
+        Attachments.CollectionChanged += (_, _) => OnAttachmentsChanged();
     }
+
+    public MentionsViewModel Mentions { get; }
+    public DraftLinkViewModel Link { get; }
+    public ObservableCollection<Attachment> Attachments { get; } = [];
+
+    /// <summary>The box has to put its cursor here, after picking someone.</summary>
+    public event Action<int>? CursorMoved;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSend), nameof(CanRecord))]
@@ -42,142 +38,111 @@ public sealed partial class ComposerViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsEditing), nameof(CanAttach), nameof(EditedText), nameof(CanSend), nameof(CanRecord))]
     public partial MessageItem? Editing { get; private set; }
 
-    /// Whether files and voice messages can be sent to this chat.
+    /// <summary>Whether files and voice messages can be sent to this chat.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanAttach), nameof(CanRecord))]
     public partial bool TakesFiles { get; set; }
 
-    /// The message the next text, file or voice note answers.
+    /// <summary>The message the next text, file or voice note answers.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsReplying), nameof(ReplySummary), nameof(Placeholder))]
     public partial MessageItem? ReplyingTo { get; private set; }
 
-    /// Preview card of the first link in the draft, sent with the message unless dismissed.
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasLink), nameof(LinkLoading), nameof(LinkTitle), nameof(LinkDescription),
-        nameof(HasLinkDescription), nameof(LinkDomain), nameof(LinkThumbnail), nameof(HasLinkThumbnail))]
-    public partial DraftLink? DraftLink { get; private set; }
-
-    public ObservableCollection<string> Attachments { get; } = [];
-
-    // Mentions
-    /// The people picked for this draft. The core tags the ones still named in the text.
-    readonly List<MentionItem> mentions = [];
-    /// Where the `@` whose list the user closed with Esc is.
-    uint? dismissedMention;
-    readonly HashSet<string> avatarsRequested = [];
-    int? cursor;
-
-    /// The cursor in the draft; `null` when it is at the end.
-    public int? Cursor
-    {
-        get => cursor;
-        set
-        {
-            if (value == cursor) return;
-            cursor = value;
-            RefreshMentions();
-        }
-    }
-    /// The draft may have changed since the box said where the cursor was.
-    int CursorInDraft => Math.Min(cursor ?? Draft.Length, Draft.Length);
-
-    uint mentionStart;
-    /// Who can be tagged by the `@` being typed.
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSuggestions))]
-    public partial MentionCandidate[] Suggestions { get; private set; } = [];
-    public bool HasSuggestions => Suggestions.Length > 0;
-    /// The one that Enter picks.
-    [ObservableProperty]
-    public partial int SelectedSuggestion { get; set; }
-
-    /// The box has to put its cursor here, after picking someone.
-    public event Action<int>? CursorMoved;
-
     public bool IsEditing => Editing != null;
-    public bool CanAttach => TakesFiles && !IsEditing;
-    public string EditedText => Editing?.Text ?? "";
     public bool IsReplying => ReplyingTo != null;
-    public string ReplySummary => ReplyingTo?.Summary ?? "";
     public bool HasAttachments => Attachments.Count > 0;
-    public bool CanSend => Draft.Trim().Length > 0 || HasAttachments || IsEditing;
+    public bool CanAttach => TakesFiles && !IsEditing;
+    public bool CanSend => Text.Length > 0 || HasAttachments || IsEditing;
     public bool CanRecord => TakesFiles && !CanSend;
-    public string Placeholder => HasAttachments ? Texts.T(TextKey.AddCaption) : IsReplying ? Texts.T(TextKey.Reply) : Texts.T(TextKey.MessagePlaceholder);
+    public string EditedText => Editing?.Text ?? "";
+    public string ReplySummary => ReplyingTo?.Summary ?? "";
+    public string Placeholder => Texts.T(HasAttachments ? TextKey.AddCaption : IsReplying ? TextKey.Reply : TextKey.MessagePlaceholder);
 
-    public bool HasLink => DraftLink != null;
-    public bool LinkLoading => DraftLink is { Preview: null };
-    public string LinkTitle => DraftLink?.Preview is not LinkItem p ? Texts.T(TextKey.LoadingPreview) : p.Title.Length > 0 ? p.Title : p.Domain;
-    public string LinkDescription => DraftLink?.Preview?.Description ?? "";
-    public bool HasLinkDescription => LinkDescription.Length > 0;
-    public string LinkDomain => DraftLink?.Preview?.Domain ?? "";
-    public string? LinkThumbnail => DraftLink?.Preview?.ThumbPath;
-    public bool HasLinkThumbnail => LinkThumbnail != null;
+    /// <summary>The draft as it is sent. The text box separates lines with \r.</summary>
+    string Text => Draft.ReplaceLineEndings("\n").Trim();
 
-    /// Start from scratch in another chat.
-    public void Open(string? jid)
+    /// <summary>Files and the card share a row, and an edited message keeps its own: only a new text has one.</summary>
+    string? TextWithLink => IsEditing || HasAttachments ? null : Draft;
+
+    public void Refresh()
     {
-        chat = jid;
-        Clear();
+        Link.Refresh();
+        RefreshMentions();
     }
 
-    public void Send()
-    {
-        if (chat == null || !CanSend) return;
-        // The text box separates lines with \r.
-        var text = Draft.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
-        if (Editing is MessageItem message)
-        {
-            if (text.Length > 0 && text != message.Text) core.EditMessage(chat, message.Id, text, [.. mentions]);
-        }
-        else if (HasAttachments)
-        {
-            core.SendFiles(chat, [.. Attachments], text, [.. mentions], ReplyingTo?.Id);
-        }
-        else
-        {
-            var link = core.ComposerLink(chat, text, false)?.Link;
-            core.SendText(chat, text, [.. mentions], ReplyingTo?.Id, dismissedLink == null || link != dismissedLink);
-        }
-        Clear();
-    }
-
-    void Clear()
+    /// <summary>Nothing written, for another chat or the next message.</summary>
+    public void StartOver()
     {
         Editing = null;
         ReplyingTo = null;
         Attachments.Clear();
-        cursor = null;
-        mentions.Clear();
-        dismissedMention = null;
+        Mentions.StartOver();
+        _cursor = null;
         Draft = "";
-        // An empty draft stays empty: nothing above would take the list away.
-        RefreshMentions();
-        dismissedLink = null;
-        RefreshLink();
+        Link.StartOver();
     }
+
+    partial void OnDraftChanged(string value)
+    {
+        RefreshMentions();
+        Link.Typed(TextWithLink);
+    }
+
+    void OnAttachmentsChanged()
+    {
+        Link.Show(TextWithLink);
+        OnPropertyChanged(nameof(HasAttachments));
+        OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(CanRecord));
+        OnPropertyChanged(nameof(Placeholder));
+    }
+
+    // Sending
+
+    public void Send()
+    {
+        if (_openChat.Id is not string chat || !CanSend) return;
+        if (Editing is MessageItem message) SendEdit(chat, message);
+        else if (HasAttachments) _core.SendFiles(chat, [.. Attachments.Select(a => a.Path)], Text, Mentions.Picked, ReplyingTo?.Id);
+        else _core.SendText(chat, Text, Mentions.Picked, ReplyingTo?.Id, Link.IsWantedIn(Text));
+        StartOver();
+    }
+
+    void SendEdit(string chat, MessageItem message)
+    {
+        if (Text.Length > 0 && Text != message.Text) _core.EditMessage(chat, message.Id, Text, Mentions.Picked);
+    }
+
+    public void Attach(IEnumerable<string> paths)
+    {
+        if (_openChat.Id == null || !CanAttach) return;
+        foreach (var file in paths.Where(p => p.Length > 0).Select(p => new Attachment(p)).Except(Attachments).ToArray()) Attachments.Add(file);
+    }
+
+    public void Detach(Attachment file) => Attachments.Remove(file);
+
+    // Editing and replying
 
     public void StartEdit(MessageItem message)
     {
         ReplyingTo = null;
         Editing = message;
         Attachments.Clear();
-        cursor = null;
-        mentions.Clear();
-        mentions.AddRange(message.Mentions);
+        Mentions.StartOver(message.Mentions);
+        _cursor = null;
         Draft = message.Text;
-        RefreshLink();
+        Link.Show(TextWithLink);
     }
 
     public void CancelEdit()
     {
         if (!IsEditing) return;
         Editing = null;
-        mentions.Clear();
+        Mentions.StartOver();
         Draft = "";
     }
 
-    /// Answer a message: keeps whatever is already typed.
+    /// <summary>Answer a message: keeps whatever is already typed.</summary>
     public void StartReply(MessageItem message)
     {
         CancelEdit();
@@ -186,90 +151,29 @@ public sealed partial class ComposerViewModel : ObservableObject
 
     public void CancelReply() => ReplyingTo = null;
 
-    public void Attach(IEnumerable<string> paths)
+    // Mentions
+
+    /// <summary>The user moved the cursor in the box.</summary>
+    public void MoveCursor(int position)
     {
-        if (chat == null || !CanAttach) return;
-        foreach (var path in paths)
-            if (path.Length > 0 && !Attachments.Contains(path)) Attachments.Add(path);
+        if (position == _cursor) return;
+        _cursor = position;
+        RefreshMentions();
     }
 
-    public void RefreshMentions()
-    {
-        var found = chat != null && Draft.Length > 0 ? core.MentionSuggestions(chat, Draft, (uint)CursorInDraft) : null;
-        if (found != null && JustPicked((int)found.Start)) found = null;
-        if (found?.Start != dismissedMention) dismissedMention = null;
-        else found = null;
-        var people = found?.People ?? [];
-        mentionStart = found?.Start ?? 0;
-        if (people.SequenceEqual(Suggestions)) return;
-        // Keep the choice while only pictures change; typing starts again at the first one.
-        var same = people.Select(p => p.Jid).SequenceEqual(Suggestions.Select(p => p.Jid));
-        var selected = same ? SelectedSuggestion : 0;
-        Suggestions = people;
-        SelectedSuggestion = selected;
-        foreach (var person in people)
-            if (person.AvatarPath == null && avatarsRequested.Add(person.AvatarJid)) core.RequestAvatar(person.AvatarJid);
-    }
+    /// <summary>The draft may have changed since the box said where the cursor was. Until it says it, it is at the end.</summary>
+    int CursorInDraft => Math.Min(_cursor ?? Draft.Length, Draft.Length);
 
-    /// Right after picking "Ana" nothing is being typed, though "Ana Maria" would fit too.
-    bool JustPicked(int start)
-    {
-        var typed = Draft[start..CursorInDraft];
-        return mentions.Any(m => typed == $"@{m.Name} ");
-    }
+    void RefreshMentions() => Mentions.Refresh(Draft, CursorInDraft);
 
-    public void MoveSuggestion(int step)
-    {
-        var count = Suggestions.Length;
-        if (count > 0) SelectedSuggestion = (SelectedSuggestion + step + count) % count;
-    }
-
-    public void DismissSuggestions()
-    {
-        dismissedMention = mentionStart;
-        Suggestions = [];
-    }
-
-    /// Put the name of this person, or of the selected one, in place of what was typed after the `@`.
+    /// <summary>Put the name of this person, or of the selected one, in place of what was typed after the `@`.</summary>
     public void Mention(MentionCandidate? person = null)
     {
-        if (!HasSuggestions) return;
-        person ??= Suggestions[Math.Clamp(SelectedSuggestion, 0, Suggestions.Length - 1)];
-        var (start, end) = ((int)mentionStart, CursorInDraft);
-        var tag = $"@{person.Name} ";
-        mentions.Add(new MentionItem(person.Jid, person.Name));
-        cursor = start + tag.Length;
+        var end = CursorInDraft;
+        if (Mentions.Pick(person) is not var (start, tag)) return;
+        var position = start + tag.Length;
+        _cursor = position;
         Draft = string.Concat(Draft.AsSpan(0, start), tag, Draft.AsSpan(end));
-        CursorMoved?.Invoke(start + tag.Length);
-    }
-
-    partial void OnDraftChanged(string value)
-    {
-        RefreshMentions();
-        RefreshLink();
-        typing.Cancel();
-        typing = new();
-        _ = FetchLinkAfterPause(typing.Token);
-    }
-
-    /// Build the preview after a short pause in typing, like WhatsApp, not on every key.
-    async Task FetchLinkAfterPause(CancellationToken cancelled)
-    {
-        try { await Task.Delay(TypingPause, cancelled); }
-        catch (OperationCanceledException) { return; }
-        RefreshLink(fetch: true);
-    }
-
-    public void RefreshLink(bool fetch = false)
-    {
-        var fresh = chat != null && !IsEditing && !HasAttachments ? core.ComposerLink(chat, Draft, fetch) : null;
-        DraftLink = fresh?.Link == dismissedLink ? null : fresh;
-    }
-
-    /// ✕ on the card: send this link without a preview.
-    public void DismissLink()
-    {
-        dismissedLink = DraftLink?.Link;
-        DraftLink = null;
+        CursorMoved?.Invoke(position);
     }
 }

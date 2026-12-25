@@ -3,7 +3,7 @@ using Xat.ViewModels;
 
 namespace Xat;
 
-/// The texts of MainWindow.xaml: `x:Bind` can read a property, but not call `Texts.T` with a key.
+/// <summary>The texts of the views: `x:Bind` can read a property, but not call `Texts.T` with a key.</summary>
 public static class L
 {
     public static string CodeExpired => Texts.T(TextKey.CodeExpired);
@@ -33,4 +33,10 @@ public static class L
     public static string Back => Texts.T(TextKey.Back);
     public static string Version => Texts.T(TextKey.Version);
     public static string LogOut => Texts.T(TextKey.LogOutEllipsis);
+
+    public static string SidebarTip(bool isVisible) => Texts.T(isVisible ? TextKey.HideChats : TextKey.ShowChats) + " (Ctrl+B)";
+    public static string RecordTip(bool isPaused) => Texts.T(isPaused ? TextKey.ContinueRecording : TextKey.PauseAndListen);
+    /// <summary>`chat` is who wrote the message when it does not say it.</summary>
+    public static string ReplyTitle(MessageItem? message, string chat) =>
+        Texts.T(TextKey.ReplyingTo, message is { FromMe: true } ? Texts.T(TextKey.You) : message?.SenderName ?? chat);
 }

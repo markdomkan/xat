@@ -6,25 +6,25 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 
-namespace Xat;
+namespace Xat.Views;
 
-/// The bars of an audio message: solid up to what has been played. Click or drag to seek.
+/// <summary>The bars of an audio message: solid up to what has been played. Click or drag to seek.</summary>
 public sealed partial class Waveform : Canvas
 {
     const double Gap = 2, ThinnestBar = 1.5, ShortestBar = 3, NotPlayed = 0.35;
 
-    double[] levels = [];
-    double progress;
-    Brush? tint;
-    double? dragging;
+    double[] _levels = [];
+    double _progress;
+    Brush? _tint;
+    double? _dragging;
 
-    /// Where the user wants to listen from, from 0 to 1.
+    /// <summary>Where the user wants to listen from, from 0 to 1.</summary>
     public event TypedEventHandler<Waveform, double>? Seek;
 
     public Waveform()
     {
         // Without a background the gaps between the bars don't get the clicks.
-        Background = Ui.Transparent;
+        Background = Theme.Transparent;
         SizeChanged += (_, _) => PlaceBars();
         PointerPressed += OnPointerPressed;
         PointerMoved += OnPointerMoved;
@@ -33,50 +33,50 @@ public sealed partial class Waveform : Canvas
         PointerCaptureLost += (_, _) => Drag(null);
     }
 
-    /// Height of each bar, from 0 to 1.
+    /// <summary>Height of each bar, from 0 to 1.</summary>
     public double[] Levels
     {
-        get => levels;
+        get => _levels;
         set
         {
-            levels = value;
-            while (Children.Count > levels.Length) Children.RemoveAt(Children.Count - 1);
-            while (Children.Count < levels.Length) Children.Add(new Rectangle { Fill = tint });
+            _levels = value;
+            while (Children.Count > _levels.Length) Children.RemoveAt(Children.Count - 1);
+            while (Children.Count < _levels.Length) Children.Add(new Rectangle { Fill = _tint });
             PlaceBars();
             ShowProgress();
         }
     }
 
-    /// How much has been played, from 0 to 1.
+    /// <summary>How much has been played, from 0 to 1.</summary>
     public double Progress
     {
-        get => progress;
+        get => _progress;
         set
         {
-            progress = value;
+            _progress = value;
             ShowProgress();
         }
     }
 
     public Brush? Tint
     {
-        get => tint;
+        get => _tint;
         set
         {
-            tint = value;
-            foreach (var child in Children) ((Rectangle)child).Fill = tint;
+            _tint = value;
+            foreach (var child in Children) ((Rectangle)child).Fill = _tint;
         }
     }
 
     void PlaceBars()
     {
-        if (levels.Length == 0 || ActualWidth == 0) return;
-        var width = Math.Max((ActualWidth - (levels.Length - 1) * Gap) / levels.Length, ThinnestBar);
-        for (var i = 0; i < levels.Length; i++)
+        if (_levels.Length == 0 || ActualWidth == 0) return;
+        var width = Math.Max((ActualWidth - (_levels.Length - 1) * Gap) / _levels.Length, ThinnestBar);
+        for (var i = 0; i < _levels.Length; i++)
         {
             var bar = (Rectangle)Children[i];
             bar.Width = width;
-            bar.Height = Math.Max(ActualHeight * levels[i], ShortestBar);
+            bar.Height = Math.Max(ActualHeight * _levels[i], ShortestBar);
             bar.RadiusX = bar.RadiusY = width / 2;
             SetLeft(bar, i * (width + Gap));
             SetTop(bar, (ActualHeight - bar.Height) / 2);
@@ -85,13 +85,13 @@ public sealed partial class Waveform : Canvas
 
     void ShowProgress()
     {
-        var shown = dragging ?? progress;
+        var shown = _dragging ?? _progress;
         for (var i = 0; i < Children.Count; i++) Children[i].Opacity = (i + 0.5) / Children.Count <= shown ? 1 : NotPlayed;
     }
 
     void Drag(double? to)
     {
-        dragging = to;
+        _dragging = to;
         ShowProgress();
     }
 
@@ -107,12 +107,12 @@ public sealed partial class Waveform : Canvas
 
     void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (dragging != null) Drag(FractionAt(e));
+        if (_dragging != null) Drag(FractionAt(e));
     }
 
     void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (dragging == null) return;
+        if (_dragging == null) return;
         var to = FractionAt(e);
         Drag(null);
         ReleasePointerCapture(e.Pointer);

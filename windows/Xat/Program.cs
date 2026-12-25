@@ -1,15 +1,15 @@
 using System;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using Velopack;
+using Xat.Platform;
 
 namespace Xat;
 
-/// Same start as the Main that WinUI generates, with Velopack before it.
+/// <summary>Same start as the Main that WinUI generates, with Velopack before it.</summary>
 static class Program
 {
     [STAThread]
@@ -25,7 +25,7 @@ static class Program
         if (!first.IsCurrent)
         {
             // Only one Xat: show the window of the one that runs, and leave.
-            AllowSetForegroundWindow(first.ProcessId);
+            Win32.AllowSetForegroundWindow(first.ProcessId);
             var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
             Task.Run(() => first.RedirectActivationToAsync(activation).AsTask()).Wait();
             return;
@@ -37,7 +37,4 @@ static class Program
             new App();
         });
     }
-
-    [DllImport("user32.dll")]
-    static extern bool AllowSetForegroundWindow(uint processId);
 }

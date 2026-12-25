@@ -8,9 +8,9 @@ using static Xat.Tests.Sample;
 namespace Xat.Tests;
 
 [TestClass]
-public class RowTests
+public class MessageRowTests
 {
-    static MessageRow Row(MediaItem media) => new(Message("a", "", media: media), false, false);
+    static MessageRow Row(MediaItem media) => new(Message("a", "") with { Media = media }, false, false);
 
     [TestMethod]
     [DataRow(1600u, 800u, 320.0, 160.0)]
@@ -20,20 +20,20 @@ public class RowTests
     [DataRow(0u, 0u, 300.0, 220.0)]
     public void PhotosFitTheBubble(uint width, uint height, double shownWidth, double shownHeight)
     {
-        var row = Row(Media(MediaType.Image, width, height));
+        var row = Row(Media(MediaType.Image) with { Width = width, Height = height });
         Assert.AreEqual((shownWidth, shownHeight), (row.VisualWidth, row.VisualHeight));
     }
 
     [TestMethod]
     public void MentionsStandApartInTheText()
     {
-        var mentions = new[] { new MentionItem("1@lid", "Ana"), new MentionItem("2@lid", "Ana Puig") };
+        var mentions = new[] { new MentionItem("ana-1", "Ana"), new MentionItem("ana-2", "Ana Puig") };
         var row = new MessageRow(Message("a", "hi @Ana Puig and @Ana!") with { Mentions = mentions }, false, true);
         CollectionAssert.AreEqual(
             new[] { ("hi ", false), ("@Ana Puig", true), (" and ", false), ("@Ana", true), ("!", false) },
             row.TextParts.ToArray());
-        Assert.IsTrue(row.Shows(row.Item with { Mentions = [.. mentions] }));
-        Assert.IsFalse(row.Shows(row.Item with { Mentions = [] }));
+        Assert.IsTrue(row.Item.LooksLike(row.Item with { Mentions = [.. mentions] }));
+        Assert.IsFalse(row.Item.LooksLike(row.Item with { Mentions = [] }));
     }
 
     [TestMethod]
@@ -60,7 +60,7 @@ public class RowTests
         var levels = new byte[64];
         levels[0] = 50;
         levels[63] = 25;
-        var bars = Row(Media(MediaType.Voice, waveform: levels)).WaveformBars;
+        var bars = Row(Media(MediaType.Voice) with { Waveform = levels }).Bars;
         Assert.HasCount(36, bars);
         // The loudest level fills the height, and silence is still visible.
         Assert.AreEqual((1.0, 0.12, 0.5), (bars[0], bars[1], bars[35]));
@@ -69,7 +69,7 @@ public class RowTests
     [TestMethod]
     public void AShortWaveformFillsAllTheBars()
     {
-        var bars = Row(Media(MediaType.Voice, waveform: [100, 50])).WaveformBars;
+        var bars = Row(Media(MediaType.Voice) with { Waveform = [100, 50] }).Bars;
         Assert.HasCount(36, bars);
         Assert.AreEqual((1.0, 1.0, 0.5, 0.5), (bars[0], bars[17], bars[18], bars[35]));
     }
@@ -77,11 +77,11 @@ public class RowTests
     [TestMethod]
     public void AnUnknownWaveformHasStableBars()
     {
-        var bars = Row(Media(MediaType.Voice)).WaveformBars;
+        var bars = Row(Media(MediaType.Voice)).Bars;
         Assert.HasCount(36, bars);
         Assert.IsTrue(bars.All(b => b is > 0 and < 0.5));
-        CollectionAssert.AreEqual(bars, Row(Media(MediaType.Voice)).WaveformBars);
-        Assert.IsEmpty(Row(Media(MediaType.Image)).WaveformBars);
+        CollectionAssert.AreEqual(bars, Row(Media(MediaType.Voice)).Bars);
+        Assert.IsEmpty(Row(Media(MediaType.Image)).Bars);
     }
 
     [TestMethod]
@@ -97,29 +97,22 @@ public class RowTests
     [TestMethod]
     public void ADeletedMessageShowsNothingElse()
     {
-        var row = new MessageRow(Message("a", "secret", deleted: true, media: Media(MediaType.Image)), false, false);
+        var row = new MessageRow(Message("a", "secret") with { Deleted = true, Media = Media(MediaType.Image) }, false, false);
         Assert.AreEqual("This message was deleted", row.Text);
-        Assert.IsFalse(row.IsVisual || row.CanReply);
+        Assert.IsFalse(row.IsVisual);
     }
 
     [TestMethod]
     public void ReactionsShowTheirNumberIfThereAreSeveral()
     {
         ReactionItem[] reactions = [new("👍", true, ["You", "Ana"]), new("🙏", false, ["Pol"])];
-        var row = new MessageRow(Message("a", reactions: reactions), false, true);
+        var row = new MessageRow(Message("a") with { Reactions = reactions }, false, true);
         Assert.AreEqual("👍 2  🙏", row.ReactionsText);
         Assert.IsTrue(row.HasMyReaction && row.IsMyReaction("👍"));
         Assert.IsFalse(row.IsMyReaction("🙏"));
 
         string[] many = ["1", "2", "3", "4", "5", "6"];
-        row = new MessageRow(Message("a", reactions: [.. many.Select(e => new ReactionItem(e, false, ["Pol"]))]), false, true);
+        row = new MessageRow(Message("a") with { Reactions = [.. many.Select(e => new ReactionItem(e, false, ["Pol"]))] }, false, true);
         Assert.AreEqual("1  2  3  4  5  …", row.ReactionsText);
     }
-
-    [TestMethod]
-    [DataRow(0ul, "")]
-    [DataRow(900ul, "900 B")]
-    [DataRow(2048ul, "2 KB")]
-    [DataRow(5ul * 1024 * 1024, "5 MB")]
-    public void SizesAreReadable(ulong bytes, string shown) => Assert.AreEqual(shown, Format.Size(bytes));
 }
