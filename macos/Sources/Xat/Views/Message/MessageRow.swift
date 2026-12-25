@@ -47,11 +47,12 @@ struct MessageRow: View {
                     .overlay(alignment: innerEdge) { if !message.hasBubble { reactButton } }
             }
             if message.hasBubble {
-                MessageBubble(message: message, hasTail: grouping.isLast)
-                    // Before the frame, which is wider than the bubble when the text is short.
-                    .overlay(alignment: innerEdge) { reactButton }
-                    .frame(maxWidth: 480, alignment: message.fromMe ? .trailing : .leading)
-                    .fixedSize(horizontal: false, vertical: true)
+                BubbleWidth(isTrailing: message.fromMe) {
+                    MessageBubble(message: message, hasTail: grouping.isLast)
+                        // Inside the layout, which is wider than the bubble when the text is short.
+                        .overlay(alignment: innerEdge) { reactButton }
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
             if !message.reactions.isEmpty {
                 ReactionsBadge(message: message)
@@ -61,6 +62,8 @@ struct MessageRow: View {
         }
         .contextMenu { menu }
         .slides(by: swipe)
+        // Or the row would offer the message only half of its width, and the free side the other half.
+        .layoutPriority(1)
     }
 
     private var menu: some View {
