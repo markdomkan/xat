@@ -8,7 +8,7 @@
   <UserControl.Resources>
     <DataTemplate x:Key="ChangeTemplate" x:DataType="core:ChangeItem">
       <StackPanel Spacing="2">
-        <TextBlock Text="{x:Bind Subject}" Visibility="{x:Bind local:L.HasText(Subject)}" TextWrapping="Wrap"
+        <TextBlock Text="{x:Bind Subject}" Visibility="{x:Bind local:L.ShownWithText(Subject)}" TextWrapping="Wrap"
                    Style="{StaticResource BodyStrongTextBlockStyle}" />
         <TextBlock Text="{x:Bind Detail}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
       </StackPanel>
@@ -26,7 +26,7 @@
     <DataTemplate x:Key="ReleaseTemplate" x:DataType="core:ReleaseItem">
       <StackPanel Spacing="12">
         <TextBlock Text="{x:Bind local:L.VersionNumber(Version)}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        <TextBlock Text="{x:Bind Summary}" Visibility="{x:Bind local:L.HasText(Summary)}" TextWrapping="Wrap" />
+        <TextBlock Text="{x:Bind Summary}" Visibility="{x:Bind local:L.ShownWithText(Summary)}" TextWrapping="Wrap" />
         <ItemsRepeater ItemsSource="{x:Bind Sections}" ItemTemplate="{StaticResource SectionTemplate}">
           <ItemsRepeater.Layout>
             <StackLayout Spacing="12" />
