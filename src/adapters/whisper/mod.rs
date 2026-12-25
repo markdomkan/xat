@@ -1,26 +1,19 @@
 //! Speech to text with Whisper, on this computer. Its model is downloaded the first time.
 
+mod model;
+
+use self::model::Model;
 use super::audio;
 use super::storage::data_dir;
 use crate::application::ports::{Transcriber, TranscriptionError, TranscriptionStep};
-use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 /// What Whisper listens to.
 const RATE: u32 = 16_000;
 /// It refuses audios shorter than this many samples, so silence is added to them.
 const SHORTEST: usize = RATE as usize * 11 / 10;
-
-struct Model {
-    name: &'static str,
-    url: &'static str,
-    bytes: u64,
-    sha256: &'static str,
-}
 
 /// The best one for Catalan, Spanish and English in the measures of #116.
 const TURBO: Model = Model {
@@ -38,13 +31,15 @@ pub struct Whisper {
 
 /// `None` if this computer is too old for it.
 pub fn transcriber() -> Option<Arc<dyn Transcriber>> {
+    if !can_run() {
+        return None;
+    }
     whisper_rs::install_logging_hooks();
-    let whisper = Whisper {
+    Some(Arc::new(Whisper {
         // Not of an account: logging out leaves it here.
         folder: data_dir().join("models"),
         busy: Mutex::default(),
-    };
-    can_run().then(|| Arc::new(whisper) as Arc<dyn Transcriber>)
+    }))
 }
 
 /// The instructions that whisper.cpp is built with. Processors have had them since about 2013.
@@ -83,15 +78,22 @@ impl Whisper {
         audio: &str,
         progress: &dyn Fn(TranscriptionStep),
     ) -> anyhow::Result<String> {
-        if !TURBO.is_in(&self.folder) {
-            TURBO.download(&self.folder, |percent| {
-                progress(TranscriptionStep::Downloading { percent })
-            })?;
-            progress(TranscriptionStep::Writing);
-        }
+        self.get_ready(progress)?;
         let mut samples = audio::mono_samples(audio, RATE)?;
         samples.resize(samples.len().max(SHORTEST), 0.0);
         write_down(&self.folder.join(TURBO.name), &samples)
+    }
+
+    /// Download the model if it is not here yet.
+    fn get_ready(&self, progress: &dyn Fn(TranscriptionStep)) -> anyhow::Result<()> {
+        if TURBO.is_in(&self.folder) {
+            return Ok(());
+        }
+        TURBO.download(&self.folder, |percent| {
+            progress(TranscriptionStep::Downloading { percent })
+        })?;
+        progress(TranscriptionStep::Writing);
+        Ok(())
     }
 }
 
@@ -122,98 +124,11 @@ fn threads() -> i32 {
     (all / 2).clamp(1, 8) as i32
 }
 
-impl Model {
-    /// It only gets its name once it is complete and checked.
-    fn is_in(&self, folder: &Path) -> bool {
-        folder.join(self.name).exists()
-    }
-
-    fn download(&self, folder: &Path, progress: impl Fn(u8)) -> anyhow::Result<()> {
-        std::fs::create_dir_all(folder)?;
-        let part = folder.join(format!("{}.part", self.name));
-        let done = self
-            .fetch(&part, progress)
-            .and_then(|()| Ok(std::fs::rename(&part, folder.join(self.name))?));
-        if done.is_err() {
-            let _ = std::fs::remove_file(&part);
-        }
-        done
-    }
-
-    fn fetch(&self, part: &Path, progress: impl Fn(u8)) -> anyhow::Result<()> {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
-            .timeout_recv_body(Some(Duration::from_secs(2 * 3600)))
-            .build()
-            .into();
-        let body = agent.get(self.url).call()?.into_body();
-        let mut body = body.into_reader().take(self.bytes);
-        let mut file = std::fs::File::create(part)?;
-        let mut hash = Sha256::new();
-        let (mut chunk, mut read, mut shown) = (vec![0; 64 * 1024], 0, None);
-        loop {
-            let n = body.read(&mut chunk)?;
-            if n == 0 {
-                break;
-            }
-            file.write_all(&chunk[..n])?;
-            hash.update(&chunk[..n]);
-            read += n as u64;
-            let percent = (read * 100 / self.bytes) as u8;
-            if shown.replace(percent) != Some(percent) {
-                progress(percent);
-            }
-        }
-        file.sync_all()?;
-        let hash: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-        anyhow::ensure!(hash == self.sha256, "the model did not arrive complete");
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::TcpListener;
 
-    /// A model that a server of this computer gives once.
-    fn model(sha256: &'static str) -> Model {
-        let server = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/", server.local_addr().unwrap());
-        std::thread::spawn(move || {
-            let (mut client, _) = server.accept().unwrap();
-            let _ = client.read(&mut [0; 1024]);
-            let _ = client.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello");
-        });
-        Model {
-            name: "model.bin",
-            url: url.leak(),
-            bytes: 5,
-            sha256,
-        }
-    }
-
-    #[test]
-    fn a_model_is_kept_once_it_is_complete() {
-        let folder = tempfile::tempdir().unwrap();
-        let model = model("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
-        let shown = Mutex::new(vec![]);
-        let progress = |percent| shown.lock().unwrap().push(percent);
-        model.download(folder.path(), progress).unwrap();
-        assert!(model.is_in(folder.path()));
-        assert_eq!(shown.lock().unwrap().last(), Some(&100));
-    }
-
-    #[test]
-    fn a_damaged_model_is_not_kept() {
-        let folder = tempfile::tempdir().unwrap();
-        let model = model("another");
-        assert!(model.download(folder.path(), |_| {}).is_err());
-        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
-    }
-
-    /// `XAT_WHISPER_AUDIO=voice.ogg cargo test --release -- --ignored --nocapture writes_down`
+    /// `XAT_WHISPER_AUDIO=voice.ogg cargo test -- --ignored --nocapture writes_down`
     #[test]
     #[ignore = "downloads the model and needs an audio"]
     fn writes_down_an_audio() {

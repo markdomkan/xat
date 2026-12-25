@@ -195,6 +195,10 @@ impl Media {
     pub fn is_picture(&self) -> bool {
         matches!(self.kind, MediaKind::Image | MediaKind::Sticker)
     }
+
+    pub fn is_audio(&self) -> bool {
+        matches!(self.kind, MediaKind::Voice | MediaKind::Audio)
+    }
 }
 
 /// What to show for media without a text.

@@ -8,7 +8,7 @@ use crate::adapters::player::AudioPlayer;
 use crate::adapters::simulated;
 use crate::adapters::storage::Folder;
 use crate::adapters::web::WebPreviews;
-use crate::adapters::{audio, whatsapp};
+use crate::adapters::{self, audio, whatsapp};
 use crate::application::accounts::{self, Account};
 use crate::application::commands::{Command, Context, Notify};
 use crate::application::history;
@@ -493,16 +493,6 @@ fn step_text(step: TranscriptionStep) -> String {
     }
 }
 
-#[cfg(not(all(windows, target_arch = "aarch64")))]
-fn transcriber() -> Option<Arc<dyn Transcriber>> {
-    crate::adapters::whisper::transcriber()
-}
-
-#[cfg(all(windows, target_arch = "aarch64"))]
-fn transcriber() -> Option<Arc<dyn Transcriber>> {
-    None
-}
-
 fn whatsapp() -> Setup {
     let folder = whatsapp::folder();
     let chats = ChatsDb::new(folder.file("chats-whatsapp.db"), folder.file("chats.json"));
@@ -558,7 +548,7 @@ fn encode_mentions(
 impl WaCore {
     fn start(notify: Notify, setups: Vec<Setup>) -> Arc<Self> {
         let player = Arc::new(AudioPlayer::start(notify.clone()));
-        let transcriber = transcriber();
+        let transcriber = adapters::transcriber();
         let start = |setup: Setup| {
             let state = Arc::new(Mutex::new(setup.state));
             keep_saved(state.clone());
@@ -760,7 +750,7 @@ impl WaCore {
                         height: md.height,
                         seconds: md.seconds,
                         thumb_path: md.thumb.clone(),
-                        waveform: if matches!(md.kind, MediaKind::Voice | MediaKind::Audio) {
+                        waveform: if md.is_audio() {
                             self.waveform(&m.id, md)
                         } else {
                             Vec::new()
