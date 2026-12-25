@@ -1,0 +1,105 @@
+# Temporary: builds the complete apps and takes pictures of the news screen. Removed before merging.
+name: tmp-news
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      # The invented channel in a release build, and the version whose notes are already written.
+      - shell: pwsh
+        run: |
+          foreach ($file in "src/adapters/mod.rs", "src/ffi/setup.rs") {
+            (Get-Content $file) | Where-Object { $_.Trim() -ne '#[cfg(debug_assertions)]' } | Set-Content $file
+          }
+          (Get-Content Cargo.toml) -replace '^version = "0\.7\.0"', 'version = "0.6.0"' | Set-Content Cargo.toml
+      - run: ./windows/build.ps1 -Arch x64 -Jobs 0
+      - shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $env:XAT_SIMULATED = "attachments"
+          $env:XAT_DATA_DIR = "$env:RUNNER_TEMP\xat"
+          New-Item -ItemType Directory -Force $env:XAT_DATA_DIR | Out-Null
+          Set-Content "$env:XAT_DATA_DIR\seen-version" "0.5.0"
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $full = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($full).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $small = New-Object System.Drawing.Bitmap $full, 1024, ([int](1024 * $b.Height / $b.Width))
+            $small.Save("$env:RUNNER_TEMP\$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            "SHOT $name " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\$name.jpg"))
+          }
+          function Start-Xat { $p = Start-Process dist\Xat-x64\Xat.exe -PassThru; Start-Sleep 25; $p }
+          $p = Start-Xat
+          Shot news
+          (New-Object -ComObject WScript.Shell).AppActivate($p.Id)
+          Start-Sleep 2
+          [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
+          Start-Sleep 3
+          Shot after-esc
+          "SEEN " + (Get-Content "$env:XAT_DATA_DIR\seen-version")
+          Stop-Process -Id $p.Id
+          Start-Sleep 3
+          $p = Start-Xat
+          Shot restarted
+          Stop-Process -Id $p.Id
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable
+      - run: ./macos/build.sh --no-install
+      - run: ./macos/build-core.sh --debug
+      - run: |
+          cat > macos/Tests/XatTests/NewsShot.swift <<'SWIFT'
+          import AppKit
+          import SwiftUI
+          import Testing
+
+          @testable import Xat
+          @testable import XatCore
+
+          @MainActor
+          struct NewsShot {
+              @Test func shot() throws {
+                  setLanguage(locale: "ca")
+                  let core = FakeCore()
+                  core.releases = [
+                      ReleaseItem(
+                          version: "0.6.0", summary: "Xat ahora habla tu idioma y permite mencionar a la gente en los grupos.",
+                          sections: [
+                              NewsSectionItem(
+                                  title: "Nuevo",
+                                  changes: [
+                                      ChangeItem(subject: "Menciones", detail: "en un grupo, escribe @ y elige a quién etiquetar."),
+                                      ChangeItem(subject: "Idiomas", detail: "Xat está en catalán, castellano e inglés, según el idioma del sistema."),
+                                  ]),
+                              NewsSectionItem(
+                                  title: "Arreglado",
+                                  changes: [ChangeItem(subject: "", detail: "Una reacción que llegaba antes que su mensaje ya no se pierde.")]),
+                          ])
+                  ]
+                  let model = AppModel(core: core) { _ in }
+                  let view = NSHostingView(
+                      rootView: NewsView().environment(model).tint(.brand).background(Color(nsColor: .windowBackgroundColor)))
+                  view.frame = NSRect(x: 0, y: 0, width: 480, height: 520)
+                  let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+                  window.appearance = NSAppearance(named: .aqua)
+                  window.contentView = view
+                  RunLoop.main.run(until: Date().addingTimeInterval(1))
+                  let image = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+                  view.cacheDisplay(in: view.bounds, to: image)
+                  let jpeg = image.representation(using: .jpeg, properties: [.compressionFactor: 0.7])!
+                  print("SHOT mac " + jpeg.base64EncodedString())
+              }
+          }
+          SWIFT
+          cd macos && swift test --filter NewsShot
