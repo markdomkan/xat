@@ -30,6 +30,9 @@ struct DocumentRow: View {
     let style: BubbleStyle
     let open: () -> Void
 
+    /// Its button would otherwise go to the far end of a wide conversation.
+    private static let widest: CGFloat = 456
+
     private var isDownloaded: Bool { media.localPath != nil }
 
     var body: some View {
@@ -53,5 +56,6 @@ struct DocumentRow: View {
                 .help(isDownloaded ? t(.open) : t(.download))
             }
         }
+        .frame(maxWidth: Self.widest)
     }
 }

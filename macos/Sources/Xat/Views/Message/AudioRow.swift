@@ -32,7 +32,6 @@ struct AudioRow: View {
                     .foregroundStyle(style.text)
                     .opacity(media.transcript == nil ? 0.7 : 1)
                     .textSelection(.enabled)
-                    .frame(maxWidth: 270, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -58,6 +58,16 @@ struct MediaViewTests {
         let text = String(repeating: "one word after another ", count: 20)
         let plain = mediaSize(media(.voice), offered: 600)
         let written = mediaSize(media(.voice) { $0.transcript = text }, offered: 600)
-        #expect(written.height > plain.height + 60 && written.width <= 300)
+        #expect(written.height > plain.height + 60 && written.width <= 600)
+    }
+
+    @Test func theTextOfAnAudioUsesTheRoomBesideIt() {
+        let text = String(repeating: "one word after another ", count: 20)
+        let written = media(.voice) { $0.transcript = text }
+        #expect(mediaSize(written, offered: 1200).height < mediaSize(written, offered: 300).height - 60)
+    }
+
+    @Test func aDocumentDoesNotStretchAcrossAWideConversation() {
+        #expect(mediaSize(media(.document), offered: 1200).width <= 456)
     }
 }

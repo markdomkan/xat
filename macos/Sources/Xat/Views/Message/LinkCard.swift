@@ -8,6 +8,9 @@ struct LinkCard: View {
     let link: LinkItem
     let style: BubbleStyle
 
+    /// A wider card would only cut more of its banner.
+    private static let widest: CGFloat = 468
+
     var body: some View {
         Button {
             if let url = URL(string: link.url) { NSWorkspace.shared.open(url) }
@@ -29,7 +32,7 @@ struct LinkCard: View {
             }
             .padding(8)
         }
-        .frame(idealWidth: 300, alignment: .leading)
+        .frame(idealWidth: 300, maxWidth: Self.widest, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .background(style.card)
         .clipShape(.rect(cornerRadius: 10, style: .continuous))
