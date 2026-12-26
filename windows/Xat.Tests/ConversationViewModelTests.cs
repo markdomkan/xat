@@ -13,7 +13,7 @@ public class ConversationViewModelTests
     readonly FakeCore _core = new();
     readonly MainViewModel _model;
 
-    public ConversationViewModelTests() => _model = new(_core, new PlainRows(), new FakeNotifier(), _ => { });
+    public ConversationViewModelTests() => _model = new(_core, new PlainRows(), new FakeNotifier(), new FakeUpdates(), _ => { });
 
     [TestMethod]
     public void OnlyTheMessagesThatChangedGetANewRow()

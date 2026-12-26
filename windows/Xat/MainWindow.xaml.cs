@@ -29,7 +29,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         var listener = new ChangeListener(DispatcherQueue);
-        Model = new MainViewModel(new Core(listener), new StyledRows(), _notifier, DefaultApp.Open);
+        Model = new MainViewModel(new Core(listener), new StyledRows(), _notifier, _updates, DefaultApp.Open);
         InitializeComponent();
         Pairing.Model = Model.Account;
         Settings.Model = Model;
@@ -81,7 +81,8 @@ public sealed partial class MainWindow : Window
     void ConnectUpdates()
     {
         ChatSidebar.RestartRequested += RestartToUpdate;
-        _updates.Ready += version => DispatcherQueue.TryEnqueue(() => ChatSidebar.ShowUpdate(version));
+        Settings.RestartRequested += RestartToUpdate;
+        _updates.Ready += version => DispatcherQueue.TryEnqueue(() => Model.Updates.ShowReady(version));
         _updates.Start();
     }
 

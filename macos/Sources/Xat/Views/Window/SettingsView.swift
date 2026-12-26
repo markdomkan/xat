@@ -10,6 +10,9 @@ struct SettingsView: View {
         Form {
             Section {
                 LabeledContent(t(.version), value: model.version)
+                if let updater = Updates.controller {
+                    Button(t(.checkForUpdates)) { updater.checkForUpdates(nil) }
+                }
             }
             Section {
                 Button(t(.logOutEllipsis), role: .destructive) { confirmsLogOut = true }

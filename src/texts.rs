@@ -250,6 +250,9 @@ texts! {
     ChatMenu => "Chat", "Chat", "Xat";
     ReplyToLast => "Reply to Last Message", "Responder al último mensaje", "Respon a l'últim missatge";
     CheckForUpdates => "Check for Updates…", "Buscar actualizaciones…", "Cerca actualitzacions…";
+    CheckingForUpdates => "Checking for updates…", "Buscando actualizaciones…", "Cercant actualitzacions…";
+    UpToDate => "Xat is up to date.", "Xat está actualizado.", "El Xat està actualitzat.";
+    UpdateCheckFailed => "Could not check for updates. Try again later.", "No se han podido buscar actualizaciones. Inténtalo más tarde.", "No s'han pogut cercar actualitzacions. Torna-ho a provar més tard.";
     UpdateReady => "Xat {} is ready to install.", "Xat {} está listo para instalarse.", "Xat {} està a punt per instal·lar-se.";
     Restart => "Restart", "Reiniciar", "Reinicia";
 }
