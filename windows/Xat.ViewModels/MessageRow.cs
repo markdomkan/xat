@@ -6,8 +6,9 @@ using uniffi.xat_core;
 namespace Xat.ViewModels;
 
 /// <summary>
-/// A message in the conversation. It never changes, except for the playback progress: a message
-/// that changed gets a new row.
+/// A message in the conversation. It only changes in place for the playback progress and for how
+/// far its transcript is, which change many times: a message that changed in anything else gets a
+/// new row. Drawing a row again makes the whole list flash.
 /// </summary>
 public class MessageRow(MessageItem item, bool isFirstOfDay, bool isGroup) : ObservableObject
 {
@@ -17,7 +18,7 @@ public class MessageRow(MessageItem item, bool isFirstOfDay, bool isGroup) : Obs
     /// <summary>How far the audio is; `null` when it is not the one that plays.</summary>
     PlaybackState? _playback;
 
-    public MessageItem Item { get; } = item;
+    public MessageItem Item { get; private set; } = item;
     public bool IsFirstOfDay { get; } = isFirstOfDay;
     public string Id => Item.Id;
     public bool CanReply => Item.CanReply;
@@ -99,6 +100,18 @@ public class MessageRow(MessageItem item, bool isFirstOfDay, bool isGroup) : Obs
     public string Transcript => Media?.Transcript ?? Media?.Transcribing ?? "";
     public bool HasTranscript => Transcript.Length > 0;
     public string? TranscribeLabel => Media?.Transcribe;
+
+    /// <summary>Whether this row can show `fresh`, updated in place. Otherwise it needs a new one.</summary>
+    public bool TryUpdate(MessageItem fresh)
+    {
+        if (!Item.LooksLike(fresh.WithTranscriptOf(Item))) return false;
+        var shown = Transcript;
+        Item = fresh;
+        if (Transcript == shown) return true;
+        OnPropertyChanged(nameof(Transcript));
+        OnPropertyChanged(nameof(HasTranscript));
+        return true;
+    }
 
     /// <summary>Playback ticks update the row in place instead of rebuilding it.</summary>
     public void UpdatePlayback(PlaybackState playback)

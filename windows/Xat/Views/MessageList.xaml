@@ -102,7 +102,7 @@
                     </StackPanel>
                   </Grid>
 
-                  <TextBlock Visibility="{x:Bind HasTranscript}" Text="{x:Bind Transcript}" TextWrapping="Wrap" HorizontalAlignment="Left"
+                  <TextBlock Visibility="{x:Bind HasTranscript, Mode=OneWay}" Text="{x:Bind Transcript, Mode=OneWay}" TextWrapping="Wrap" HorizontalAlignment="Left"
                              Foreground="{x:Bind TextBrush}" />
 
                   <!-- Document -->

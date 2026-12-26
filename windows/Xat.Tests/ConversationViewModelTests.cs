@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -45,6 +46,30 @@ public class ConversationViewModelTests
         _core.MessageList = [With("Ana", "Pol")];
         _model.Refresh();
         Assert.AreEqual("👍 2", _model.Conversation.Messages[0].ReactionsText);
+    }
+
+    [TestMethod]
+    public void TheProgressOfATranscriptKeepsTheRow()
+    {
+        static MessageItem Audio(string? transcribing, string? transcript = null) =>
+            Message("a", "") with { Media = Media(MediaType.Voice) with { Waveform = [1, 2], Transcribing = transcribing, Transcript = transcript } };
+        _core.MessageList = [Audio(null)];
+        _model.Select(Ana);
+        var row = _model.Conversation.Messages[0];
+        var changes = 0;
+        _model.Conversation.Messages.CollectionChanged += (_, _) => changes++;
+        var redrawn = new List<string?>();
+        row.PropertyChanged += (_, e) => redrawn.Add(e.PropertyName);
+        foreach (var fresh in new[] { Audio("1 %"), Audio("2 %"), Audio(null, "Hello") })
+        {
+            _core.MessageList = [fresh];
+            _model.Refresh();
+            Assert.AreEqual(fresh.Media!.Transcribing ?? fresh.Media.Transcript, row.Transcript);
+        }
+        Assert.AreEqual(0, changes);
+        CollectionAssert.Contains(redrawn, nameof(MessageRow.Transcript));
+        CollectionAssert.Contains(redrawn, nameof(MessageRow.HasTranscript));
+        Assert.AreEqual("Hello", row.TextToCopy);
     }
 
     [TestMethod]
