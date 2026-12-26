@@ -11,6 +11,9 @@ struct SettingsView: View {
         Form {
             Section {
                 LabeledContent(t(.version), value: model.version)
+                if let updater = Updates.controller {
+                    Button(t(.checkForUpdates)) { updater.checkForUpdates(nil) }
+                }
             }
             LanguageSection(language: language)
             Section {

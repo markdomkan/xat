@@ -15,6 +15,7 @@ public static class L
     public static string LinkStepScan => "3. " + Texts.T(TextKey.LinkStepScan);
     public static string Search => Texts.T(TextKey.Search);
     public static string Restart => Texts.T(TextKey.Restart);
+    public static string CheckForUpdates => Texts.T(TextKey.CheckForUpdates);
     public static string SelectChat => Texts.T(TextKey.SelectChat);
     public static string ShowOriginal => Texts.T(TextKey.ShowOriginal);
     public static string AskingPhone => Texts.T(TextKey.AskingPhone);

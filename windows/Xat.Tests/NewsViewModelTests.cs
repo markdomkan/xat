@@ -11,7 +11,7 @@ public class NewsViewModelTests
     public void TheNewsTakeThePlaceOfTheChatsUntilTheyAreDismissed()
     {
         var core = new FakeCore { Releases = [new ReleaseItem("1.2.3", "", [])] };
-        var model = new MainViewModel(core, new PlainRows(), new FakeNotifier(), _ => { });
+        var model = new MainViewModel(core, new PlainRows(), new FakeNotifier(), new FakeUpdates(), _ => { });
         model.Refresh();
         Assert.IsTrue(model.IsNewsVisible);
         Assert.IsFalse(model.IsChatVisible);

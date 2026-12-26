@@ -11,7 +11,7 @@ public sealed partial class MainViewModel : ObservableObject
     readonly INotifier _notifier;
     readonly OpenChat _openChat = new();
 
-    public MainViewModel(ICore core, IRowFactory rows, INotifier notifier, Action<string> openFile)
+    public MainViewModel(ICore core, IRowFactory rows, INotifier notifier, IUpdates updates, Action<string> openFile)
     {
         _core = core;
         _notifier = notifier;
@@ -23,6 +23,7 @@ public sealed partial class MainViewModel : ObservableObject
         Files = new FilesViewModel(core, _openChat, openFile);
         Player = new PlayerViewModel(core, _openChat);
         Voice = new VoiceViewModel(core, _openChat, Toast);
+        Updates = new UpdatesViewModel(updates);
         News = new NewsViewModel(core);
         Version = core.Version();
         Account.PropertyChanged += (_, e) =>
@@ -43,6 +44,7 @@ public sealed partial class MainViewModel : ObservableObject
     public PlayerViewModel Player { get; }
     public VoiceViewModel Voice { get; }
     public ToastViewModel Toast { get; }
+    public UpdatesViewModel Updates { get; }
     public NewsViewModel News { get; }
     public string Version { get; }
 

@@ -24,7 +24,7 @@
     <StackPanel Grid.Row="1" Spacing="8">
       <InfoBar IsClosable="False" IsOpen="{x:Bind Model.Account.HasStatusMessage, Mode=OneWay}" Message="{x:Bind Model.Account.StatusMessage, Mode=OneWay}"
                Severity="{x:Bind local:Theme.StatusSeverity(Model.Account.IsDisconnected), Mode=OneWay}" Margin="4,0" />
-      <InfoBar x:Name="UpdateBar" IsOpen="False" Severity="Success" Margin="4,0">
+      <InfoBar IsOpen="{x:Bind Model.Updates.IsReady, Mode=OneWay}" Message="{x:Bind Model.Updates.ReadyMessage, Mode=OneWay}" Severity="Success" Margin="4,0">
         <InfoBar.ActionButton>
           <Button Content="{x:Bind local:L.Restart}" Click="OnRestart" />
         </InfoBar.ActionButton>

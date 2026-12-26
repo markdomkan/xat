@@ -16,12 +16,20 @@
         </Button>
         <TextBlock Text="{x:Bind local:L.Settings}" Style="{StaticResource TitleTextBlockStyle}" />
       </StackPanel>
-      <Grid Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-        <TextBlock Text="{x:Bind local:L.Version}" />
-        <TextBlock Text="{x:Bind Model.Version}" HorizontalAlignment="Right" IsTextSelectionEnabled="True"
+      <StackPanel Padding="16" Spacing="12" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+        <Grid>
+          <TextBlock Text="{x:Bind local:L.Version}" />
+          <TextBlock Text="{x:Bind Model.Version}" HorizontalAlignment="Right" IsTextSelectionEnabled="True"
+                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+        <TextBlock Text="{x:Bind Model.Updates.Message, Mode=OneWay}" Visibility="{x:Bind Model.Updates.HasMessage, Mode=OneWay}" TextWrapping="Wrap"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-      </Grid>
+        <Button Content="{x:Bind local:L.CheckForUpdates}" Click="OnCheckForUpdates"
+                Visibility="{x:Bind Model.Updates.IsCheckVisible, Mode=OneWay}" IsEnabled="{x:Bind Model.Updates.CanCheck, Mode=OneWay}" />
+        <Button Content="{x:Bind local:L.Restart}" Click="OnRestart" Visibility="{x:Bind Model.Updates.IsReady, Mode=OneWay}"
+                Style="{StaticResource AccentButtonStyle}" />
+      </StackPanel>
       <Grid Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
         <TextBlock Text="{x:Bind local:L.AppLanguage}" VerticalAlignment="Center" />
@@ -31,7 +39,7 @@
       <StackPanel Spacing="8" Visibility="{x:Bind Languages.NeedsRestart, Mode=OneWay}">
         <TextBlock Text="{x:Bind local:L.RestartForLanguage}" TextWrapping="Wrap"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        <Button Content="{x:Bind local:L.Restart}" Click="OnRestart" />
+        <Button Content="{x:Bind local:L.Restart}" Click="OnRestartForLanguage" />
       </StackPanel>
       <Button Content="{x:Bind local:L.LogOut}" Click="OnLogOut" />
     </StackPanel>

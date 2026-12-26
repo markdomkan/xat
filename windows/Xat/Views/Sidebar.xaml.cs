@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using uniffi.xat_core;
 using Xat.ViewModels;
 
 namespace Xat.Views;
@@ -34,13 +33,6 @@ public sealed partial class Sidebar : UserControl
 
     /// <summary>The user wants to install the new version now.</summary>
     public event Action? RestartRequested;
-
-    /// <summary>Say that a new version is ready to install.</summary>
-    public void ShowUpdate(string version)
-    {
-        UpdateBar.Message = Texts.T(TextKey.UpdateReady, version);
-        UpdateBar.IsOpen = true;
-    }
 
     void OnRestart(object sender, RoutedEventArgs e) => RestartRequested?.Invoke();
 
