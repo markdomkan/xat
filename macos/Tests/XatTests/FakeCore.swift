@@ -17,6 +17,7 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
     var voiceError: String?
     var recording = RecordingState(active: false, paused: false, previewing: false, seconds: 0, level: 0)
     var playing = PlaybackState(playingId: nil, paused: false, position: 0, duration: 0)
+    var releases: [ReleaseItem] = []
     var calls: [String] = []
 
     func accounts() -> [AccountItem] { [AccountItem(channel: "channel", status: currentStatus)] }
@@ -39,6 +40,11 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
     }
     func takeToast() -> String? { nil }
     func save() {}
+    func news() -> [ReleaseItem] { releases }
+    func dismissNews() {
+        calls.append("dismiss news")
+        releases = []
+    }
 
     func messageSeen(chat: String, id: String) { calls.append("seen \(id)") }
     func openFile(chat: String, id: String) { calls.append("file \(id)") }

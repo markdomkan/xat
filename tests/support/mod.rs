@@ -4,8 +4,10 @@
 mod adapters;
 mod channel;
 pub mod contract;
+mod news;
 mod people;
 
 pub use adapters::*;
 pub use channel::*;
+pub use news::*;
 pub use people::*;

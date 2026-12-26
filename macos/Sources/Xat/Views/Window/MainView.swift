@@ -18,6 +18,9 @@ struct MainView: View {
             }
         }
         .searchable(text: $chatList.search, placement: .sidebar, prompt: t(.search))
+        .sheet(isPresented: Binding(get: { model.news.hasNews }, set: { if !$0 { model.news.dismiss() } })) {
+            NewsView().tint(.brand)
+        }
         .tint(.brand)
     }
 }
