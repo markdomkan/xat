@@ -36,6 +36,8 @@ public static class L
     public static string Settings => Texts.T(TextKey.Settings);
     public static string Back => Texts.T(TextKey.Back);
     public static string Version => Texts.T(TextKey.Version);
+    public static string AppLanguage => Texts.T(TextKey.AppLanguage);
+    public static string RestartForLanguage => Texts.T(TextKey.RestartForLanguage);
     public static string LogOut => Texts.T(TextKey.LogOutEllipsis);
 
     public static string VersionNumber(string version) => Texts.T(TextKey.VersionNumber, version);

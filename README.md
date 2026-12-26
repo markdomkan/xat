@@ -186,7 +186,7 @@ How to write the code of each language, and what checks it, is in [docs/code-sty
 
 ## Languages
 
-Xat speaks English, Spanish and Catalan, and follows the language of the system: any other one gets English.
+Xat speaks English, Spanish and Catalan. It follows the language of the system (any other one gets English) unless another one is chosen in the settings, which applies when Xat starts again. macOS keeps the choice as the language of the app, the same one that System Settings can set, and Windows in the registry (`HKCU\Software\Xat`).
 
 Every text is in `src/texts.rs`. To add one, write a line there with the three languages (the core does not compile without one of them) and use it:
 
