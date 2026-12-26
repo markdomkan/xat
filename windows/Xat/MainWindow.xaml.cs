@@ -36,6 +36,7 @@ public sealed partial class MainWindow : Window
         Settings.Model = Model;
         Settings.Languages = new LanguageViewModel(new LanguageStore());
         Settings.RestartRequested += Restart;
+        News.Model = Model;
         ChatSidebar.Model = Model;
         Conversation.Model = Model;
         SetUpFrame();

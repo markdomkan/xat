@@ -31,6 +31,11 @@ pub const FEATURES: Features = Features {
     deletion_window: Some(Duration::from_hours(60)),
 };
 
+/// Whether there is a session already, so Xat has been used before on this computer.
+pub fn has_session(folder: &Folder) -> bool {
+    folder.file(session::STORE).exists()
+}
+
 /// It was the first channel, so its files are not in a folder of their own.
 pub fn folder() -> Folder {
     Folder::new(data_dir())

@@ -51,6 +51,7 @@
 
     <views:PairingView x:Name="Pairing" Grid.Row="1" Visibility="{x:Bind Model.Account.IsPairing, Mode=OneWay}" />
     <views:SettingsView x:Name="Settings" Grid.Row="1" Visibility="{x:Bind Model.IsSettingsVisible, Mode=OneWay}" />
+    <views:NewsView x:Name="News" Grid.Row="1" Visibility="{x:Bind Model.IsNewsVisible, Mode=OneWay}" />
 
     <Grid Grid.Row="1" Visibility="{x:Bind Model.IsChatVisible, Mode=OneWay}">
       <Grid.ColumnDefinitions>
