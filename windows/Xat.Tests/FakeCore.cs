@@ -24,6 +24,8 @@ sealed class FakeCore : ICore
     public string Version() => "1.2.3";
     public ReleaseItem[] Releases { get; set; } = [];
     public ReleaseItem[] News() => Releases;
+    public ReleaseItem[] PublishedNews { get; set; } = [];
+    public bool RecallNews() => (Releases = PublishedNews).Length > 0;
     public void DismissNews() => Releases = [];
     public void LogOut(string channel) => Calls.Add($"log out of {channel}");
     public void NewQr(string channel) => Calls.Add($"new qr for {channel}");

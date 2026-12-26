@@ -91,6 +91,14 @@ pub fn unseen(
     notes
 }
 
+/// The notes of `current`, or of the newest version before it that has them.
+pub fn newest_up_to(published: Vec<ReleaseNotes>, current: Version) -> Option<ReleaseNotes> {
+    published
+        .into_iter()
+        .filter(|notes| notes.version <= current)
+        .max_by_key(|notes| notes.version)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,6 +157,21 @@ mod tests {
             notes("hola")
         );
         assert_eq!(release.in_language(Language::Catalan), notes("hello"));
+    }
+
+    #[test]
+    fn notes_read_again_are_of_the_newest_version_that_is_not_newer() {
+        let published = |number: &str| ReleaseNotes {
+            version: version(number),
+            fallback: Notes::default(),
+            translations: Vec::new(),
+        };
+        let newest = |current: &str| {
+            let all = ["0.8.0", "0.7.0", "0.9.0"].map(published).into();
+            newest_up_to(all, version(current)).map(|notes| notes.version)
+        };
+        assert_eq!(newest("0.8.1"), Some(version("0.8.0")));
+        assert_eq!(newest("0.6.0"), None);
     }
 
     #[test]

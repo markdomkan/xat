@@ -11,6 +11,7 @@ struct SettingsView: View {
         Form {
             Section {
                 LabeledContent(t(.version), value: model.version)
+                NewsButton()
                 if let updater = Updates.controller {
                     Button(t(.checkForUpdates)) { updater.checkForUpdates(nil) }
                 }
@@ -28,6 +29,27 @@ struct SettingsView: View {
             Button(t(.logOut), role: .destructive) { model.account.logOut() }
         } message: {
             Text(model.account.logOutWarning)
+        }
+    }
+}
+
+/// The list shows in the main window, so it comes to the front.
+private struct NewsButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button(t(.showNews)) {
+            Task {
+                guard await model.news.recall() else { return }
+                openWindow(id: "main")
+                NSApp.activate()
+            }
+        }
+        // The list is part of the chats, which are not there without an account.
+        .disabled(model.news.isLoading || !model.account.canLogOut)
+        if model.news.hasFailed {
+            Text(t(.newsUnavailable)).foregroundStyle(.secondary)
         }
     }
 }

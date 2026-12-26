@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using uniffi.xat_core;
 
@@ -13,6 +14,21 @@ public sealed partial class NewsViewModel(ICore core) : ObservableObject
     public partial IReadOnlyList<ReleaseItem> Releases { get; private set; } = [];
 
     public bool HasNews => Releases.Count > 0;
+
+    [ObservableProperty]
+    public partial bool CanRecall { get; private set; } = true;
+
+    [ObservableProperty]
+    public partial bool HasFailed { get; private set; }
+
+    /// <summary>Show again the notes of this version.</summary>
+    public async Task RecallAsync()
+    {
+        CanRecall = false;
+        HasFailed = !await Task.Run(core.RecallNews);
+        CanRecall = true;
+        Refresh();
+    }
 
     public void Refresh()
     {

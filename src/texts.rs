@@ -236,6 +236,8 @@ texts! {
     CloseNews => "Continue", "Continuar", "Continua";
 
     // Settings.
+    ShowNews => "What’s New…", "Ver novedades…", "Mostra les novetats…";
+    NewsUnavailable => "Could not load what’s new. Try again later.", "No se han podido cargar las novedades. Inténtalo más tarde.", "No s'han pogut carregar les novetats. Torna-ho a provar més tard.";
     Settings => "Settings", "Ajustes", "Configuració";
     SettingsHint => "Settings (⌘,)", "Ajustes (⌘,)", "Configuració (⌘,)";
     Back => "Back (Esc)", "Atrás (Esc)", "Enrere (Esc)";

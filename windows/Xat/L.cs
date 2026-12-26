@@ -33,6 +33,8 @@ public static class L
     public static string React => Texts.T(TextKey.React);
     public static string WhatsNew => Texts.T(TextKey.WhatsNew);
     public static string CloseNews => Texts.T(TextKey.CloseNews);
+    public static string ShowNews => Texts.T(TextKey.ShowNews);
+    public static string NewsUnavailable => Texts.T(TextKey.NewsUnavailable);
     public static string Settings => Texts.T(TextKey.Settings);
     public static string Back => Texts.T(TextKey.Back);
     public static string Version => Texts.T(TextKey.Version);

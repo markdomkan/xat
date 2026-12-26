@@ -25,6 +25,8 @@ public sealed partial class SettingsView : UserControl
 
     async void OnCheckForUpdates(object sender, RoutedEventArgs e) => await Model.Updates.CheckAsync();
 
+    async void OnShowNews(object sender, RoutedEventArgs e) => await Model.News.RecallAsync();
+
     void OnRestart(object sender, RoutedEventArgs e) => RestartRequested?.Invoke();
 
     void OnRestartForLanguage(object sender, RoutedEventArgs e) => LanguageRestartRequested?.Invoke();

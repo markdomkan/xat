@@ -31,7 +31,7 @@ Pushing a tag builds both apps, with the **Build** workflow. The tag decides wha
 
 `version` in `Cargo.toml` is the version of both apps. Raise it before you tag: a version tag must have the same number. Installed apps look for new versions in GitHub Releases: Sparkle on macOS, [Velopack](https://velopack.io) on Windows.
 
-After an update, Xat shows once what is new: the notes of every release since the version it had, in the language of the app. It reads them from the text of each release, the only place where they are written, so write it after publishing:
+After an update, Xat shows once what is new: the notes of every release since the version it had, in the language of the app. The settings can show again those of the installed version. It reads them from the text of each release, the only place where they are written, so write it after publishing:
 
 ```markdown
 A one-sentence summary.
@@ -102,7 +102,7 @@ flowchart LR
     state[state<br/>what the apps show]
   end
   ffi --> accounts & mentions & notes
-  ffi --> news[News<br/>what is new after an update]
+  ffi --> news[News<br/>what is new in each version]
   accounts --> commands & state
   commands --> messages & reactions & reads & presence & history & media & previews & transcription
 
@@ -173,7 +173,7 @@ Dotted lines mean "implements".
 
 - `src/domain`: chats, messages and people, and their rules. It depends on nothing else.
 - `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports`. A channel only has to send text; each other feature (reactions, edits, files…) is a trait it may implement.
-- `src/news`: what is new after an update. It is about Xat and not about chats, so it is apart from the three above.
+- `src/news`: what is new, after an update or from the settings. It is about Xat and not about chats, so it is apart from the three above.
 - `src/adapters`: the real implementations. Only `adapters/whatsapp` knows the protocol.
 - `src/ffi.rs` and `src/ffi`: what the apps see, exported with UniFFI. They name nothing of a channel. The apps pull snapshots, and the core calls `on_change` when something changed.
 - `macos/Sources/Xat`: `Models` (state, one for each part of the window, tested), `Views` (SwiftUI) and `Support` (what talks to macOS). `XatCore` holds the generated bindings.

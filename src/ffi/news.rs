@@ -67,6 +67,12 @@ impl Core {
             .collect()
     }
 
+    /// Show the notes of this version again. Blocking: it asks the network. False when they
+    /// cannot be read.
+    pub fn recall_news(&self) -> bool {
+        self.news.recall()
+    }
+
     pub fn dismiss_news(&self) {
         self.news.dismiss();
     }

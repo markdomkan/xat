@@ -18,6 +18,20 @@ final class NewsModel {
         releases = core.news()
     }
 
+    private(set) var isLoading = false
+    private(set) var hasFailed = false
+
+    /// Show again the notes of this version. Returns whether there are any to show.
+    func recall() async -> Bool {
+        isLoading = true
+        let core = core
+        let found = await Task.detached { core.recallNews() }.value
+        isLoading = false
+        hasFailed = !found
+        refresh()
+        return found
+    }
+
     func dismiss() {
         core.dismissNews()
         refresh()
