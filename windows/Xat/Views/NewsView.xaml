@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl x:Class="Xat.Views.NewsView"
+             KeyDown="OnKeyDown"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Xat"
+             xmlns:core="using:uniffi.xat_core">
+
+  <UserControl.Resources>
+    <DataTemplate x:Key="ChangeTemplate" x:DataType="core:ChangeItem">
+      <StackPanel Spacing="2">
+        <TextBlock Text="{x:Bind Subject}" Visibility="{x:Bind local:L.ShownWithText(Subject)}" TextWrapping="Wrap"
+                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+        <TextBlock Text="{x:Bind Detail}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="SectionTemplate" x:DataType="core:NewsSectionItem">
+      <StackPanel Spacing="10">
+        <TextBlock Text="{x:Bind Title}" Style="{StaticResource SubtitleTextBlockStyle}" />
+        <ItemsRepeater ItemsSource="{x:Bind Changes}" ItemTemplate="{StaticResource ChangeTemplate}">
+          <ItemsRepeater.Layout>
+            <StackLayout Spacing="10" />
+          </ItemsRepeater.Layout>
+        </ItemsRepeater>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="ReleaseTemplate" x:DataType="core:ReleaseItem">
+      <StackPanel Spacing="12">
+        <TextBlock Text="{x:Bind local:L.VersionNumber(Version)}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <TextBlock Text="{x:Bind Summary}" Visibility="{x:Bind local:L.ShownWithText(Summary)}" TextWrapping="Wrap" />
+        <ItemsRepeater ItemsSource="{x:Bind Sections}" ItemTemplate="{StaticResource SectionTemplate}">
+          <ItemsRepeater.Layout>
+            <StackLayout Spacing="12" />
+          </ItemsRepeater.Layout>
+        </ItemsRepeater>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <!-- The button stays in view, with the focus, so Enter and Esc close the news without scrolling to it. -->
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <ScrollViewer>
+      <StackPanel Width="480" Spacing="24" Padding="0,24" HorizontalAlignment="Center">
+        <TextBlock Text="{x:Bind local:L.WhatsNew}" Style="{StaticResource TitleTextBlockStyle}" />
+        <ItemsRepeater ItemsSource="{x:Bind Model.News.Releases, Mode=OneWay}" ItemTemplate="{StaticResource ReleaseTemplate}">
+          <ItemsRepeater.Layout>
+            <StackLayout Spacing="24" />
+          </ItemsRepeater.Layout>
+        </ItemsRepeater>
+      </StackPanel>
+    </ScrollViewer>
+    <Button x:Name="Close" Grid.Row="1" Content="{x:Bind local:L.CloseNews}" Click="{x:Bind Model.News.Dismiss}" HorizontalAlignment="Center"
+            Margin="0,16" Style="{StaticResource AccentButtonStyle}" />
+  </Grid>
+</UserControl>

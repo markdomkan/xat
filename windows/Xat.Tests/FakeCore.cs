@@ -22,6 +22,9 @@ sealed class FakeCore : ICore
 
     public AccountItem[] Accounts() => [new(Sample.Channel, CurrentStatus)];
     public string Version() => "1.2.3";
+    public ReleaseItem[] Releases { get; set; } = [];
+    public ReleaseItem[] News() => Releases;
+    public void DismissNews() => Releases = [];
     public void LogOut(string channel) => Calls.Add($"log out of {channel}");
     public void NewQr(string channel) => Calls.Add($"new qr for {channel}");
     public ChatItem[] Chats(string query) => [.. ChatList.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];

@@ -1,11 +1,13 @@
 # Xat
 
-A lightweight native WhatsApp client. The core is Rust ([whatsapp-rust](https://github.com/jlucaso1/whatsapp-rust)), exposed through UniFFI to native front-ends:
+A native chat app for macOS and Windows, made to support several channels. WhatsApp is the first one, and for now the only one.
+
+The core is Rust, exposed through UniFFI to native front-ends:
 
 - `macos/`: SwiftUI app.
 - `windows/`: WinUI app.
 
-> ⚠️ Unofficial client using the reverse-engineered WhatsApp Web multi-device protocol.
+> ⚠️ The WhatsApp channel is unofficial: it uses [whatsapp-rust](https://github.com/jlucaso1/whatsapp-rust), built on the reverse-engineered WhatsApp Web multi-device protocol.
 > This may violate Meta's Terms of Service and could get the number suspended.
 
 ## Build & run
@@ -28,6 +30,40 @@ Pushing a tag builds both apps, with the **Build** workflow. The tag decides wha
 | Any other, such as `test-installer` | Nothing is published. The files stay in that run of the workflow. |
 
 `version` in `Cargo.toml` is the version of both apps. Raise it before you tag: a version tag must have the same number. Installed apps look for new versions in GitHub Releases: Sparkle on macOS, [Velopack](https://velopack.io) on Windows.
+
+After an update, Xat shows once what is new: the notes of every release since the version it had, in the language of the app. It reads them from the text of each release, the only place where they are written, so write it after publishing:
+
+```markdown
+Resumen en una frase.
+
+### Nuevo
+
+- **Tema:** qué cambia (#12).
+
+### Cómo instalarla
+
+- Lo que no se enseña dentro de Xat.
+
+<details>
+<summary>Català</summary>
+
+Resum en una frase.
+
+### Novetats
+
+- **Tema:** què canvia (#12).
+
+</details>
+
+<details>
+<summary>English</summary>
+
+...
+
+</details>
+```
+
+A language that is not written gets the Spanish one. Until there is at least one change written that way, Xat shows nothing and looks again the next time it starts.
 
 macOS only accepts updates signed with our Sparkle key. To set it up once, on the Mac:
 
@@ -66,6 +102,7 @@ flowchart LR
     state[state<br/>what the apps show]
   end
   ffi --> accounts & mentions & notes
+  ffi --> news[News<br/>what is new after an update]
   accounts --> commands & state
   commands --> messages & reactions & reads & presence & history & media & previews & transcription
 
@@ -121,7 +158,7 @@ flowchart LR
   classDef incomings fill:#fcc2d7,stroke:#c2255c,color:#40091f
   classDef domains fill:#ffec99,stroke:#f08c00,color:#3a2a00,stroke-width:3px
   class mac,win,ffi apps
-  class accounts,commands,messages,reactions,reads,presence,history,media,previews,transcription,mentions,notes,state usecases
+  class accounts,commands,messages,reactions,reads,presence,history,media,previews,transcription,mentions,notes,state,news usecases
   class channel,optional,files,player,microphone,transcriber,links,repo ports
   class whatsapp,simulated,disk,sound,web,whisper,sqlite adapters
   class incoming,notifications incomings
@@ -136,6 +173,7 @@ Dotted lines mean "implements".
 
 - `src/domain`: chats, messages and people, and their rules. It depends on nothing else.
 - `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports`. A channel only has to send text; each other feature (reactions, edits, files…) is a trait it may implement.
+- `src/news`: what is new after an update. It is about Xat and not about chats, so it is apart from the three above.
 - `src/adapters`: the real implementations. Only `adapters/whatsapp` knows the protocol.
 - `src/ffi.rs` and `src/ffi`: what the apps see, exported with UniFFI. They name nothing of a channel. The apps pull snapshots, and the core calls `on_change` when something changed.
 - `macos/Sources/Xat`: `Models` (state, one for each part of the window, tested), `Views` (SwiftUI) and `Support` (what talks to macOS). `XatCore` holds the generated bindings.
@@ -193,6 +231,7 @@ The rules are in `.editorconfig`, `.swift-format`, `[lints]` in `Cargo.toml`, `s
 
 Stored in the OS data dir (`~/Library/Application Support/xat` on macOS, `%APPDATA%\xat` on Windows):
 
+- `seen-version` — the last version whose news were seen.
 - `whatsapp.db` — session keys (SQLite). Anyone with this file can impersonate this linked device; keep it private.
 - `chats-whatsapp.db` — cached chats and messages (last 500 per chat). Version 0.6.0 and older used `chats.json`, which is imported the first time and left as it was.
 
@@ -222,6 +261,7 @@ Log out in Settings to delete the session, the chats and the files from this fol
 - Replies, edits and deletions.
 - Emoji reactions: add, change or remove yours, and see who reacted. They show the ones made on other devices too.
 - The header of a 1:1 chat shows when the other person is online, while Xat is in front. WhatsApp hides it from whoever hides their own.
+- After an update, a list of what is new.
 - Settings (⌘, on macOS, at the bottom of the chat list on Windows): the version of Xat, and log out.
 - The chat list can be hidden to give the conversation the whole window (on Windows, the button in the title bar or Ctrl+B).
 - Notifications of new messages while Xat is not in front, except for muted chats.
