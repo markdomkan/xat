@@ -8,7 +8,7 @@ namespace Xat.ViewModels;
 /// <summary>
 /// A message in the conversation. It only changes in place for the playback progress and for how
 /// far its transcript is, which change many times: a message that changed in anything else gets a
-/// new row. Drawing a row again makes the whole list flash.
+/// new row. A row that is drawn again flickers.
 /// </summary>
 public class MessageRow(MessageItem item, bool isFirstOfDay, bool isGroup) : ObservableObject
 {
