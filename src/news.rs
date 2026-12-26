@@ -5,7 +5,7 @@ mod notes;
 mod releases;
 mod seen_file;
 
-pub use notes::{Change, NewsSection, Notes, ReleaseNotes, Version, unseen};
+pub use notes::{Change, NewsSection, Notes, ReleaseNotes, Version, newest_up_to, unseen};
 pub use releases::GitHubReleases;
 pub use seen_file::SeenVersionFile;
 
@@ -80,6 +80,26 @@ impl News {
         }
     }
 
+    /// Bring back the notes of this version to read them again, or those of the one before while
+    /// its own are not published, and say whether there are any. Blocking.
+    pub fn recall(&self) -> bool {
+        let Some(current) = self.current else {
+            return false;
+        };
+        match self.published.fetch() {
+            Ok(published) => {
+                let notes = newest_up_to(published, current);
+                let found = notes.is_some();
+                *self.pending.lock().unwrap() = notes.into_iter().collect();
+                found
+            }
+            Err(e) => {
+                log::info!("no notes to read again: {e}");
+                false
+            }
+        }
+    }
+
     pub fn pending(&self) -> Vec<ReleaseNotes> {
         self.pending.lock().unwrap().clone()
     }
@@ -87,11 +107,12 @@ impl News {
     /// The user has seen them.
     pub fn dismiss(&self) {
         let mut pending = self.pending.lock().unwrap();
-        if let Some(current) = self.current
-            && !pending.is_empty()
-        {
+        // The newest on screen: notes read again can be older than this version.
+        if let Some(newest) = pending.first().map(|notes| notes.version) {
             pending.clear();
-            self.seen.write(current);
+            if self.seen.read().is_none_or(|seen| seen < newest) {
+                self.seen.write(newest);
+            }
         }
     }
 }
@@ -134,6 +155,32 @@ mod tests {
     #[test]
     fn who_updates_from_a_version_without_news_is_told() {
         assert!(run(FakeNotes::of(&["0.8.0"]), None, true).news.check());
+    }
+
+    #[test]
+    fn seen_notes_can_be_read_again() {
+        let run = run(FakeNotes::of(&["0.7.0", "0.8.0"]), Some("0.8.0"), true);
+        assert!(run.news.recall());
+        assert_eq!(run.news.pending()[0].version.to_string(), "0.8.0");
+        run.news.dismiss();
+        assert!(run.news.pending().is_empty());
+    }
+
+    #[test]
+    fn reading_older_notes_leaves_the_new_ones_unseen() {
+        let run = run(FakeNotes::of(&["0.7.0"]), Some("0.6.0"), true);
+        assert!(run.news.recall());
+        run.news.dismiss();
+        assert_eq!(run.seen.written(), Version::parse("0.7.0"));
+    }
+
+    #[test]
+    fn there_is_nothing_to_read_again_without_a_connection() {
+        assert!(
+            !run(FakeNotes::unreachable(), Some("0.8.0"), true)
+                .news
+                .recall()
+        );
     }
 
     #[test]

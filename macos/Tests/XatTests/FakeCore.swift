@@ -41,6 +41,11 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
     func takeToast() -> String? { nil }
     func save() {}
     func news() -> [ReleaseItem] { releases }
+    var publishedNews: [ReleaseItem] = []
+    func recallNews() -> Bool {
+        releases = publishedNews
+        return !releases.isEmpty
+    }
     func dismissNews() {
         calls.append("dismiss news")
         releases = []

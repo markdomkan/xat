@@ -23,6 +23,9 @@
           <TextBlock Text="{x:Bind Model.Version}" HorizontalAlignment="Right" IsTextSelectionEnabled="True"
                      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
+        <Button Content="{x:Bind local:L.ShowNews}" Click="OnShowNews" IsEnabled="{x:Bind Model.News.CanRecall, Mode=OneWay}" />
+        <TextBlock Text="{x:Bind local:L.NewsUnavailable}" Visibility="{x:Bind Model.News.HasFailed, Mode=OneWay}" TextWrapping="Wrap"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <TextBlock Text="{x:Bind Model.Updates.Message, Mode=OneWay}" Visibility="{x:Bind Model.Updates.HasMessage, Mode=OneWay}" TextWrapping="Wrap"
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <Button Content="{x:Bind local:L.CheckForUpdates}" Click="OnCheckForUpdates"
