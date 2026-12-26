@@ -1,7 +1,7 @@
 using System;
 using Microsoft.UI.Xaml;
-using Microsoft.Windows.Globalization;
 using Microsoft.Windows.AppLifecycle;
+using Microsoft.Windows.Globalization;
 using Xat.Platform;
 using Xat.ViewModels;
 
