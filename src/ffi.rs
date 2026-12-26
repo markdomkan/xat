@@ -8,6 +8,7 @@ mod composer;
 mod links;
 mod media;
 mod messages;
+mod news;
 mod notifications;
 mod playback;
 mod reactions;
@@ -18,6 +19,7 @@ use crate::application::accounts::{Account, Accounts};
 use crate::application::commands::Notify;
 use crate::application::ports::{Player, Transcriber};
 use crate::application::voice_notes::VoiceNotes;
+use crate::news::News;
 use std::sync::Arc;
 
 #[uniffi::export(callback_interface)]
@@ -35,6 +37,7 @@ pub struct Core {
     player: Arc<dyn Player>,
     voice: VoiceNotes,
     notify: Notify,
+    news: Arc<News>,
 }
 
 impl Core {
@@ -51,7 +54,11 @@ impl Core {
         let _ = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"))
             .try_init();
         let listener: Arc<dyn CoreListener> = Arc::from(listener);
-        setup::start(Arc::new(move || listener.on_change()), setup::chosen())
+        let notify: Notify = Arc::new(move || listener.on_change());
+        // Before the accounts start: they create the files that say Xat has been used.
+        let news = Arc::new(setup::news());
+        setup::look_for_news(news.clone(), notify.clone());
+        setup::start(notify, setup::chosen(), news)
     }
 
     /// Version of Xat, the same in both apps.
@@ -79,7 +86,9 @@ mod tests {
     use crate::application::ports::Features;
     use crate::application::{AppState, Status};
     use crate::domain::{MediaKind, Message, Quote, person_color};
-    use crate::testing::{ANA, BERTA, GROUP, ME, message, quote, reaction, state};
+    use crate::testing::{
+        ANA, BERTA, FakeNotes, FakeSeenVersion, GROUP, ME, message, quote, reaction, state,
+    };
     use std::time::Duration;
 
     /// Two channels with the same people in them.
@@ -90,9 +99,15 @@ mod tests {
             folder: Folder::new(dir.path().join(channel)),
             ..simulated()
         };
-        let core = start(Arc::new(|| {}), vec![setup("one"), setup("two")]);
+        let core = start(Arc::new(|| {}), vec![setup("one"), setup("two")], no_news());
         until(|| core.chats(String::new()).len() == 4);
         (dir, core)
+    }
+
+    fn no_news() -> Arc<News> {
+        let notes = Arc::new(FakeNotes::unreachable());
+        let seen = Arc::new(FakeSeenVersion::new(None));
+        Arc::new(News::new(notes, seen, "1.0.0", false))
     }
 
     fn until(done: impl Fn() -> bool) {
@@ -122,7 +137,7 @@ mod tests {
                 features,
                 ..simulated()
             };
-            let core = start(Arc::new(|| {}), vec![setup]);
+            let core = start(Arc::new(|| {}), vec![setup], no_news());
             let ana = "simulated/ana".to_string();
             until(|| core.messages(ana.clone()).len() == 1);
             core.send_text(ana.clone(), "hi".into(), vec![], None, false);

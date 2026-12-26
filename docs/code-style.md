@@ -22,7 +22,7 @@ Enforced by: `scripts/complexity.py`, with [lizard](https://github.com/terryyin/
 
 ### Layers
 
-`src/domain` uses nothing else of Xat, `src/application` uses only the domain, and `src/adapters` uses both. Only `src/ffi` knows the application and the adapters. The three can use `src/texts.rs`: what a chat shows is text, and it has to be in the language of the user. The inside uses only libraries that do not touch the outside, and the list is in the rule.
+`src/domain` uses nothing else of Xat, `src/application` uses only the domain, and `src/adapters` uses both. Only `src/ffi` knows the application and the adapters. The three can use `src/texts.rs`: what a chat shows is text, and it has to be in the language of the user. `src/news`, what Xat tells about itself, is apart: it uses only `src/texts.rs`, and only `src/ffi` uses it. The inside uses only libraries that do not touch the outside, and the list is in the rule.
 
 **Why**: another channel, or another database, is a new adapter and nothing more.
 

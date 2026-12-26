@@ -24,12 +24,15 @@ public sealed partial class MainViewModel : ObservableObject
         Player = new PlayerViewModel(core, _openChat);
         Voice = new VoiceViewModel(core, _openChat, Toast);
         Updates = new UpdatesViewModel(updates);
+        News = new NewsViewModel(core);
         Version = core.Version();
         Account.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName != nameof(Account.IsReady)) return;
-            OnPropertyChanged(nameof(IsChatVisible));
-            OnPropertyChanged(nameof(IsSettingsVisible));
+            if (e.PropertyName == nameof(Account.IsReady)) NotifyWhatIsVisible();
+        };
+        News.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(News.HasNews)) NotifyWhatIsVisible();
         };
     }
 
@@ -42,6 +45,7 @@ public sealed partial class MainViewModel : ObservableObject
     public VoiceViewModel Voice { get; }
     public ToastViewModel Toast { get; }
     public UpdatesViewModel Updates { get; }
+    public NewsViewModel News { get; }
     public string Version { get; }
 
     /// <summary>The settings take the place of the chats.</summary>
@@ -53,8 +57,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsSidebarVisible { get; private set; } = true;
 
-    public bool IsChatVisible => Account.IsReady && !IsSettingsOpen;
-    public bool IsSettingsVisible => Account.IsReady && IsSettingsOpen;
+    public bool IsChatVisible => Account.IsReady && !News.HasNews && !IsSettingsOpen;
+    public bool IsSettingsVisible => Account.IsReady && !News.HasNews && IsSettingsOpen;
+    public bool IsNewsVisible => Account.IsReady && News.HasNews;
 
     /// <summary>The open chat.</summary>
     public string? Selected => _openChat.Id;
@@ -75,8 +80,16 @@ public sealed partial class MainViewModel : ObservableObject
         Composer.TakesFiles = Conversation.CanAttach;
         Composer.Refresh();
         Voice.Refresh();
+        News.Refresh();
         Notify(_core.TakeNotifications());
         if (_core.TakeToast() is string text) Toast.Show(text);
+    }
+
+    void NotifyWhatIsVisible()
+    {
+        OnPropertyChanged(nameof(IsChatVisible));
+        OnPropertyChanged(nameof(IsSettingsVisible));
+        OnPropertyChanged(nameof(IsNewsVisible));
     }
 
     void Notify(NotificationChanges changes)

@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using uniffi.xat_core;
 using Xat.ViewModels;
 
@@ -30,11 +31,16 @@ public static class L
     public static string Listen => Texts.T(TextKey.Listen);
     public static string SendVoice => Texts.T(TextKey.SendVoice);
     public static string React => Texts.T(TextKey.React);
+    public static string WhatsNew => Texts.T(TextKey.WhatsNew);
+    public static string CloseNews => Texts.T(TextKey.CloseNews);
     public static string Settings => Texts.T(TextKey.Settings);
     public static string Back => Texts.T(TextKey.Back);
     public static string Version => Texts.T(TextKey.Version);
     public static string LogOut => Texts.T(TextKey.LogOutEllipsis);
 
+    public static string VersionNumber(string version) => Texts.T(TextKey.VersionNumber, version);
+    /// <summary>A function in a template cannot give a `bool` to `Visibility`: its code does not compile.</summary>
+    public static Visibility ShownWithText(string text) => text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public static string SidebarTip(bool isVisible) => Texts.T(isVisible ? TextKey.HideChats : TextKey.ShowChats) + " (Ctrl+B)";
     public static string RecordTip(bool isPaused) => Texts.T(isPaused ? TextKey.ContinueRecording : TextKey.PauseAndListen);
     /// <summary>`chat` is who wrote the message when it does not say it.</summary>

@@ -11,7 +11,7 @@ struct Layer {
     libraries: Option<&'static [&'static str]>,
 }
 
-const LAYERS: [Layer; 3] = [
+const LAYERS: [Layer; 4] = [
     Layer {
         folder: "src/domain",
         uses: &["domain", "texts"],
@@ -27,8 +27,14 @@ const LAYERS: [Layer; 3] = [
         uses: &["adapters", "application", "domain", "texts"],
         libraries: None,
     },
+    // What Xat tells about itself, apart from the chats.
+    Layer {
+        folder: "src/news",
+        uses: &["news", "texts"],
+        libraries: None,
+    },
 ];
-const PARTS: [&str; 5] = ["adapters", "application", "domain", "ffi", "texts"];
+const PARTS: [&str; 6] = ["adapters", "application", "domain", "ffi", "news", "texts"];
 
 /// The names of the libraries of `Cargo.toml`, as the code writes them.
 fn libraries() -> Vec<String> {
@@ -91,7 +97,7 @@ fn each_layer_uses_only_the_ones_inside_it() {
 #[test]
 fn a_stranger_is_found() {
     let libraries = libraries();
-    let [domain, application, adapters] = &LAYERS;
+    let [domain, application, adapters, _] = &LAYERS;
     let of = |layer, line| strangers(&example("a.rs", line), layer, &libraries);
     assert_eq!(
         of(domain, "use crate::application::State;"),
@@ -115,7 +121,7 @@ fn a_stranger_is_found() {
 #[test]
 fn a_neighbour_is_not_a_stranger() {
     let libraries = libraries();
-    let [domain, application, adapters] = &LAYERS;
+    let [domain, application, adapters, _] = &LAYERS;
     let of = |layer, line| strangers(&example("a.rs", line), layer, &libraries);
     assert!(of(domain, "use crate::texts::localized; // not adapters::web").is_empty());
     assert!(

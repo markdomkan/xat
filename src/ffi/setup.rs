@@ -6,7 +6,7 @@ use crate::adapters::chats_db::ChatsDb;
 use crate::adapters::files::DiskFiles;
 #[cfg(debug_assertions)]
 use crate::adapters::simulated;
-use crate::adapters::storage::Folder;
+use crate::adapters::storage::{Folder, data_dir};
 use crate::adapters::web::WebPreviews;
 use crate::adapters::{self, whatsapp};
 use crate::application::accounts::{Account, Accounts};
@@ -15,6 +15,7 @@ use crate::application::ports::Features;
 use crate::application::voice_notes::VoiceNotes;
 use crate::application::waveforms::{CarriedWaveform, Waveforms};
 use crate::application::{AppState, keep_saved};
+use crate::news::{GitHubReleases, News, SeenVersionFile};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -64,8 +65,26 @@ pub fn simulated() -> Setup {
     }
 }
 
+pub fn news() -> News {
+    News::new(
+        Arc::new(GitHubReleases),
+        Arc::new(SeenVersionFile(data_dir().join("seen-version"))),
+        env!("CARGO_PKG_VERSION"),
+        whatsapp::has_session(&whatsapp::folder()),
+    )
+}
+
+/// In the background: it asks the network.
+pub fn look_for_news(news: Arc<News>, notify: Notify) {
+    std::thread::spawn(move || {
+        if news.check() {
+            notify();
+        }
+    });
+}
+
 /// `notify` is called whenever something changes.
-pub fn start(notify: Notify, setups: Vec<Setup>) -> Arc<Core> {
+pub fn start(notify: Notify, setups: Vec<Setup>, news: Arc<News>) -> Arc<Core> {
     let player = Arc::new(AudioPlayer::start(notify.clone()));
     let transcriber = adapters::transcriber();
     let start = |setup: Setup| {
@@ -91,5 +110,6 @@ pub fn start(notify: Notify, setups: Vec<Setup>) -> Arc<Core> {
         transcriber,
         player,
         notify,
+        news,
     })
 }

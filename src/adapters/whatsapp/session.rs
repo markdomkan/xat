@@ -25,7 +25,7 @@ const ONLINE_EVERY: Duration = Duration::from_secs(10);
 const SHUTDOWN: Duration = Duration::from_secs(5);
 
 /// The protocol store (device keys, sessions). The chats are apart, in `chats_db`.
-const STORE: &str = "whatsapp.db";
+pub(super) const STORE: &str = "whatsapp.db";
 /// What SQLite adds to the name of the files that go with it.
 const STORE_SUFFIXES: [&str; 4] = ["", "-wal", "-shm", "-journal"];
 
