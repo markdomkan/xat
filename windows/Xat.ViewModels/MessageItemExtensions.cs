@@ -17,6 +17,12 @@ static class MessageItemExtensions
         return mine.Equals(other);
     }
 
+    /// <summary>`item`, with what `other` says about writing its audio down.</summary>
+    public static MessageItem WithTranscriptOf(this MessageItem item, MessageItem other) =>
+        item.Media is MediaItem media && other.Media is MediaItem source
+            ? item with { Media = media with { Transcript = source.Transcript, Transcribing = source.Transcribing, Transcribe = source.Transcribe } }
+            : item;
+
     static bool HasSameReactions(ReactionItem[] mine, ReactionItem[] other) =>
         mine.Length == other.Length && mine.Zip(other).All(p => p.First with { Names = p.Second.Names } == p.Second
             && p.First.Names.SequenceEqual(p.Second.Names));

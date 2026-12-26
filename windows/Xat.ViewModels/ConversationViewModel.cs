@@ -40,7 +40,7 @@ public sealed partial class ConversationViewModel(ICore core, IRowFactory rows, 
         KeyedList.Update(Messages, RowsOf(core.Messages(chat), Header.IsGroup), m => m.Id);
     }
 
-    /// <summary>A row for each message: the one it already has, unless what it shows changed.</summary>
+    /// <summary>A row for each message: the one it already has, if that one can show it.</summary>
     MessageRow[] RowsOf(MessageItem[] fresh, bool isGroup)
     {
         var existing = Messages.ToDictionary(m => m.Id);
@@ -48,7 +48,7 @@ public sealed partial class ConversationViewModel(ICore core, IRowFactory rows, 
         for (var i = 0; i < fresh.Length; i++)
         {
             var isFirstOfDay = i == 0 || !Format.IsSameDay(fresh[i - 1].Ts, fresh[i].Ts);
-            var stays = existing.TryGetValue(fresh[i].Id, out var old) && old.IsFirstOfDay == isFirstOfDay && old.Item.LooksLike(fresh[i]);
+            var stays = existing.TryGetValue(fresh[i].Id, out var old) && old.IsFirstOfDay == isFirstOfDay && old.TryUpdate(fresh[i]);
             updated[i] = stays ? old! : rows.Message(fresh[i], isFirstOfDay, isGroup);
         }
         return updated;
