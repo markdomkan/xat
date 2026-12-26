@@ -31,19 +31,19 @@ impl std::fmt::Display for Version {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReleaseNotes {
     pub version: Version,
-    /// Every version is written in this one.
-    pub spanish: Notes,
+    /// For a language they were not written in. Every release has these: in English, or in
+    /// Spanish if it is an old one without it.
+    pub fallback: Notes,
     pub translations: Vec<(Language, Notes)>,
 }
 
 impl ReleaseNotes {
-    /// In Spanish when they were not written in that language.
     pub fn in_language(self, language: Language) -> Notes {
         let translated = self
             .translations
             .into_iter()
             .find(|(written, _)| *written == language);
-        translated.map_or(self.spanish, |(_, notes)| notes)
+        translated.map_or(self.fallback, |(_, notes)| notes)
     }
 }
 
@@ -104,7 +104,7 @@ mod tests {
             .iter()
             .map(|number| ReleaseNotes {
                 version: version(number),
-                spanish: Notes::default(),
+                fallback: Notes::default(),
                 translations: Vec::new(),
             })
             .collect();
@@ -134,21 +134,21 @@ mod tests {
     }
 
     #[test]
-    fn notes_without_a_translation_are_in_spanish() {
+    fn a_language_without_a_translation_gets_the_fallback() {
         let notes = |summary: &str| Notes {
             summary: summary.into(),
             sections: Vec::new(),
         };
         let release = ReleaseNotes {
             version: version("0.8.0"),
-            spanish: notes("hola"),
-            translations: vec![(Language::English, notes("hello"))],
+            fallback: notes("hello"),
+            translations: vec![(Language::Spanish, notes("hola"))],
         };
         assert_eq!(
-            release.clone().in_language(Language::English),
-            notes("hello")
+            release.clone().in_language(Language::Spanish),
+            notes("hola")
         );
-        assert_eq!(release.in_language(Language::Catalan), notes("hola"));
+        assert_eq!(release.in_language(Language::Catalan), notes("hello"));
     }
 
     #[test]

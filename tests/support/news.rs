@@ -9,7 +9,7 @@ impl FakeNotes {
     pub fn of(versions: &[&str]) -> Self {
         let notes = versions.iter().map(|number| ReleaseNotes {
             version: Version::parse(number).unwrap(),
-            spanish: Notes::default(),
+            fallback: Notes::default(),
             translations: Vec::new(),
         });
         Self(Some(notes.collect()))

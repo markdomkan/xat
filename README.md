@@ -34,15 +34,15 @@ Pushing a tag builds both apps, with the **Build** workflow. The tag decides wha
 After an update, Xat shows once what is new: the notes of every release since the version it had, in the language of the app. It reads them from the text of each release, the only place where they are written, so write it after publishing:
 
 ```markdown
-Resumen en una frase.
+A one-sentence summary.
 
-### Nuevo
+### New
 
-- **Tema:** qué cambia (#12).
+- **Topic:** what changes (#12).
 
-### Cómo instalarla
+### How to install
 
-- Lo que no se enseña dentro de Xat.
+- What is not shown inside Xat.
 
 <details>
 <summary>Català</summary>
@@ -56,14 +56,14 @@ Resum en una frase.
 </details>
 
 <details>
-<summary>English</summary>
+<summary>Castellano</summary>
 
 ...
 
 </details>
 ```
 
-A language that is not written gets the Spanish one. Until there is at least one change written that way, Xat shows nothing and looks again the next time it starts.
+The text at the top is in English, and a language that is not written gets it. Releases up to 0.8.0 are in Spanish at the top, with an `English` block: Xat still reads them that way, and uses their English for a language they were not written in. Until there is at least one change written that way, Xat shows nothing and looks again the next time it starts.
 
 macOS only accepts updates signed with our Sparkle key. To set it up once, on the Mac:
 
