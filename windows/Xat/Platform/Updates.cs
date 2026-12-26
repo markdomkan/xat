@@ -16,8 +16,9 @@ sealed class Updates : IUpdates
     static readonly TimeSpan Interval = TimeSpan.FromHours(6);
 
     readonly UpdateManager _manager = new(Source());
-    /// <summary>The user can ask while the periodic check is downloading.</summary>
-    readonly SemaphoreSlim _oneAtATime = new(1);
+    /// <summary>The user can ask while the periodic check is downloading: both get the same search.</summary>
+    readonly Lock _gate = new();
+    Task<string?>? _search;
     VelopackAsset? _ready;
 
     /// <summary>Raised from a background thread with a version that the periodic check downloaded.</summary>
@@ -36,21 +37,22 @@ sealed class Updates : IUpdates
         if (CanUpdate) _ = Task.Run(CheckForever);
     }
 
-    public Task<string?> DownloadNewestAsync() => Task.Run(async () =>
+    public Task<string?> DownloadNewestAsync()
     {
-        await _oneAtATime.WaitAsync();
-        try
+        lock (_gate)
         {
-            if (await _manager.CheckForUpdatesAsync() is not { } update) return null;
-            await _manager.DownloadUpdatesAsync(update);
-            _ready = update.TargetFullRelease;
-            return _ready.Version.ToString();
+            if (_search is not { IsCompleted: false }) _search = Task.Run(Download);
+            return _search;
         }
-        finally
-        {
-            _oneAtATime.Release();
-        }
-    });
+    }
+
+    async Task<string?> Download()
+    {
+        if (await _manager.CheckForUpdatesAsync() is not { } update) return null;
+        await _manager.DownloadUpdatesAsync(update);
+        _ready = update.TargetFullRelease;
+        return _ready.Version.ToString();
+    }
 
     async Task CheckForever()
     {
