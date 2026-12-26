@@ -1,5 +1,6 @@
 using System;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.Globalization;
 using Microsoft.Windows.AppLifecycle;
 using Xat.Platform;
 using Xat.ViewModels;
@@ -20,7 +21,10 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Texts.UseLanguage(new LanguageStore().Read());
+        var language = new LanguageStore().Read();
+        // For the texts of WinUI itself, such as the menu of a text box.
+        if (language is not null) ApplicationLanguages.PrimaryLanguageOverride = language;
+        Texts.UseLanguage(language);
         _window = new MainWindow();
         _window.Activate();
         // The user opened Xat again: Program.cs passes it here, from a background thread.
