@@ -97,6 +97,9 @@ texts! {
     QuitXat => "Quit Xat", "Cerrar Xat", "Tanca Xat";
 
     // Linking the phone and starting.
+    ChooseChannel => "Choose how to get in", "Elige por dónde quieres entrar", "Tria per on vols entrar";
+    ContinueWithChannel => "Continue", "Continuar", "Continua";
+    LinkWithPhone => "Link Xat to your phone with a QR code", "Vincula Xat con tu teléfono con un código QR", "Vincula Xat amb el telèfon amb un codi QR";
     LinkTitle => "Link Xat to your phone", "Vincula Xat con tu teléfono", "Vincula Xat amb el telèfon";
     LinkStepOpen => "Open WhatsApp on your phone", "Abre WhatsApp en tu teléfono", "Obre el WhatsApp al telèfon";
     LinkStepDevices => "Go to Settings → Linked devices → Link a device", "Ve a Ajustes → Dispositivos vinculados → Vincular un dispositivo", "Ves a Configuració → Dispositius vinculats → Vincula un dispositiu";
@@ -106,7 +109,6 @@ texts! {
     NewCode => "Show a new code", "Mostrar un código nuevo", "Mostra un codi nou";
     Starting => "Starting…", "Iniciando…", "Iniciant…";
     LoggedOutTitle => "This device was logged out", "Se ha cerrado la sesión en este dispositivo", "S'ha tancat la sessió en aquest dispositiu";
-    LoggedOutDetail => "Preparing a new code to link it again…", "Preparando un código nuevo para volver a vincularlo…", "S'està preparant un codi nou per tornar-lo a vincular…";
     SyncingChats => "Syncing chats…", "Sincronizando chats…", "Sincronitzant els xats…";
     Reconnecting => "Reconnecting…", "Reconectando…", "Reconnectant…";
     DatabaseError => "Database error: {}", "Error de la base de datos: {}", "Error de la base de dades: {}";

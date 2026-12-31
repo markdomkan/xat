@@ -20,6 +20,10 @@ func message(_ id: String, _ text: String = "hi", change: (inout MessageItem) ->
     return message
 }
 
+func account(_ channel: String = "channel", _ status: CoreStatus = .connected) -> AccountItem {
+    AccountItem(channel: channel, name: channel, color: 0, summary: "", linkSteps: [], status: status)
+}
+
 func chat(_ id: String, unread: UInt32 = 0) -> ChatItem {
     ChatItem(id: id, name: id, preview: "", lastTs: 0, unread: unread, avatarPath: nil, isGroup: false)
 }

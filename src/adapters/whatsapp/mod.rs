@@ -15,13 +15,26 @@ pub use self::media::waveform;
 
 use self::session::End;
 use super::storage::{Folder, data_dir};
+use crate::application::accounts::Profile;
 use crate::application::commands::{Command, Context};
 use crate::application::connection::ConnectionEvent;
 use crate::application::ports::Features;
+use crate::texts::TextKey;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
 pub const NAME: &str = "whatsapp";
+
+pub const PROFILE: Profile = Profile {
+    name: "WhatsApp",
+    color: 0x25_B0_74,
+    summary: TextKey::LinkWithPhone,
+    link_steps: &[
+        TextKey::LinkStepOpen,
+        TextKey::LinkStepDevices,
+        TextKey::LinkStepScan,
+    ],
+};
 
 pub const FEATURES: Features = Features {
     attachments: true,

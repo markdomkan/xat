@@ -8,7 +8,7 @@ namespace Xat.Tests;
 /// <summary>Stands in for the core: answers with what each test sets and writes down what it is asked.</summary>
 sealed class FakeCore : ICore
 {
-    public CoreStatus CurrentStatus = new CoreStatus.Connected();
+    public AccountItem[] AccountList = [Sample.Account()];
     public ChatItem[] ChatList = [];
     public MessageItem[] MessageList = [];
     public DraftLink? DraftLink;
@@ -20,7 +20,7 @@ sealed class FakeCore : ICore
     public PlaybackState Now = new(null, false, 0, 0);
     public readonly List<string> Calls = [];
 
-    public AccountItem[] Accounts() => [new(Sample.Channel, CurrentStatus)];
+    public AccountItem[] Accounts() => AccountList;
     public string Version() => "1.2.3";
     public ReleaseItem[] Releases { get; set; } = [];
     public ReleaseItem[] News() => Releases;

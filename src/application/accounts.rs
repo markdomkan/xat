@@ -5,12 +5,25 @@ use super::commands::{Command, Shared};
 use super::ports::Features;
 use super::waveforms::Waveforms;
 use super::{AppState, history};
+use crate::texts::TextKey;
 use std::sync::MutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
+/// How the apps show a channel to whoever chooses it.
+pub struct Profile {
+    pub name: &'static str,
+    /// `0xRRGGBB`.
+    pub color: u32,
+    /// What it takes to link an account.
+    pub summary: TextKey,
+    /// What to do with the phone, in order, to link an account with the code on screen.
+    pub link_steps: &'static [TextKey],
+}
+
 pub struct Account {
-    /// The name of its channel, without any `/`.
+    /// What tells its channel from the others, without any `/`.
     pub channel: &'static str,
+    pub profile: &'static Profile,
     pub features: Features,
     pub state: Shared,
     pub waveforms: Waveforms,

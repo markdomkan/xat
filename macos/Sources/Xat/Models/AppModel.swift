@@ -6,7 +6,7 @@ import XatCore
 @MainActor
 @Observable
 final class AppModel {
-    let account: AccountModel
+    let accounts: AccountsModel
     let chatList: ChatListModel
     let conversation: ConversationModel
     let files: FilesModel
@@ -37,7 +37,7 @@ final class AppModel {
         version = core.version()
         toast = ToastModel()
         news = NewsModel(core: core)
-        account = AccountModel(core: core)
+        accounts = AccountsModel(core: core)
         chatList = ChatListModel(core: core)
         composer = ComposerModel(core: core, openChat: openChat)
         conversation = ConversationModel(core: core, openChat: openChat, composer: composer, toast: toast)
@@ -59,8 +59,8 @@ final class AppModel {
 
     /// Take from the core what it has now.
     func refresh() {
-        let hasJustConnected = account.refresh()
-        if account.isWaitingToLink { forgetAccount() }
+        let hasJustConnected = accounts.refresh()
+        if accounts.isWaitingToLink { forgetAccount() }
         chatList.refresh()
         if let selected, hasJustConnected || chatList.hasUnread(in: selected) {
             // A chat opened before the connection is opened again, so the core can do what needs the

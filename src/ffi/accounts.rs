@@ -2,7 +2,9 @@
 
 use super::Core;
 use crate::application::Status;
+use crate::application::accounts::Account;
 use crate::application::commands::Command;
+use crate::texts::localized;
 
 #[derive(uniffi::Enum, Clone, PartialEq)]
 pub enum CoreStatus {
@@ -57,19 +59,35 @@ impl From<&Status> for CoreStatus {
 pub struct AccountItem {
     /// Pass it back to link the account or to log out.
     pub channel: String,
+    pub name: String,
+    /// `0xRRGGBB`.
+    pub color: u32,
+    /// What it takes to link an account.
+    pub summary: String,
+    /// What to do with the phone, in order, to link an account with the code on screen.
+    pub link_steps: Vec<String>,
     pub status: CoreStatus,
+}
+
+impl From<&Account> for AccountItem {
+    fn from(account: &Account) -> Self {
+        let profile = account.profile;
+        let steps = profile.link_steps.iter().copied();
+        Self {
+            channel: account.channel.to_string(),
+            name: profile.name.to_string(),
+            color: profile.color,
+            summary: localized(profile.summary),
+            link_steps: steps.map(localized).collect(),
+            status: (&account.state().status).into(),
+        }
+    }
 }
 
 #[uniffi::export]
 impl Core {
     pub fn accounts(&self) -> Vec<AccountItem> {
-        self.accounts
-            .iter()
-            .map(|account| AccountItem {
-                channel: account.channel.to_string(),
-                status: (&account.state().status).into(),
-            })
-            .collect()
+        self.accounts.iter().map(Into::into).collect()
     }
 
     /// Unlink this computer from an account and delete what it keeps of it. Its status goes to

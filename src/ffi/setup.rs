@@ -9,7 +9,7 @@ use crate::adapters::simulated;
 use crate::adapters::storage::{Folder, data_dir};
 use crate::adapters::web::WebPreviews;
 use crate::adapters::{self, whatsapp};
-use crate::application::accounts::{Account, Accounts};
+use crate::application::accounts::{Account, Accounts, Profile};
 use crate::application::commands::{Command, Context, Notify, Tools};
 use crate::application::ports::Features;
 use crate::application::voice_notes::VoiceNotes;
@@ -22,6 +22,7 @@ use tokio::sync::mpsc::UnboundedSender;
 /// What it takes to start an account.
 pub struct Setup {
     pub channel: &'static str,
+    pub profile: &'static Profile,
     pub features: Features,
     pub state: AppState,
     pub folder: Folder,
@@ -43,6 +44,7 @@ fn whatsapp() -> Setup {
     let chats = ChatsDb::new(folder.file("chats-whatsapp.db"), folder.file("chats.json"));
     Setup {
         channel: whatsapp::NAME,
+        profile: &whatsapp::PROFILE,
         features: whatsapp::FEATURES,
         state: AppState::load(Arc::new(chats), &whatsapp::WhatsAppIds),
         folder,
@@ -57,6 +59,7 @@ pub fn simulated() -> Setup {
     state.data.ids = &simulated::SimulatedIds;
     Setup {
         channel: simulated::NAME,
+        profile: &simulated::PROFILE,
         features: simulated::features(),
         state,
         folder: simulated::folder(),
@@ -98,6 +101,7 @@ pub fn start(notify: Notify, setups: Vec<Setup>, news: Arc<News>) -> Arc<Core> {
         };
         Account {
             channel: setup.channel,
+            profile: setup.profile,
             features: setup.features,
             waveforms: Waveforms::new(setup.waveform, Arc::new(FileWaveforms)),
             commands: (setup.connect)(Context::new(state.clone(), tools, notify.clone())),

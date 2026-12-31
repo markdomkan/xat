@@ -19,7 +19,7 @@ Requires stable Rust (`rustup`), CMake, Xcode 26 or later for macOS, and Visual 
 - **macOS**: run `./macos/build.sh`. It builds the Rust core, regenerates the Swift bindings, builds `macos/build/Xat.app` and installs it in `~/Applications` (`--no-install` skips that).
 - **Windows**: run `windows/build.ps1` on Windows (or `./scripts/vm-build.sh` from the Mac to build in the Windows VM).
 
-On first launch, scan the QR code from your phone: WhatsApp → Settings → Linked devices → Link a device.
+On first launch, choose WhatsApp and scan the QR code from your phone: WhatsApp → Settings → Linked devices → Link a device.
 
 ## Releases and updates
 

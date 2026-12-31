@@ -25,7 +25,7 @@
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
       <!-- Outside AppTitleBar: that part only drags the window and gets no clicks. It never takes the focus from the text box. -->
-      <Button Visibility="{x:Bind Model.Account.IsReady, Mode=OneWay}" Click="{x:Bind Model.ToggleSidebar}" AllowFocusOnInteraction="False"
+      <Button Visibility="{x:Bind Model.Accounts.IsReady, Mode=OneWay}" Click="{x:Bind Model.ToggleSidebar}" AllowFocusOnInteraction="False"
               Width="40" Height="32" Margin="8,0,0,0" Padding="0" VerticalAlignment="Center" Style="{StaticResource PlainButtonStyle}"
               AutomationProperties.Name="{x:Bind local:L.SidebarTip(Model.IsSidebarVisible), Mode=OneWay}"
               ToolTipService.ToolTip="{x:Bind local:L.SidebarTip(Model.IsSidebarVisible), Mode=OneWay}">
@@ -42,14 +42,13 @@
       </Grid>
     </Grid>
 
-    <!-- Starting / logged out -->
-    <StackPanel Grid.Row="1" Visibility="{x:Bind Model.Account.IsStarting, Mode=OneWay}" Spacing="16" HorizontalAlignment="Center" VerticalAlignment="Center">
-      <ProgressRing IsActive="{x:Bind Model.Account.IsWorking, Mode=OneWay}" Width="40" Height="40" />
-      <TextBlock Text="{x:Bind Model.Account.StartingTitle, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-      <TextBlock Text="{x:Bind Model.Account.StartingDetail, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+    <StackPanel Grid.Row="1" Visibility="{x:Bind Model.Accounts.IsStarting, Mode=OneWay}" Spacing="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <ProgressRing IsActive="{x:Bind Model.Accounts.IsStarting, Mode=OneWay}" Width="40" Height="40" />
+      <TextBlock Text="{x:Bind local:L.Starting}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
     </StackPanel>
 
-    <views:PairingView x:Name="Pairing" Grid.Row="1" Visibility="{x:Bind Model.Account.IsPairing, Mode=OneWay}" />
+    <views:ChannelChooser x:Name="Chooser" Grid.Row="1" Visibility="{x:Bind Model.Accounts.IsChoosing, Mode=OneWay}" />
+    <views:PairingView x:Name="Pairing" Grid.Row="1" Visibility="{x:Bind Model.Accounts.IsLinking, Mode=OneWay}" />
     <views:SettingsView x:Name="Settings" Grid.Row="1" Visibility="{x:Bind Model.IsSettingsVisible, Mode=OneWay}" />
     <views:NewsView x:Name="News" Grid.Row="1" Visibility="{x:Bind Model.IsNewsVisible, Mode=OneWay}" />
 

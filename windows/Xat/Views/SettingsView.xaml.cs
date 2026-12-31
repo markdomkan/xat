@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using uniffi.xat_core;
@@ -33,15 +34,16 @@ public sealed partial class SettingsView : UserControl
 
     async void OnLogOut(object sender, RoutedEventArgs e)
     {
+        if (Model.Accounts.Linked.FirstOrDefault() is not { } account) return;
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
             Title = Texts.T(TextKey.LogOutTitle),
-            Content = Model.Account.LogOutWarning,
+            Content = account.LogOutWarning,
             PrimaryButtonText = Texts.T(TextKey.LogOut),
             CloseButtonText = Texts.T(TextKey.Cancel),
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Model.Account.LogOut();
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Model.Accounts.LogOut(account);
     }
 }

@@ -16,7 +16,7 @@ public sealed partial class MainViewModel : ObservableObject
         _core = core;
         _notifier = notifier;
         Toast = new ToastViewModel();
-        Account = new AccountViewModel(core);
+        Accounts = new AccountsViewModel(core);
         ChatList = new ChatListViewModel(core, rows);
         Composer = new ComposerViewModel(core, _openChat);
         Conversation = new ConversationViewModel(core, rows, _openChat, Composer, Toast);
@@ -26,9 +26,9 @@ public sealed partial class MainViewModel : ObservableObject
         Updates = new UpdatesViewModel(updates);
         News = new NewsViewModel(core);
         Version = core.Version();
-        Account.PropertyChanged += (_, e) =>
+        Accounts.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(Account.IsReady)) NotifyWhatIsVisible();
+            if (e.PropertyName == nameof(Accounts.IsReady)) NotifyWhatIsVisible();
         };
         News.PropertyChanged += (_, e) =>
         {
@@ -36,7 +36,7 @@ public sealed partial class MainViewModel : ObservableObject
         };
     }
 
-    public AccountViewModel Account { get; }
+    public AccountsViewModel Accounts { get; }
     public ChatListViewModel ChatList { get; }
     public ConversationViewModel Conversation { get; }
     public ComposerViewModel Composer { get; }
@@ -57,9 +57,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsSidebarVisible { get; private set; } = true;
 
-    public bool IsChatVisible => Account.IsReady && !News.HasNews && !IsSettingsOpen;
-    public bool IsSettingsVisible => Account.IsReady && !News.HasNews && IsSettingsOpen;
-    public bool IsNewsVisible => Account.IsReady && News.HasNews;
+    public bool IsChatVisible => Accounts.IsReady && !News.HasNews && !IsSettingsOpen;
+    public bool IsSettingsVisible => Accounts.IsReady && !News.HasNews && IsSettingsOpen;
+    public bool IsNewsVisible => Accounts.IsReady && News.HasNews;
 
     /// <summary>The open chat.</summary>
     public string? Selected => _openChat.Id;
@@ -69,8 +69,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Bring everything up to date with the core.</summary>
     public void Refresh()
     {
-        Account.Refresh();
-        if (Account.IsWaitingToLink) ForgetAccount();
+        Accounts.Refresh();
+        if (Accounts.IsWaitingToLink) ForgetAccount();
         ChatList.Refresh();
         // The chat on screen stays read: the core waits until Xat is in front.
         if (Selected is string chat && ChatList.HasUnread(chat)) _core.OpenChat(chat);

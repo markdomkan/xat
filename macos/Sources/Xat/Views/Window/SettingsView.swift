@@ -19,16 +19,16 @@ struct SettingsView: View {
             LanguageSection(language: language)
             Section {
                 Button(t(.logOutEllipsis), role: .destructive) { confirmsLogOut = true }
-                    .disabled(!model.account.canLogOut)
+                    .disabled(model.accounts.linked.isEmpty)
             }
         }
         .formStyle(.grouped)
         .frame(width: 380)
         .fixedSize(horizontal: false, vertical: true)
         .confirmationDialog(t(.logOutTitle), isPresented: $confirmsLogOut) {
-            Button(t(.logOut), role: .destructive) { model.account.logOut() }
+            Button(t(.logOut), role: .destructive) { model.accounts.linked.first.map(model.accounts.logOut) }
         } message: {
-            Text(model.account.logOutWarning)
+            Text(model.accounts.linked.first?.logOutWarning ?? "")
         }
     }
 }
@@ -47,7 +47,7 @@ private struct NewsButton: View {
             }
         }
         // The list is part of the chats, which are not there without an account.
-        .disabled(model.news.isLoading || !model.account.canLogOut)
+        .disabled(model.news.isLoading || model.accounts.linked.isEmpty)
         if model.news.hasFailed {
             Text(t(.newsUnavailable)).foregroundStyle(.secondary)
         }
