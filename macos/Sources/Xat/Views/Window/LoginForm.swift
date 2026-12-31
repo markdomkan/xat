@@ -16,7 +16,7 @@ struct LoginForm: View {
             ForEach(Array(fields.enumerated()), id: \.offset) { index, field in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(field.label).foregroundStyle(.secondary)
-                    input(field, answer: $answers[index, default: ""])
+                    input(field, answer: answer(index))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .controlSize(.large)
@@ -42,10 +42,14 @@ struct LoginForm: View {
     @ViewBuilder
     private func input(_ field: LoginField, answer: Binding<String>) -> some View {
         if field.isSecret {
-            SecureField(field.label, text: answer)
+            SecureField(field.label, text: answer, prompt: Text(verbatim: ""))
         } else {
-            TextField(field.label, text: answer).autocorrectionDisabled()
+            TextField(field.label, text: answer, prompt: Text(verbatim: "")).autocorrectionDisabled()
         }
+    }
+
+    private func answer(_ index: Int) -> Binding<String> {
+        Binding(get: { answers[index, default: ""] }, set: { answers[index] = $0 })
     }
 
     private func send() {

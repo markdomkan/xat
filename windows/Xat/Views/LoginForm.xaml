@@ -6,13 +6,13 @@
              xmlns:vm="using:Xat.ViewModels">
 
   <StackPanel Spacing="14" KeyDown="OnKeyDown">
-    <ItemsControl x:Name="FieldList" ItemsSource="{x:Bind Model.Fields, Mode=OneWay}">
+    <ItemsControl ItemsSource="{x:Bind Model.Fields, Mode=OneWay}">
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:LoginFieldRow">
           <Grid Margin="0,0,0,14">
-            <TextBox Header="{x:Bind Label}" Visibility="{x:Bind IsVisible}" IsSpellCheckEnabled="False"
+            <TextBox Header="{x:Bind Label}" Visibility="{x:Bind IsVisible}" IsSpellCheckEnabled="False" Loaded="OnFieldLoaded"
                      Text="{x:Bind Answer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <PasswordBox Header="{x:Bind Label}" Visibility="{x:Bind IsSecret}"
+            <PasswordBox Header="{x:Bind Label}" Visibility="{x:Bind IsSecret}" Loaded="OnFieldLoaded"
                          Password="{x:Bind Answer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
           </Grid>
         </DataTemplate>

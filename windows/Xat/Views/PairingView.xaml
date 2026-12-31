@@ -13,7 +13,7 @@
       </Button.KeyboardAccelerators>
       <FontIcon Glyph="&#xE72B;" FontSize="16" />
     </Button>
-    <StackPanel Orientation="{x:Bind Direction(Model.HasSteps), Mode=OneWay}" Spacing="48" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <StackPanel Orientation="{x:Bind views:PairingView.Direction(Model.HasSteps), Mode=OneWay}" Spacing="48" HorizontalAlignment="Center" VerticalAlignment="Center">
       <StackPanel Spacing="14" VerticalAlignment="Center" MaxWidth="380">
         <TextBlock Text="{x:Bind Model.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
         <ItemsControl ItemsSource="{x:Bind Model.Steps, Mode=OneWay}">
