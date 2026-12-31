@@ -4,8 +4,20 @@
 use crate::repository::{SourceFile, check, example, files, names, numbered};
 
 const INFRASTRUCTURE: &[&str] = &[
-    "whatsapp", "jid", "lid", "sqlite", "sql", "json", "whisper", "uniffi", "swift", "swiftui",
-    "winui", "csharp",
+    "whatsapp",
+    "jid",
+    "lid",
+    "sqlite",
+    "sql",
+    "json",
+    "whisper",
+    "uniffi",
+    "swift",
+    "swiftui",
+    "winui",
+    "csharp",
+    "cloudflare",
+    "websocket",
 ];
 /// How `WhatsApp` calls an identifier. Only its adapter, and what was saved with that name, know it.
 const IDENTIFIER_OF_WHATSAPP: &[&str] = &["jid"];
@@ -43,8 +55,14 @@ fn mentions(file: &SourceFile, forbidden: &[&str]) -> Vec<String> {
 
 #[test]
 fn the_inside_does_not_name_the_infrastructure() {
+    let inside = [
+        "src/domain",
+        "src/application",
+        "server/src/domain",
+        "server/src/application",
+    ];
     check(
-        &files(&["src/domain", "src/application"], &[".rs"]),
+        &files(&inside, &[".rs", ".ts"]),
         |file| mentions(file, INFRASTRUCTURE),
         "Say what it means for a chat of any channel, or move it to its adapter.",
     );

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Fails when a function or a file is too hard to follow, in Rust, Swift and C#.
+"""Fails when a function or a file is too hard to follow, in Rust, Swift, C# and TypeScript.
 
     scripts/complexity.py [path...]     (scripts/complexity.sh installs lizard, which it needs)
 
-Convention: docs/code-style.md. The limits are the same for the three languages, and so is what
+Convention: docs/code-style.md. The limits are the same for all the languages, and so is what
 counts: a `match` or `switch` is one decision however many cases it has, because the compiler
 checks that none is missing, and passing an error on (`?` in Rust) is none, like an exception.
 """
@@ -15,8 +15,16 @@ import lizard
 from lizard_languages import csharp, rust
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCES = ["src", "tests", "macos/Sources", "macos/Tests", "windows"]
-LANGUAGES = {".rs", ".swift", ".cs"}
+SOURCES = [
+    "src",
+    "tests",
+    "macos/Sources",
+    "macos/Tests",
+    "windows",
+    "server/src",
+    "server/test",
+]
+LANGUAGES = {".rs", ".swift", ".cs", ".ts"}
 # It only has lines to count.
 MARKUP = {".xaml"}
 SKIPPED = {"Generated", "obj", "bin", "testdata"}
@@ -47,7 +55,7 @@ def count_the_same_in_every_language():
     rust.RustReader._control_flow_keywords = {"if", "for", "while", "loop"}
     rust.RustReader._ternary_operators = set()
     rust.RustStates = MatchIsOneDecision
-    # A default value is not counted in the other two either.
+    # A default value is not counted in Rust or Swift either.
     csharp.CSharpReader._ternary_operators = {"?"}
 
 

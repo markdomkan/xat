@@ -7,6 +7,8 @@ The core is Rust, exposed through UniFFI to native front-ends:
 - `macos/`: SwiftUI app.
 - `windows/`: WinUI app.
 
+`server/` is the server of a simple chat of our own, which will be the second channel. The apps cannot use it yet: see [server/README.md](server/README.md).
+
 > ⚠️ The WhatsApp channel is unofficial: it uses [whatsapp-rust](https://github.com/jlucaso1/whatsapp-rust), built on the reverse-engineered WhatsApp Web multi-device protocol.
 > This may violate Meta's Terms of Service and could get the number suspended.
 
@@ -207,6 +209,7 @@ Run `scripts/check.sh` before you push. It runs only the tests that your change 
 | What the apps see of the core (the exported items of `src/ffi` and `src/texts.rs`), `src/lib.rs`, the UniFFI files, `.cargo` or the dependencies | Everything |
 | `macos` | Swift |
 | `windows` | C# |
+| `server` | The server, which needs [Bun](https://bun.sh) and Node 22.19 or later |
 
 After the tests, it builds the complete app for macOS if you changed the core or that app, and the one for Windows whenever it runs the C# tests. Before a release, `scripts/check.sh --all` runs everything and builds both. Swift needs a Mac. The app for Windows is built for x64 in the Windows VM over SSH, and the C# tests run there too without .NET and PowerShell. To try the app inside an ARM VM: `scripts/vm-build.sh`.
 
@@ -217,6 +220,7 @@ These are the checks:
 | All | `scripts/complexity.sh` | `cargo test --test conventions` |
 | Rust | `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` | `cargo test` |
 | Swift | `swift format lint --strict --recursive macos/Sources/Xat macos/Tests macos/Package.swift` | `./macos/build-core.sh --debug`, then `swift test` inside `macos` |
+| Server | `bun run check` inside `server`, which does the format, lint, types and tests | |
 | C# | `dotnet format whitespace windows --folder --verify-no-changes`, and the compiler checks the style | `windows/bindings.ps1` with the compiled core, then `dotnet test windows/Xat.Tests` |
 
 The checks on GitHub do not build the complete apps, so the feedback is fast: an error in the Windows window (`windows/Xat`) or in how an app is put together only shows up in `scripts/check.sh`. Before you merge a change to the installer, push a tag such as `test-installer` on your branch: only that builds and tests it.
