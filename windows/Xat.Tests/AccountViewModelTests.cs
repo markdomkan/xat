@@ -22,7 +22,9 @@ public class AccountViewModelTests
             (new CoreStatus.Starting(), true, false, false, ""),
             (new CoreStatus.Qr("code", 0), false, true, false, ""),
             (new CoreStatus.QrExpired(), false, true, false, ""),
-            (new CoreStatus.LoggedOut(), true, false, false, ""),
+            (new CoreStatus.Unlinked(false), true, false, false, ""),
+            (new CoreStatus.Linking(), true, false, false, ""),
+            (new CoreStatus.Unlinking(), true, false, false, ""),
             (new CoreStatus.Syncing(), false, false, true, "Syncing chats…"),
             (new CoreStatus.Disconnected("offline"), false, false, true, "offline"),
             (new CoreStatus.Connected(), false, false, true, ""),
@@ -49,7 +51,7 @@ public class AccountViewModelTests
         _model.Refresh();
         Assert.AreEqual((false, true), (_model.Account.HasQr, _model.Account.IsQrExpired));
         _model.Account.RequestNewQr();
-        CollectionAssert.Contains(_core.Calls, $"new qr for {Channel}");
+        CollectionAssert.Contains(_core.Calls, $"link {Channel}");
     }
 
     [TestMethod]

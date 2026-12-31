@@ -97,7 +97,7 @@ public class ComposerViewModelTests
     [TestMethod]
     public void ADismissedLinkIsSentWithoutPreview()
     {
-        _core.Link = new DraftLink("xat.example", false, null);
+        _core.DraftLink = new DraftLink("xat.example", false, null);
         _composer.Draft = "see xat.example";
         Assert.IsTrue(_composer.Link.IsVisible);
         _composer.Link.Dismiss();
@@ -144,7 +144,7 @@ public class ComposerViewModelTests
     [TestMethod]
     public void AttachingFilesHidesTheLink()
     {
-        _core.Link = new DraftLink("xat.example", false, null);
+        _core.DraftLink = new DraftLink("xat.example", false, null);
         _composer.Draft = "xat.example";
         _composer.Attach(["/a.jpg"]);
         Assert.IsFalse(_composer.Link.IsVisible);

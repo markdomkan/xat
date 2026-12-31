@@ -59,20 +59,41 @@ pub fn spawn(cx: Context) -> mpsc::UnboundedSender<Command> {
 }
 
 async fn run(cx: Context, mut orders: mpsc::UnboundedReceiver<Command>) {
+    let mut connects = session::is_linked(&folder()).await;
+    let mut by_service = false;
     loop {
-        match session::run(&cx, &mut orders).await {
-            // The device was unlinked: its credentials are dead, so wipe them and start over
-            // with a fresh QR code.
+        if !connects {
+            cx.receive(vec![ConnectionEvent::Unlinked { by_service }.into()]);
+            if !asked_to_link(&mut orders).await {
+                break;
+            }
+        }
+        let end = session::run(&cx, &mut orders).await;
+        connects = matches!(end, End::NewCodes);
+        by_service = matches!(end, End::LoggedOut { by_user: false });
+        match end {
+            // The device was unlinked: its credentials are dead.
             End::LoggedOut { by_user } => {
                 session::wipe().await;
                 // WhatsApp can end a session for other reasons, and then the files stay.
                 if by_user {
                     folder().clear();
                 }
-                cx.receive(vec![ConnectionEvent::Starting.into()]);
             }
-            End::NewQr => {}
+            End::Cancelled => session::wipe().await,
+            End::NewCodes => {}
             End::Stop => break,
         }
     }
+}
+
+/// Waits until the user wants to link an account. Without one, nothing else can be done. `false`
+/// if the UI went away.
+async fn asked_to_link(orders: &mut mpsc::UnboundedReceiver<Command>) -> bool {
+    while let Some(order) = orders.recv().await {
+        if matches!(order, Command::Link) {
+            return true;
+        }
+    }
+    false
 }

@@ -75,7 +75,7 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use super::accounts::{AccountItem, CoreStatus};
+    use super::accounts::CoreStatus;
     use super::chats::header;
     use super::messages::quote_item;
     use super::reactions::{ReactionItem, reaction_items};
@@ -187,10 +187,16 @@ mod tests {
             until(|| core.messages(chat.into()).len() == 3);
         }
         core.log_out("one".into());
-        until(|| core.messages("one/ana".into()).len() == 1);
+        let statuses = || core.accounts().into_iter().map(|a| a.status);
+        let unlinked = CoreStatus::Unlinked { by_service: false };
+        until(|| statuses().eq([unlinked.clone(), CoreStatus::Connected]));
+        assert!(core.messages("one/ana".into()).is_empty());
         assert_eq!(core.messages("two/ana".into()).len(), 3);
-        let connected = |a: &AccountItem| a.status == CoreStatus::Connected;
-        until(|| core.accounts().iter().all(connected));
+
+        // And it can be linked again.
+        core.link("one".into());
+        until(|| core.messages("one/ana".into()).len() == 1);
+        assert!(statuses().all(|status| status == CoreStatus::Connected));
     }
 
     #[test]

@@ -29,7 +29,7 @@ struct StatusBanner: View {
         case .disconnected(let message):
             Label(message, systemImage: "wifi.exclamationmark")
                 .font(.callout).foregroundStyle(.orange).padding(.vertical, 4)
-        case .starting, .qr, .qrExpired, .connected, .loggedOut:
+        case .starting, .unlinked, .linking, .qr, .qrExpired, .connected, .unlinking:
             EmptyView()
         }
     }

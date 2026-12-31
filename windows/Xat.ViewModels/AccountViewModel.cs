@@ -21,14 +21,14 @@ public sealed partial class AccountViewModel(ICore core) : ObservableObject
     public bool IsPairing => HasQr || IsQrExpired;
     public bool HasQr => Status is CoreStatus.Qr;
     public bool IsQrExpired => Status is CoreStatus.QrExpired;
-    public bool IsLoggedOut => Status is CoreStatus.LoggedOut;
-    public bool IsStarting => Status is CoreStatus.Starting or CoreStatus.LoggedOut;
+    public bool IsLoggedOut => Status is CoreStatus.Unlinking;
+    public bool IsStarting => Status is CoreStatus.Starting or CoreStatus.Unlinked or CoreStatus.Linking or CoreStatus.Unlinking;
     public bool IsWorking => !IsLoggedOut;
     public bool IsReady => !IsPairing && !IsStarting;
     public bool IsDisconnected => Status is CoreStatus.Disconnected;
 
     /// <summary>There is no account: it is not linked yet, or not any more.</summary>
-    public bool IsWaitingToLink => HasQr || IsLoggedOut;
+    public bool IsWaitingToLink => HasQr || Status is CoreStatus.Unlinked or CoreStatus.Linking or CoreStatus.Unlinking;
 
     public string StartingTitle => Texts.T(IsLoggedOut ? TextKey.LoggedOutTitle : TextKey.Starting);
     public string StartingDetail => IsLoggedOut ? Texts.T(TextKey.LoggedOutDetail) : "";
@@ -47,6 +47,8 @@ public sealed partial class AccountViewModel(ICore core) : ObservableObject
     public void Refresh()
     {
         if (core.Accounts() is [var account, ..]) (_channel, Status) = (account.Channel, account.Status);
+        // There is only one channel to choose.
+        if (Status is CoreStatus.Unlinked) core.Link(_channel);
         UpdateQrCountdown(DateTimeOffset.UtcNow);
     }
 
@@ -57,7 +59,7 @@ public sealed partial class AccountViewModel(ICore core) : ObservableObject
     }
 
     /// <summary>New pairing codes, after the last ones expired.</summary>
-    public void RequestNewQr() => core.NewQr(_channel);
+    public void RequestNewQr() => core.Link(_channel);
 
     public void LogOut() => core.LogOut(_channel);
 }

@@ -23,7 +23,8 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
     func accounts() -> [AccountItem] { [AccountItem(channel: "channel", status: currentStatus)] }
     func version() -> String { "1.2.3" }
     func logOut(channel: String) { calls.append("log out of \(channel)") }
-    func newQr(channel: String) { calls.append("new qr for \(channel)") }
+    func link(channel: String) { calls.append("link \(channel)") }
+    func cancelLinking(channel: String) { calls.append("cancel linking \(channel)") }
     func chats(query: String) -> [ChatItem] {
         chatList.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }

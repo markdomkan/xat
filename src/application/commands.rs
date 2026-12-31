@@ -81,8 +81,10 @@ pub enum Command {
         chat: String,
         messages: Vec<ReadMessage>,
     },
-    /// The pairing codes expired and the user wants new ones (already in the state).
-    NewQr,
+    /// The user wants pairing codes, the first ones or after they expired (already in the state).
+    Link,
+    /// The user does not want to link an account after all (already in the state).
+    CancelLinking,
     /// Xat came to the front or left it (already in the state).
     AnnouncePresence,
     /// Another chat was opened (already in the state): know when its contact is online.
@@ -173,8 +175,8 @@ async fn try_run(cx: &Context, channel: &dyn Channel, command: Command) -> Optio
         Command::MarkRead { chat, messages } => {
             reads::send(cx, channel.read_receipts()?, reads::unsent(&chat, messages)).await;
         }
-        // Needs a new connection, so whoever holds it handles this one.
-        Command::NewQr => {}
+        // They start or end a connection, so whoever holds it handles these.
+        Command::Link | Command::CancelLinking => {}
         Command::AnnouncePresence => presence::announce(cx, channel.presence()?).await,
         Command::FollowContact => presence::follow_contact(cx, channel.presence()?).await,
         // What this computer keeps goes away when the channel says the session ended.

@@ -11,7 +11,7 @@ sealed class FakeCore : ICore
     public CoreStatus CurrentStatus = new CoreStatus.Connected();
     public ChatItem[] ChatList = [];
     public MessageItem[] MessageList = [];
-    public DraftLink? Link;
+    public DraftLink? DraftLink;
     public MentionCandidate[] People = [];
     public FileItem[] Files = [];
     public NotificationChanges Notifications = new([], []);
@@ -28,7 +28,8 @@ sealed class FakeCore : ICore
     public bool RecallNews() => (Releases = PublishedNews).Length > 0;
     public void DismissNews() => Releases = [];
     public void LogOut(string channel) => Calls.Add($"log out of {channel}");
-    public void NewQr(string channel) => Calls.Add($"new qr for {channel}");
+    public void Link(string channel) => Calls.Add($"link {channel}");
+    public void CancelLinking(string channel) => Calls.Add($"cancel linking {channel}");
     public ChatItem[] Chats(string query) => [.. ChatList.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];
     public ChatHeader ChatHeader(string chat) => new(chat, "", null, false, true);
     public MessageItem[] Messages(string chat) => MessageList;
@@ -70,7 +71,7 @@ sealed class FakeCore : ICore
         Calls.Add($"text {text} to {chat}, reply {replyTo ?? "-"}, preview {linkPreview}{Tagged(mentions)}");
     public void SendFiles(string chat, string[] paths, string caption, MentionItem[] mentions, string? replyTo) =>
         Calls.Add($"files {string.Join(' ', paths)} caption {caption}, reply {replyTo ?? "-"}{Tagged(mentions)}");
-    public DraftLink? ComposerLink(string chat, string text, bool fetch) => text.Length == 0 ? null : Link;
+    public DraftLink? ComposerLink(string chat, string text, bool fetch) => text.Length == 0 ? null : DraftLink;
     public void EditMessage(string chat, string id, string text, MentionItem[] mentions) => Calls.Add($"edit {id} {text}{Tagged(mentions)}");
     public void ToggleReaction(string chat, string id, string emoji) => Calls.Add($"react {id} {emoji}");
     public string[] QuickReactions() => ["👍", "🙏"];
