@@ -16,7 +16,8 @@ pub struct Profile {
     pub color: u32,
     /// What it takes to link an account.
     pub summary: TextKey,
-    /// What to do with the phone, in order, to link an account with the code on screen.
+    pub link_title: TextKey,
+    /// What the user has to do to link an account, in order.
     pub link_steps: &'static [TextKey],
     /// What logging out deletes. It has a `{}` for the name.
     pub log_out_warning: TextKey,
@@ -142,6 +143,7 @@ mod tests {
             name: "Pigeons",
             color: 0,
             summary: TextKey::LinkWithPhone,
+            link_title: TextKey::LinkWithPhone,
             link_steps: &[],
             log_out_warning: TextKey::LogOutWarning,
             log_out_offline: TextKey::LogOutOffline,

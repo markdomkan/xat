@@ -173,7 +173,7 @@ struct AppModelTests {
         model.chatList.search = "ana"
         model.composer.draft = "hi"
 
-        core.accountList = [account("channel", .qr(code: "code", expiresAt: 0))]
+        core.accountList = [account("channel", .linking(step: .scan(code: "code", expiresAt: 0)))]
         core.chatList = []
         model.refresh()
 

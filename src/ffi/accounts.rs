@@ -4,6 +4,7 @@ use super::Core;
 use crate::application::Status;
 use crate::application::accounts::Account;
 use crate::application::commands::Command;
+use crate::application::login::{LoginOrder, Step};
 use crate::texts::{TextKey, localized};
 
 #[derive(uniffi::Enum, Clone, PartialEq)]
@@ -14,14 +15,10 @@ pub enum CoreStatus {
     Unlinked {
         by_service: bool,
     },
-    /// The code is on its way.
-    Linking,
-    /// `expires_at` is a Unix time in seconds.
-    Qr {
-        code: String,
-        expires_at: i64,
+    /// The user is logging in.
+    Linking {
+        step: LoginStep,
     },
-    QrExpired,
     Syncing,
     Connected,
     Disconnected {
@@ -31,6 +28,30 @@ pub enum CoreStatus {
     Unlinking,
 }
 
+/// What to show to who is logging in.
+#[derive(uniffi::Enum, Clone, PartialEq)]
+pub enum LoginStep {
+    /// The channel is getting ready.
+    Wait,
+    /// A code to scan with another device. `expires_at` is a Unix time in seconds.
+    Scan { code: String, expires_at: i64 },
+    /// It was too late: `link` starts again.
+    StartAgain,
+}
+
+impl From<&Step> for LoginStep {
+    fn from(step: &Step) -> Self {
+        match step {
+            Step::Wait => Self::Wait,
+            Step::Scan { code, expires_at } => Self::Scan {
+                code: code.clone(),
+                expires_at: *expires_at,
+            },
+            Step::StartAgain => Self::StartAgain,
+        }
+    }
+}
+
 impl From<&Status> for CoreStatus {
     fn from(status: &Status) -> Self {
         match status {
@@ -38,12 +59,7 @@ impl From<&Status> for CoreStatus {
             Status::Unlinked { by_service } => Self::Unlinked {
                 by_service: *by_service,
             },
-            Status::Linking => Self::Linking,
-            Status::Qr { code, expires_at } => Self::Qr {
-                code: code.clone(),
-                expires_at: *expires_at,
-            },
-            Status::QrExpired => Self::QrExpired,
+            Status::Linking(step) => Self::Linking { step: step.into() },
             Status::Syncing => Self::Syncing,
             Status::Connected => Self::Connected,
             Status::Disconnected(message) => Self::Disconnected {
@@ -64,7 +80,8 @@ pub struct AccountItem {
     pub color: u32,
     /// What it takes to link an account.
     pub summary: String,
-    /// What to do with the phone, in order, to link an account with the code on screen.
+    pub link_title: String,
+    /// What the user has to do to link an account, in order.
     pub link_steps: Vec<String>,
     pub status: CoreStatus,
     /// The status in words.
@@ -83,6 +100,7 @@ impl From<&Account> for AccountItem {
             name: profile.name.to_string(),
             color: profile.color,
             summary: localized(profile.summary),
+            link_title: localized(profile.link_title),
             link_steps: steps.map(localized).collect(),
             status: status.into(),
             status_text: status_text(status),
@@ -96,10 +114,7 @@ fn status_text(status: &Status) -> String {
         Status::Disconnected(message) => return message.clone(),
         Status::Starting => TextKey::Starting,
         Status::Unlinked { by_service: true } => TextKey::LoggedOutTitle,
-        Status::Unlinked { by_service: false }
-        | Status::Linking
-        | Status::Qr { .. }
-        | Status::QrExpired => TextKey::ChannelNotLinked,
+        Status::Unlinked { by_service: false } | Status::Linking(_) => TextKey::ChannelNotLinked,
         Status::Syncing => TextKey::SyncingChats,
         Status::Connected => TextKey::ChannelConnected,
         Status::Unlinking => TextKey::ChannelUnlinking,
@@ -117,16 +132,16 @@ impl Core {
     /// `Unlinking` and then to `Unlinked`.
     pub fn log_out(&self, channel: String) {
         if let Some(account) = self.accounts.of_channel(&channel) {
-            account.send(Command::LogOut);
+            account.send(Command::Login(LoginOrder::LogOut));
         }
     }
 
-    /// Connect to link an account: for the first pairing codes, or for new ones after they expired.
+    /// Start logging in to link an account, or start again.
     pub fn link(&self, channel: String) {
         if let Some(account) = self.accounts.of_channel(&channel)
             && account.state().start_linking()
         {
-            account.send(Command::Link);
+            account.send(Command::Login(LoginOrder::Start));
             (self.notify)();
         }
     }
@@ -136,7 +151,7 @@ impl Core {
         if let Some(account) = self.accounts.of_channel(&channel)
             && account.state().cancel_linking()
         {
-            account.send(Command::CancelLinking);
+            account.send(Command::Login(LoginOrder::Cancel));
             (self.notify)();
         }
     }

@@ -18,7 +18,7 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <StackPanel Spacing="14" VerticalAlignment="Center" MaxWidth="380">
-        <TextBlock Text="{x:Bind local:L.LinkTitle}" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
+        <TextBlock Text="{x:Bind Model.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="Wrap" />
         <ItemsControl ItemsSource="{x:Bind Model.Steps, Mode=OneWay}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="x:String">
@@ -28,16 +28,16 @@
         </ItemsControl>
       </StackPanel>
       <Grid Grid.Column="1" Width="312" MinHeight="312" VerticalAlignment="Center">
-        <ProgressRing IsActive="{x:Bind Model.IsWaitingForCode, Mode=OneWay}" Width="40" Height="40" />
+        <ProgressRing IsActive="{x:Bind Model.IsWaiting, Mode=OneWay}" Width="40" Height="40" />
         <StackPanel Visibility="{x:Bind Model.HasCode, Mode=OneWay}" Spacing="10">
           <Border Background="White" CornerRadius="16" Padding="16">
             <Image x:Name="QrImage" Width="280" Height="280" />
           </Border>
           <TextBlock Text="{x:Bind Model.Countdown, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
         </StackPanel>
-        <StackPanel Visibility="{x:Bind Model.IsCodeExpired, Mode=OneWay}" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <StackPanel Visibility="{x:Bind Model.IsTooLate, Mode=OneWay}" Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center">
           <TextBlock Text="{x:Bind local:L.CodeExpired}" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-          <Button Content="{x:Bind local:L.NewCode}" Style="{StaticResource AccentButtonStyle}" Click="{x:Bind Model.RequestNewCode}" HorizontalAlignment="Center" />
+          <Button Content="{x:Bind local:L.NewCode}" Style="{StaticResource AccentButtonStyle}" Click="{x:Bind Model.StartAgain}" HorizontalAlignment="Center" />
         </StackPanel>
       </Grid>
     </Grid>

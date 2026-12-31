@@ -91,6 +91,7 @@ flowchart LR
   subgraph APP[Use cases]
     accounts[accounts<br/>one for each channel]
     commands[commands<br/>runs what the user asks]
+    login[login<br/>log in and out]
     messages[messages<br/>send, edit, delete]
     reactions[reactions<br/>react]
     reads[reads<br/>mark as read]
@@ -106,10 +107,10 @@ flowchart LR
   ffi --> accounts & mentions & notes
   ffi --> news[News<br/>what is new in each version]
   accounts --> commands & state
-  commands --> messages & reactions & reads & presence & history & media & previews & transcription
+  commands --> login & messages & reactions & reads & presence & history & media & previews & transcription
 
   subgraph PORTS[Ports: traits]
-    channel{{Channel<br/>send text, log out}}
+    channel{{Channel<br/>log in and out, send text}}
     optional{{Optional for a channel<br/>Attachments, Edits, Deletions,<br/>Reactions, ReadReceipts,<br/>Presence, Pictures, History}}
     files{{MediaFiles}}
     player{{Player, Waveforms}}
@@ -118,7 +119,7 @@ flowchart LR
     links{{LinkPreviews}}
     repo{{ChatRepository}}
   end
-  commands --> channel
+  login --> channel
   messages --> channel & optional & files
   reactions & reads & presence & history --> optional
   media --> optional & files & player
@@ -160,7 +161,7 @@ flowchart LR
   classDef incomings fill:#fcc2d7,stroke:#c2255c,color:#40091f
   classDef domains fill:#ffec99,stroke:#f08c00,color:#3a2a00,stroke-width:3px
   class mac,win,ffi apps
-  class accounts,commands,messages,reactions,reads,presence,history,media,previews,transcription,mentions,notes,state,news usecases
+  class accounts,commands,login,messages,reactions,reads,presence,history,media,previews,transcription,mentions,notes,state,news usecases
   class channel,optional,files,player,microphone,transcriber,links,repo ports
   class whatsapp,simulated,disk,sound,web,whisper,sqlite adapters
   class incoming,notifications incomings
@@ -174,7 +175,7 @@ flowchart LR
 Dotted lines mean "implements".
 
 - `src/domain`: chats, messages and people, and their rules. It depends on nothing else.
-- `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports`. A channel only has to send text; each other feature (reactions, edits, files…) is a trait it may implement.
+- `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports`. A channel only has to let the user in and send text, and it decides how they log in: the apps show whatever it asks for. Each other feature (reactions, edits, files…) is a trait it may implement.
 - `src/news`: what is new, after an update or from the settings. It is about Xat and not about chats, so it is apart from the three above.
 - `src/adapters`: the real implementations. Only `adapters/whatsapp` knows the protocol.
 - `src/ffi.rs` and `src/ffi`: what the apps see, exported with UniFFI. They name nothing of a channel. The apps pull snapshots, and the core calls `on_change` when something changed.

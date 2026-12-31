@@ -16,7 +16,8 @@ struct AccountsModelTests {
 
     @Test func eachStatusShowsItsScreen() {
         let linking = [
-            account("a", .linking), account("a", .qr(code: "code", expiresAt: 0)), account("a", .qrExpired),
+            account("a", .linking(step: .wait)), account("a", .linking(step: .scan(code: "code", expiresAt: 0))),
+            account("a", .linking(step: .startAgain)),
         ]
         for chosen in linking { #expect(model(chosen).screen == .linking(chosen)) }
         for status in [CoreStatus.syncing, .connected, .disconnected(message: "offline")] {
@@ -29,10 +30,10 @@ struct AccountsModelTests {
     }
 
     @Test func oneLinkedAccountIsEnoughForTheChats() {
-        let qr = account("a", .qr(code: "code", expiresAt: 0))
+        let linking = account("a", .linking(step: .scan(code: "code", expiresAt: 0)))
         let unlinked = account("b", .unlinked(byService: false))
-        #expect(model(qr, unlinked).screen == .linking(qr))
-        #expect(model(qr, account("b")).screen == .chats)
+        #expect(model(linking, unlinked).screen == .linking(linking))
+        #expect(model(linking, account("b")).screen == .chats)
         #expect(model(account("a", .starting), unlinked).screen == .starting)
     }
 
@@ -54,9 +55,9 @@ struct AccountsModelTests {
     }
 
     @Test func anotherAccountIsLinkedWithoutLeavingTheChats() {
-        let qr = account("b", .qr(code: "code", expiresAt: 0))
-        #expect(model(account("a"), qr).isLinkingAnother)
-        #expect(!model(account("a", .unlinked(byService: false)), qr).isLinkingAnother)
+        let linking = account("b", .linking(step: .scan(code: "code", expiresAt: 0)))
+        #expect(model(account("a"), linking).isLinkingAnother)
+        #expect(!model(account("a", .unlinked(byService: false)), linking).isLinkingAnother)
         #expect(!model(account("a"), account("b")).isLinkingAnother)
     }
 }

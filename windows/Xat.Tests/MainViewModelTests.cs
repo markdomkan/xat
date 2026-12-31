@@ -111,7 +111,7 @@ public class MainViewModelTests
         _model.OpenSettings();
         Assert.IsTrue(_model.IsSettingsVisible && !_model.IsChatVisible);
 
-        _core.AccountList = [Account(status: new CoreStatus.Qr("code", 0))];
+        _core.AccountList = [Account(status: new CoreStatus.Linking(new LoginStep.Scan("code", 0)))];
         _core.ChatList = [];
         _model.Refresh();
 
@@ -136,7 +136,7 @@ public class MainViewModelTests
     {
         _model.Refresh();
         _model.OpenSettings();
-        _core.AccountList = [Account(), Account("other", new CoreStatus.Linking())];
+        _core.AccountList = [Account(), Account("other", new CoreStatus.Linking(new LoginStep.Wait()))];
         _model.Refresh();
         Assert.IsTrue(_model.IsLinkingVisible && !_model.IsSettingsVisible);
         _model.CloseSettings();

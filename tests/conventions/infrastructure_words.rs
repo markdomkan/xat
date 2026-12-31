@@ -7,6 +7,8 @@ const INFRASTRUCTURE: &[&str] = &[
     "whatsapp",
     "jid",
     "lid",
+    // How a channel lets the user in is only a code to scan for the others.
+    "qr",
     "sqlite",
     "sql",
     "json",

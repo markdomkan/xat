@@ -6,12 +6,12 @@ using uniffi.xat_core;
 
 namespace Xat.ViewModels;
 
-/// <summary>The account that is being linked with the phone, and the code to scan with it.</summary>
+/// <summary>The account that is being linked, and what its channel asks for.</summary>
 public sealed partial class LinkingViewModel(ICore core) : ObservableObject
 {
     /// <summary>`null` when none is being linked.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsActive), nameof(Steps), nameof(Code), nameof(HasCode), nameof(IsCodeExpired), nameof(IsWaitingForCode))]
+    [NotifyPropertyChangedFor(nameof(IsActive), nameof(Title), nameof(Steps), nameof(Code), nameof(HasCode), nameof(IsTooLate), nameof(IsWaiting))]
     public partial AccountItem? Account { get; private set; }
 
     /// <summary>How long the code on screen has left. The view calls `UpdateCountdown` every second.</summary>
@@ -20,13 +20,15 @@ public sealed partial class LinkingViewModel(ICore core) : ObservableObject
 
     public bool IsActive => Account != null;
 
-    /// <summary>What to do with the phone, numbered.</summary>
+    public string Title => Account?.LinkTitle ?? "";
+
+    /// <summary>What to do, numbered.</summary>
     public IReadOnlyList<string> Steps => [.. (Account?.LinkSteps ?? []).Select((step, index) => $"{index + 1}. {step}")];
 
-    public string? Code => (Account?.Status as CoreStatus.Qr)?.Code;
+    public string? Code => (Account?.LoginStep as LoginStep.Scan)?.Code;
     public bool HasCode => Code != null;
-    public bool IsCodeExpired => Account?.Status is CoreStatus.QrExpired;
-    public bool IsWaitingForCode => Account?.Status is CoreStatus.Linking;
+    public bool IsTooLate => Account?.LoginStep is LoginStep.StartAgain;
+    public bool IsWaiting => Account?.LoginStep is LoginStep.Wait;
 
     public void Show(AccountItem? account)
     {
@@ -37,12 +39,12 @@ public sealed partial class LinkingViewModel(ICore core) : ObservableObject
 
     public void UpdateCountdown(DateTimeOffset now)
     {
-        if (Account?.Status is not CoreStatus.Qr qr) return;
-        Countdown = Texts.T(TextKey.ExpiresIn, Format.Duration(qr.ExpiresAt - now.ToUnixTimeSeconds()));
+        if (Account?.LoginStep is not LoginStep.Scan scan) return;
+        Countdown = Texts.T(TextKey.ExpiresIn, Format.Duration(scan.ExpiresAt - now.ToUnixTimeSeconds()));
     }
 
-    /// <summary>New codes, after the last ones expired.</summary>
-    public void RequestNewCode()
+    /// <summary>After it was too late.</summary>
+    public void StartAgain()
     {
         if (Account != null) core.Link(Account.Channel);
     }

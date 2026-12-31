@@ -3,6 +3,7 @@
 //! that has a message and where someone answers.
 
 use crate::application::commands::{Command, Context, Draft, run};
+use crate::application::login::Step;
 use crate::application::messages::reference;
 use crate::application::ports::{Channel, OutgoingFile, OutgoingText};
 use crate::application::{Avatar, Status, reactions};
@@ -27,6 +28,31 @@ pub async fn check(cx: &Context, channel: &dyn Channel, chat: &str) {
     // The last one, because it leaves nothing to work with.
     deletes(cx, channel, chat).await;
     assert_eq!(cx.state().toast, None);
+}
+
+/// Out of the account and in again, until the channel asks the user for something. The channel has
+/// to be connected, and ends without an account.
+pub async fn check_login(cx: &Context, channel: &dyn Channel) {
+    until(cx, "it connects", |cx| {
+        cx.state().status == Status::Connected
+    })
+    .await;
+    channel.login().log_out();
+    let unlinked = |cx: &Context| cx.state().status == Status::Unlinked { by_service: false };
+    until(cx, "it logs out", unlinked).await;
+    assert!(cx.state().data.chats.is_empty());
+
+    assert!(cx.state().start_linking());
+    channel.login().start();
+    until(
+        cx,
+        "it asks the user for something",
+        |cx| matches!(&cx.state().status, Status::Linking(step) if *step != Step::Wait),
+    )
+    .await;
+    assert!(cx.state().cancel_linking());
+    channel.login().cancel();
+    until(cx, "it forgets the login", unlinked).await;
 }
 
 /// What the service says can take a moment to arrive.

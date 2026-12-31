@@ -10,14 +10,17 @@ use crate::adapters::storage::{Folder, data_dir};
 use crate::adapters::web::WebPreviews;
 use crate::adapters::{self, whatsapp};
 use crate::application::accounts::{Account, Accounts, Profile};
-use crate::application::commands::{Command, Context, Notify, Tools};
-use crate::application::ports::Features;
+use crate::application::commands::{self, Command, Context, Notify, Tools};
+use crate::application::ports::{Channel, Features};
 use crate::application::voice_notes::VoiceNotes;
 use crate::application::waveforms::{CarriedWaveform, Waveforms};
 use crate::application::{AppState, keep_saved};
 use crate::news::{GitHubReleases, News, SeenVersionFile};
 use std::sync::{Arc, Mutex};
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::{self, UnboundedSender};
+
+/// Threads of each account.
+const WORKERS: usize = 2;
 
 /// What it takes to start an account.
 pub struct Setup {
@@ -27,7 +30,8 @@ pub struct Setup {
     pub state: AppState,
     pub folder: Folder,
     pub waveform: CarriedWaveform,
-    pub connect: fn(Context) -> UnboundedSender<Command>,
+    /// It is called inside the runtime where the channel can leave its tasks.
+    pub connect: fn(Context) -> Arc<dyn Channel>,
 }
 
 /// The accounts of the user.
@@ -55,7 +59,7 @@ fn whatsapp() -> Setup {
         state: AppState::load(Arc::new(chats), &whatsapp::WhatsAppIds),
         folder,
         waveform: whatsapp::waveform,
-        connect: whatsapp::spawn,
+        connect: whatsapp::connect,
     }
 }
 
@@ -70,7 +74,7 @@ pub fn simulated() -> Setup {
         state,
         folder: simulated::folder(),
         waveform: |_| None,
-        connect: simulated::spawn,
+        connect: simulated::connect,
     }
 }
 
@@ -92,6 +96,30 @@ pub fn look_for_news(news: Arc<News>, notify: Notify) {
     });
 }
 
+/// Each account works on threads of its own, until Xat closes.
+fn run(
+    channel: &str,
+    cx: Context,
+    connect: fn(Context) -> Arc<dyn Channel>,
+) -> UnboundedSender<Command> {
+    let (tx, orders) = mpsc::unbounded_channel();
+    std::thread::Builder::new()
+        .name(channel.into())
+        .spawn(move || {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(WORKERS)
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            runtime.block_on(async {
+                let channel = connect(cx.clone());
+                commands::serve(cx, channel, orders).await;
+            });
+        })
+        .expect("thread of an account");
+    tx
+}
+
 /// `notify` is called whenever something changes.
 pub fn start(notify: Notify, setups: Vec<Setup>, news: Arc<News>) -> Arc<Core> {
     let player = Arc::new(AudioPlayer::start(notify.clone()));
@@ -110,7 +138,11 @@ pub fn start(notify: Notify, setups: Vec<Setup>, news: Arc<News>) -> Arc<Core> {
             profile: setup.profile,
             features: setup.features,
             waveforms: Waveforms::new(setup.waveform, Arc::new(FileWaveforms)),
-            commands: (setup.connect)(Context::new(state.clone(), tools, notify.clone())),
+            commands: run(
+                setup.channel,
+                Context::new(state.clone(), tools, notify.clone()),
+                setup.connect,
+            ),
             state,
         }
     };

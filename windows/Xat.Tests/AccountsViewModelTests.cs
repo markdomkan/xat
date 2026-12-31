@@ -10,7 +10,8 @@ namespace Xat.Tests;
 [TestClass]
 public class AccountsViewModelTests
 {
-    static readonly CoreStatus Qr = new CoreStatus.Qr("code", 1_000);
+    static readonly CoreStatus Scan = new CoreStatus.Linking(new LoginStep.Scan("code", 1_000));
+    static readonly CoreStatus TooLate = new CoreStatus.Linking(new LoginStep.StartAgain());
 
     readonly FakeCore _core = new();
     readonly AccountsViewModel _accounts;
@@ -37,9 +38,9 @@ public class AccountsViewModelTests
         [
             (new CoreStatus.Starting(), AccountsScreen.Starting, ""),
             (new CoreStatus.Unlinked(false), AccountsScreen.Choosing, ""),
-            (new CoreStatus.Linking(), AccountsScreen.Linking, ""),
-            (Qr, AccountsScreen.Linking, ""),
-            (new CoreStatus.QrExpired(), AccountsScreen.Linking, ""),
+            (new CoreStatus.Linking(new LoginStep.Wait()), AccountsScreen.Linking, ""),
+            (Scan, AccountsScreen.Linking, ""),
+            (TooLate, AccountsScreen.Linking, ""),
             (new CoreStatus.Syncing(), AccountsScreen.Ready, "in words"),
             (new CoreStatus.Disconnected("offline"), AccountsScreen.Ready, "in words"),
             (new CoreStatus.Connected(), AccountsScreen.Ready, ""),
@@ -55,9 +56,9 @@ public class AccountsViewModelTests
     [TestMethod]
     public void OneLinkedAccountIsEnoughForTheChats()
     {
-        Show(Account("a", Qr), Account("b", new CoreStatus.Unlinked(false)));
+        Show(Account("a", Scan), Account("b", new CoreStatus.Unlinked(false)));
         Assert.IsTrue(_accounts.IsLinking);
-        Show(Account("a", Qr), Account("b"));
+        Show(Account("a", Scan), Account("b"));
         Assert.IsTrue(_accounts.IsReady);
         Assert.AreEqual("a", _accounts.Linking.Account?.Channel);
     }
@@ -88,16 +89,16 @@ public class AccountsViewModelTests
     public void TheCodeCountsDownUntilItExpires()
     {
         var linking = _accounts.Linking;
-        Show(Account("a", Qr) with { LinkSteps = ["Open", "Scan"] });
+        Show(Account("a", Scan) with { LinkSteps = ["Open", "Scan"] });
         linking.UpdateCountdown(DateTimeOffset.FromUnixTimeSeconds(840));
         Assert.AreEqual("Expires in 2:40", linking.Countdown);
         linking.UpdateCountdown(DateTimeOffset.FromUnixTimeSeconds(1_005));
         Assert.AreEqual("Expires in 0:00", linking.Countdown);
         CollectionAssert.AreEqual(new[] { "1. Open", "2. Scan" }, linking.Steps.ToArray());
 
-        Show(Account("a", new CoreStatus.QrExpired()));
-        Assert.IsTrue(!linking.HasCode && linking.IsCodeExpired);
-        linking.RequestNewCode();
+        Show(Account("a", TooLate));
+        Assert.IsTrue(!linking.HasCode && linking.IsTooLate);
+        linking.StartAgain();
         linking.Cancel();
         CollectionAssert.AreEqual(new[] { "link a", "cancel linking a" }, _core.Calls);
     }

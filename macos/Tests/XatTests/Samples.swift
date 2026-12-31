@@ -22,8 +22,8 @@ func message(_ id: String, _ text: String = "hi", change: (inout MessageItem) ->
 
 func account(_ channel: String = "channel", _ status: CoreStatus = .connected) -> AccountItem {
     AccountItem(
-        channel: channel, name: channel, color: 0, summary: "", linkSteps: [], status: status, statusText: "",
-        logOutWarning: "")
+        channel: channel, name: channel, color: 0, summary: "", linkTitle: "", linkSteps: [], status: status,
+        statusText: "", logOutWarning: "")
 }
 
 func chat(_ id: String, unread: UInt32 = 0) -> ChatItem {

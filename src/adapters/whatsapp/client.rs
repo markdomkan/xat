@@ -1,10 +1,10 @@
 //! The ports of a channel on top of the `whatsapp-rust` client.
 
 use super::media::{self, Source};
-use super::reupload;
+use super::{WhatsApp, reupload};
 use crate::application::ports::{
     Attachments, Channel, ChannelError, Deletions, DownloadError, Edits, ExpiredMedia, History,
-    Jpeg, LinkCard, MessageRef, OutgoingFile, OutgoingText, Pictures, Presence, Reactions,
+    Jpeg, LinkCard, Login, MessageRef, OutgoingFile, OutgoingText, Pictures, Presence, Reactions,
     ReadReceipts, ReplyTo, SentMedia,
 };
 use crate::domain::Media;
@@ -15,9 +15,6 @@ use whatsapp_rust::UploadOptions;
 use whatsapp_rust::download::MediaType;
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::waproto::buffa::MessageField;
-
-#[derive(Clone)]
-pub struct Account(pub Arc<Client>);
 
 fn error(e: impl std::fmt::Display) -> ChannelError {
     ChannelError(e.to_string())
@@ -65,7 +62,7 @@ fn text_message(text: &str, mentions: &[String], reply: Option<&ReplyTo>) -> wa:
     }
 }
 
-impl Account {
+impl WhatsApp {
     /// A text with the preview card of its link.
     async fn text_with_card(&self, text: &OutgoingText<'_>, card: &LinkCard) -> wa::Message {
         let preview = &card.preview;
@@ -99,7 +96,11 @@ impl Account {
     ) -> anyhow::Result<()> {
         let kind = MediaType::LinkThumbnail;
         let options = UploadOptions::default();
-        let upload = self.0.upload(large.data.clone(), kind, options).await?;
+        let upload = self
+            .client()
+            .await?
+            .upload(large.data.clone(), kind, options)
+            .await?;
         message.thumbnail_direct_path = Some(upload.direct_path);
         message.thumbnail_sha256 = Some(upload.file_sha256.to_vec());
         message.thumbnail_enc_sha256 = Some(upload.file_enc_sha256.to_vec());
@@ -111,9 +112,10 @@ impl Account {
     }
 
     /// While the QR code is shown there is a connection, but nobody to be online.
-    fn check_logged_in(&self) -> Result<(), ChannelError> {
-        if self.0.is_logged_in() {
-            Ok(())
+    async fn logged_in(&self) -> Result<Arc<Client>, ChannelError> {
+        let client = self.client().await?;
+        if client.is_logged_in() {
+            Ok(client)
         } else {
             Err(ChannelError("not logged in".into()))
         }
@@ -121,9 +123,9 @@ impl Account {
 }
 
 #[async_trait]
-impl Channel for Account {
-    async fn log_out(&self) {
-        self.0.logout().await;
+impl Channel for WhatsApp {
+    fn login(&self) -> &dyn Login {
+        &self.login
     }
 
     async fn send_text(
@@ -136,7 +138,8 @@ impl Channel for Account {
             Some(card) => self.text_with_card(text, card).await,
             None => text_message(text.text, text.mentions, text.reply_to),
         };
-        let sent = self.0.send_message(chat, body).await.map_err(error)?;
+        let client = self.client().await?;
+        let sent = client.send_message(chat, body).await.map_err(error)?;
         Ok(sent.message_id)
     }
 
@@ -174,7 +177,7 @@ impl Channel for Account {
 }
 
 #[async_trait]
-impl Attachments for Account {
+impl Attachments for WhatsApp {
     async fn send_media(
         &self,
         file: &OutgoingFile,
@@ -183,14 +186,15 @@ impl Attachments for Account {
         let chat = parse(caption.chat)?;
         let kind = media::media_type(file.kind);
         let options = UploadOptions::default();
-        let upload = self.0.upload(file.data.clone(), kind, options).await;
+        let client = self.client().await?;
+        let upload = client.upload(file.data.clone(), kind, options).await;
         let upload = upload.map_err(|e| ChannelError(format!("upload failed: {e}")))?;
         let mut message = media::build_message(file, &upload, caption.text);
         let source = Source::of(&message).encode();
         if let Some(context) = outgoing_context(caption.reply_to, caption.mentions) {
             message.set_context_info(context);
         }
-        let sent = self.0.send_message(chat, message).await.map_err(error)?;
+        let sent = client.send_message(chat, message).await.map_err(error)?;
         Ok(SentMedia {
             id: sent.message_id,
             source,
@@ -199,7 +203,9 @@ impl Attachments for Account {
 
     async fn download(&self, media: &Media) -> Result<Vec<u8>, DownloadError> {
         let source = Source::read(media).map_err(|e| DownloadError::Failed(e.to_string()))?;
-        source.download(&self.0).await.map_err(|e| {
+        let client = self.client().await;
+        let client = client.map_err(|e| DownloadError::Failed(e.to_string()))?;
+        source.download(&client).await.map_err(|e| {
             if media::is_expired(&e) {
                 DownloadError::Expired(e.to_string())
             } else {
@@ -213,7 +219,7 @@ impl Attachments for Account {
         let source = Source::read(expired.media).map_err(|e| failed(e.to_string()))?;
         let key = source.media_key();
         let key = key.ok_or_else(|| failed("the media has no key".into()))?;
-        let direct_path = reupload::request(&self.0, expired, &key).await;
+        let direct_path = reupload::request(&*self.client().await?, expired, &key).await;
         let direct_path = direct_path.map_err(ChannelError)?;
         Ok(Media {
             source: source.moved_to(direct_path).encode(),
@@ -223,20 +229,22 @@ impl Attachments for Account {
 }
 
 #[async_trait]
-impl Edits for Account {
+impl Edits for WhatsApp {
     async fn edit(&self, id: &str, text: &OutgoingText<'_>) -> Result<(), ChannelError> {
         let body = text_message(text.text, text.mentions, None);
-        let sent = self.0.edit_message(parse(text.chat)?, id, body);
+        let client = self.client().await?;
+        let sent = client.edit_message(parse(text.chat)?, id, body);
         sent.await.map_err(error)?;
         Ok(())
     }
 }
 
 #[async_trait]
-impl Deletions for Account {
+impl Deletions for WhatsApp {
     async fn delete_for_everyone(&self, chat: &str, id: &str) -> Result<(), ChannelError> {
         let who = whatsapp_rust::send::RevokeType::Sender;
-        let deleted = self.0.revoke_message(parse(chat)?, id, who);
+        let client = self.client().await?;
+        let deleted = client.revoke_message(parse(chat)?, id, who);
         deleted.await.map_err(error)
     }
 
@@ -246,7 +254,8 @@ impl Deletions for Account {
         } = message;
         let chat = parse(&message.chat)?;
         let sender = message.sender.as_deref().map(parse).transpose()?;
-        self.0
+        self.client()
+            .await?
             .chat_actions()
             .delete_message_for_me(&chat, sender.as_ref(), id, *from_me, true, Some(*ts))
             .await
@@ -256,7 +265,7 @@ impl Deletions for Account {
 }
 
 #[async_trait]
-impl Reactions for Account {
+impl Reactions for WhatsApp {
     async fn react(&self, message: &MessageRef, emoji: &str) -> Result<(), ChannelError> {
         let key = wa::MessageKey {
             remote_jid: Some(message.chat.clone()),
@@ -264,14 +273,15 @@ impl Reactions for Account {
             id: Some(message.id.clone()),
             participant: message.sender.clone(),
         };
-        let sent = self.0.send_reaction(parse(&message.chat)?, key, emoji);
+        let client = self.client().await?;
+        let sent = client.send_reaction(parse(&message.chat)?, key, emoji);
         sent.await.map_err(error)?;
         Ok(())
     }
 }
 
 #[async_trait]
-impl ReadReceipts for Account {
+impl ReadReceipts for WhatsApp {
     async fn mark_read(
         &self,
         chat: &str,
@@ -280,7 +290,8 @@ impl ReadReceipts for Account {
     ) -> Result<(), ChannelError> {
         let sender = sender.map(parse).transpose()?;
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-        self.0
+        self.client()
+            .await?
             .mark_as_read(&parse(chat)?, sender.as_ref(), &ids)
             .await
             .map_err(error)?;
@@ -289,11 +300,12 @@ impl ReadReceipts for Account {
 }
 
 #[async_trait]
-impl History for Account {
+impl History for WhatsApp {
     async fn request_history(&self, before: &MessageRef, count: u32) -> Result<(), ChannelError> {
         let chat = parse(&before.chat)?;
         let (from_me, ms) = (before.from_me, before.ts * 1000);
-        self.0
+        self.client()
+            .await?
             .fetch_message_history(&chat, &before.id, from_me, ms, count as i32)
             .await
             .map_err(error)?;
@@ -302,10 +314,10 @@ impl History for Account {
 }
 
 #[async_trait]
-impl Presence for Account {
+impl Presence for WhatsApp {
     async fn set_online(&self, online: bool) -> Result<(), ChannelError> {
-        self.check_logged_in()?;
-        let presence = self.0.presence();
+        let client = self.logged_in().await?;
+        let presence = client.presence();
         let set = if online {
             presence.set_available().await
         } else {
@@ -315,8 +327,8 @@ impl Presence for Account {
     }
 
     async fn set_following(&self, person: &str, following: bool) -> Result<(), ChannelError> {
-        self.check_logged_in()?;
-        let (person, presence) = (parse(person)?, self.0.presence());
+        let client = self.logged_in().await?;
+        let (person, presence) = (parse(person)?, client.presence());
         let set = if following {
             presence.subscribe(person).await
         } else {
@@ -327,9 +339,10 @@ impl Presence for Account {
 }
 
 #[async_trait]
-impl Pictures for Account {
+impl Pictures for WhatsApp {
     async fn profile_picture(&self, id: &str) -> Result<Option<Vec<u8>>, ChannelError> {
-        let contacts = self.0.contacts();
+        let client = self.client().await?;
+        let contacts = client.contacts();
         let found = contacts.get_profile_picture(&parse(id)?, true).await;
         let Some(picture) = found.map_err(error)?.filter(|p| !p.url.is_empty()) else {
             return Ok(None);

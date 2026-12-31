@@ -1,6 +1,7 @@
 //! What the user can ask for. Each command runs on its own and leaves its result in the state.
 
 use super::attention::ReadMessage;
+use super::login::{self, LoginOrder};
 use super::ports::{Channel, LinkPreviews, MediaFiles, MessageRef, Player, Transcriber};
 use super::{
     AppState, history, media, messages, presence, previews, reactions, reads, transcription,
@@ -9,6 +10,7 @@ use crate::domain::Recording;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::Semaphore;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 pub type Shared = Arc<Mutex<AppState>>;
 /// Called whenever the state changed and the UI should redraw.
@@ -81,16 +83,11 @@ pub enum Command {
         chat: String,
         messages: Vec<ReadMessage>,
     },
-    /// The user wants pairing codes, the first ones or after they expired (already in the state).
-    Link,
-    /// The user does not want to link an account after all (already in the state).
-    CancelLinking,
+    Login(LoginOrder),
     /// Xat came to the front or left it (already in the state).
     AnnouncePresence,
     /// Another chat was opened (already in the state): know when its contact is online.
     FollowContact,
-    /// Unlink this computer from the account.
-    LogOut,
 }
 
 /// The adapters that every channel shares.
@@ -146,6 +143,19 @@ impl Context {
     }
 }
 
+/// Runs the commands of an account as they arrive, until Xat closes.
+pub async fn serve(cx: Context, channel: Arc<dyn Channel>, mut orders: UnboundedReceiver<Command>) {
+    while let Some(command) = orders.recv().await {
+        // Cancelling must not overtake starting.
+        let keeps_its_turn = matches!(command, Command::Login(_));
+        let (cx, channel) = (cx.clone(), channel.clone());
+        let running = tokio::spawn(async move { run(&cx, &*channel, command).await });
+        if keeps_its_turn {
+            let _ = running.await;
+        }
+    }
+}
+
 /// What the channel cannot do is ignored: the apps do not offer it.
 pub async fn run(cx: &Context, channel: &dyn Channel, command: Command) {
     let _ = try_run(cx, channel, command).await;
@@ -175,12 +185,9 @@ async fn try_run(cx: &Context, channel: &dyn Channel, command: Command) -> Optio
         Command::MarkRead { chat, messages } => {
             reads::send(cx, channel.read_receipts()?, reads::unsent(&chat, messages)).await;
         }
-        // They start or end a connection, so whoever holds it handles these.
-        Command::Link | Command::CancelLinking => {}
+        Command::Login(order) => login::obey(channel.login(), order),
         Command::AnnouncePresence => presence::announce(cx, channel.presence()?).await,
         Command::FollowContact => presence::follow_contact(cx, channel.presence()?).await,
-        // What this computer keeps goes away when the channel says the session ended.
-        Command::LogOut => channel.log_out().await,
         Command::FetchHistory { before, count } => {
             history::request(channel.history()?, &before, count).await;
         }
@@ -194,4 +201,23 @@ async fn try_run(cx: &Context, channel: &dyn Channel, command: Command) -> Optio
         }
     }
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{FakeChannel, context};
+    use tokio::sync::mpsc::unbounded_channel;
+
+    #[tokio::test]
+    async fn the_login_keeps_its_order() {
+        let channel = Arc::new(FakeChannel::default());
+        let (tx, orders) = unbounded_channel();
+        for order in [LoginOrder::Start, LoginOrder::Cancel, LoginOrder::LogOut] {
+            tx.send(Command::Login(order)).ok().unwrap();
+        }
+        drop(tx);
+        serve(context(), channel.clone(), orders).await;
+        assert_eq!(channel.calls(), ["log in", "cancel the login", "log out"]);
+    }
 }
