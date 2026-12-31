@@ -7,6 +7,13 @@ use crate::application::commands::Command;
 #[derive(uniffi::Enum, Clone, PartialEq)]
 pub enum CoreStatus {
     Starting,
+    /// There is no account: `link` asks for one. `by_service` if there was one and it was not the
+    /// user who ended it here.
+    Unlinked {
+        by_service: bool,
+    },
+    /// The code is on its way.
+    Linking,
     /// `expires_at` is a Unix time in seconds.
     Qr {
         code: String,
@@ -18,13 +25,18 @@ pub enum CoreStatus {
     Disconnected {
         message: String,
     },
-    LoggedOut,
+    /// What is left of the account is being deleted.
+    Unlinking,
 }
 
 impl From<&Status> for CoreStatus {
     fn from(status: &Status) -> Self {
         match status {
             Status::Starting => Self::Starting,
+            Status::Unlinked { by_service } => Self::Unlinked {
+                by_service: *by_service,
+            },
+            Status::Linking => Self::Linking,
             Status::Qr { code, expires_at } => Self::Qr {
                 code: code.clone(),
                 expires_at: *expires_at,
@@ -35,15 +47,15 @@ impl From<&Status> for CoreStatus {
             Status::Disconnected(message) => Self::Disconnected {
                 message: message.clone(),
             },
-            Status::LoggedOut => Self::LoggedOut,
+            Status::Unlinking => Self::Unlinking,
         }
     }
 }
 
-/// The user's account in a channel.
+/// A channel, and the user's account in it if there is one.
 #[derive(uniffi::Record, Clone, PartialEq)]
 pub struct AccountItem {
-    /// Pass it back to log out or to ask for another QR code.
+    /// Pass it back to link the account or to log out.
     pub channel: String,
     pub status: CoreStatus,
 }
@@ -61,19 +73,29 @@ impl Core {
     }
 
     /// Unlink this computer from an account and delete what it keeps of it. Its status goes to
-    /// `LoggedOut` and then shows a new QR code.
+    /// `Unlinking` and then to `Unlinked`.
     pub fn log_out(&self, channel: String) {
         if let Some(account) = self.accounts.of_channel(&channel) {
             account.send(Command::LogOut);
         }
     }
 
-    /// Connect again for new pairing codes, after the last ones expired.
-    pub fn new_qr(&self, channel: String) {
+    /// Connect to link an account: for the first pairing codes, or for new ones after they expired.
+    pub fn link(&self, channel: String) {
         if let Some(account) = self.accounts.of_channel(&channel)
-            && account.state().restart_pairing()
+            && account.state().start_linking()
         {
-            account.send(Command::NewQr);
+            account.send(Command::Link);
+            (self.notify)();
+        }
+    }
+
+    /// Go back to having no account, before it is linked.
+    pub fn cancel_linking(&self, channel: String) {
+        if let Some(account) = self.accounts.of_channel(&channel)
+            && account.state().cancel_linking()
+        {
+            account.send(Command::CancelLinking);
             (self.notify)();
         }
     }

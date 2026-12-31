@@ -5,6 +5,7 @@ use super::events::Listener;
 use super::folder;
 use super::media::Thumbnails;
 use super::mutes;
+use crate::adapters::storage::Folder;
 use crate::application::commands::{self, Command, Context};
 use crate::application::connection::ConnectionEvent;
 use crate::application::presence;
@@ -17,6 +18,7 @@ use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::{MissedTickBehavior, timeout};
 use whatsapp_rust::prelude::*;
+use whatsapp_rust::store::DeviceStore;
 
 /// Contacts stop seeing us online after a while unless we say it again. WhatsApp does not say how
 /// long that is, and other clients report as little as ten seconds.
@@ -35,9 +37,32 @@ pub enum End {
         by_user: bool,
     },
     /// The pairing codes expired and the user asked for new ones.
-    NewQr,
+    NewCodes,
+    /// The user went back before linking the account.
+    Cancelled,
     /// The UI went away or startup failed.
     Stop,
+}
+
+/// Whether an account was linked and has not been unlinked since. The file alone does not say it:
+/// it is there from the first pairing code.
+pub async fn is_linked(folder: &Folder) -> bool {
+    let store = folder.file(STORE);
+    if !store.exists() {
+        return false;
+    }
+    let device = match SqliteStore::new(store.to_string_lossy().as_ref()).await {
+        Ok(store) => store.load().await.map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    };
+    device.map_or_else(
+        |e| {
+            // Connecting will find the same error, and tells the user.
+            log::error!("could not read the session: {e}");
+            true
+        },
+        |device| device.is_some_and(|device| device.pn.is_some()),
+    )
 }
 
 /// Connects and runs the commands that arrive until something ends the session.
@@ -111,7 +136,8 @@ async fn obey(
         };
         match command {
             None => return End::Stop,
-            Some(Command::NewQr) => return End::NewQr,
+            Some(Command::Link) => return End::NewCodes,
+            Some(Command::CancelLinking) => return End::Cancelled,
             // Not on its own task: the library has to close its database before we delete it.
             Some(Command::LogOut) => {
                 commands::run(cx, account, Command::LogOut).await;
@@ -142,5 +168,28 @@ async fn delete(file: &Path) {
             }
             _ => return,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn an_account_is_linked_once_its_code_was_scanned() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Folder::new(dir.path().into());
+        assert!(!is_linked(&folder).await);
+        assert!(!folder.file(STORE).exists());
+
+        let file = folder.file(STORE);
+        let store = SqliteStore::new(&file.to_string_lossy()).await.unwrap();
+        store.create().await.unwrap();
+        assert!(!is_linked(&folder).await);
+
+        let mut device = store.load().await.unwrap().unwrap();
+        device.pn = Some("34600000001@s.whatsapp.net".parse().unwrap());
+        store.save(&device).await.unwrap();
+        assert!(is_linked(&folder).await);
     }
 }

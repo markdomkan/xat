@@ -79,6 +79,11 @@ pub fn spawn(cx: Context) -> mpsc::UnboundedSender<Command> {
         runtime.block_on(async {
             let channel = Arc::new(Simulated::connect(cx.clone(), chosen()));
             while let Some(command) = rx.recv().await {
+                match command {
+                    Command::Link => channel.start(),
+                    Command::CancelLinking => channel.leave(),
+                    _ => {}
+                }
                 let (cx, channel) = (cx.clone(), channel.clone());
                 tokio::spawn(async move { commands::run(&cx, &*channel, command).await });
             }
@@ -119,6 +124,11 @@ impl Simulated {
             self.message(ANA, ANA, "Hello! I am not real."),
             self.message(GROUP, JOAN, "Who comes to dinner?"),
         ]);
+    }
+
+    fn leave(&self) {
+        let unlinked = ConnectionEvent::Unlinked { by_service: false };
+        self.cx.receive(vec![unlinked.into()]);
     }
 
     fn has(&self, feature: &str) -> bool {
@@ -162,10 +172,9 @@ fn who_answers(chat: &str) -> &str {
 
 #[async_trait]
 impl Channel for Simulated {
-    /// The next account is linked at once.
     async fn log_out(&self) {
         self.cx.receive(vec![ConnectionEvent::LoggedOut.into()]);
-        self.start();
+        self.leave();
     }
 
     async fn send_text(
@@ -383,7 +392,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn logging_out_starts_again() {
+    async fn logging_out_leaves_nothing() {
         let cx = context();
         let channel = Simulated::connect(cx.clone(), HashSet::new());
         let text = OutgoingText {
@@ -395,7 +404,7 @@ mod tests {
         channel.send_text(&text, None).await.unwrap();
         commands::run(&cx, &channel, Command::LogOut).await;
         let st = cx.state();
-        assert_eq!(st.status, Status::Connected);
-        assert_eq!(st.data.chats[ANA].messages.len(), 1);
+        assert_eq!(st.status, Status::Unlinked { by_service: false });
+        assert!(st.data.chats.is_empty());
     }
 }

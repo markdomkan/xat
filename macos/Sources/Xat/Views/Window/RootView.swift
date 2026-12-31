@@ -21,13 +21,13 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         switch model.account.status {
-        case .starting:
+        case .starting, .unlinked, .linking:
             ProgressView(t(.starting)).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .qr(let code, let expiresAt):
             PairingView { PairingCode(code: code, expiresAt: Date(unix: expiresAt)) }
         case .qrExpired:
             PairingView { ExpiredCode() }
-        case .loggedOut:
+        case .unlinking:
             ContentUnavailableView(
                 t(.loggedOutTitle), systemImage: "iphone.slash",
                 description: Text(t(.loggedOutDetail)))

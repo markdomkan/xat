@@ -323,7 +323,7 @@ mod tests {
             vec![received("a"), ConnectionEvent::LoggedOut.into()],
         );
         assert!(st.data.chats.is_empty());
-        assert_eq!(st.status, Status::LoggedOut);
+        assert_eq!(st.status, Status::Unlinking);
     }
 
     #[test]

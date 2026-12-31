@@ -20,27 +20,29 @@ final class AccountModel {
             channel = account.channel
             status = account.status
         }
+        // There is only one channel to choose.
+        if case .unlinked = status { core.link(channel: channel) }
         return status == .connected && !wasConnected
     }
 
     /// There is no account: it is not linked yet, or not any more.
     var isWaitingToLink: Bool {
         switch status {
-        case .qr, .loggedOut: true
+        case .unlinked, .linking, .qr, .unlinking: true
         case .starting, .qrExpired, .syncing, .connected, .disconnected: false
         }
     }
 
     /// New pairing codes, after the last ones expired.
     func requestNewCode() {
-        core.newQr(channel: channel)
+        core.link(channel: channel)
     }
 
     /// There is an account to log out of.
     var canLogOut: Bool {
         switch status {
         case .syncing, .connected, .disconnected: true
-        case .starting, .qr, .qrExpired, .loggedOut: false
+        case .starting, .unlinked, .linking, .qr, .qrExpired, .unlinking: false
         }
     }
 
