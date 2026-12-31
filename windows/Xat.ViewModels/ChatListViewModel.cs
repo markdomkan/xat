@@ -7,10 +7,12 @@ using uniffi.xat_core;
 
 namespace Xat.ViewModels;
 
-/// <summary>The list of chats, and the search that filters it.</summary>
+/// <summary>The list of chats, and the search and the channel that filter it.</summary>
 public sealed partial class ChatListViewModel(ICore core, IRowFactory rows) : ObservableObject
 {
     readonly HashSet<string> _requestedAvatars = [];
+    /// <summary>The one that filters the list. `null` for all of them.</summary>
+    string? _channel;
 
     public ObservableCollection<ChatRow> Chats { get; } = [];
 
@@ -25,9 +27,39 @@ public sealed partial class ChatListViewModel(ICore core, IRowFactory rows) : Ob
 
     partial void OnSearchChanged(string value) => Refresh();
 
+    /// <summary>Empty when there is only one channel: there is nothing to choose.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFilters))]
+    public partial IReadOnlyList<FilterRow> Filters { get; private set; } = [];
+
+    public bool HasFilters => Filters.Count > 0;
+
+    /// <summary>Shows only the chats of that channel, or all of them.</summary>
+    public void Filter(FilterRow filter)
+    {
+        _channel = filter.Item.Channel;
+        Refresh();
+    }
+
     public void Refresh()
     {
-        var fresh = core.Chats(Search);
+        RefreshFilters();
+        RefreshChats();
+    }
+
+    void RefreshFilters()
+    {
+        var fresh = core.ChannelFilters();
+        // The account of that channel is gone.
+        if (!fresh.Any(f => f.Channel == _channel)) _channel = null;
+        var shown = Filters.Select(f => (f.Item, f.IsChosen));
+        if (fresh.Select(f => (f, f.Channel == _channel)).SequenceEqual(shown)) return;
+        Filters = [.. fresh.Select(f => new FilterRow(f, f.Channel == _channel))];
+    }
+
+    void RefreshChats()
+    {
+        var fresh = core.Chats(Search, _channel);
         // Rebuild only what actually changed; records compare by value.
         if (fresh.SequenceEqual(Chats.Select(c => c.Item))) return;
         IsSyncing = true;
@@ -51,8 +83,6 @@ public sealed partial class ChatListViewModel(ICore core, IRowFactory rows) : Ob
             else if (!Chats[i].Item.Equals(fresh[i])) Chats[i] = rows.Chat(fresh[i]);
         }
     }
-
-    public bool HasUnread(string chat) => Chats.Any(c => c.Id == chat && c.HasUnread);
 
     /// <summary>The row is on screen: ask for its picture, once.</summary>
     public void Seen(ChatRow chat)

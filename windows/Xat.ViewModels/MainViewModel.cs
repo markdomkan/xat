@@ -80,7 +80,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (Selected is string open && _core.ChannelOf(open) is string channel && Accounts.IsUnlinked(channel)) ChangeChat(null);
         ChatList.Refresh();
         // The chat on screen stays read: the core waits until Xat is in front.
-        if (Selected is string chat && ChatList.HasUnread(chat)) _core.OpenChat(chat);
+        if (Selected is string chat && _core.HasUnread(chat)) _core.OpenChat(chat);
         Conversation.Refresh();
         Files.Refresh();
         Player.Refresh(Conversation.Messages);

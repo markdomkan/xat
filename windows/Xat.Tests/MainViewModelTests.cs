@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using uniffi.xat_core;
 using Xat.ViewModels;
@@ -144,5 +145,35 @@ public class MainViewModelTests
         _core.AccountList = [Account(), Account("other")];
         _model.Refresh();
         Assert.IsTrue(_model.IsSettingsVisible && !_model.IsLinkingVisible);
+    }
+
+    [TestMethod]
+    public void AChannelFiltersTheChatsUntilItsAccountGoes()
+    {
+        _core.Filters = [new(null, "All", null, 3), new("channel", "One", 1, 1), new("other", "Two", 2, 2)];
+        _core.ChatList = [Chat("Ana"), Chat("Berta")];
+        _core.ChatChannels["Berta"] = "other";
+        _model.Refresh();
+        Assert.IsTrue(_model.ChatList.HasFilters && _model.ChatList.Filters[0].IsChosen);
+
+        _model.ChatList.Filter(_model.ChatList.Filters[2]);
+        Assert.IsTrue(_model.ChatList.Filters[2].IsChosen && !_model.ChatList.Filters[0].IsChosen);
+        Assert.AreEqual("Berta", _model.ChatList.Chats.Single().Id);
+
+        _core.Filters = [];
+        _model.Refresh();
+        Assert.IsFalse(_model.ChatList.HasFilters);
+        Assert.HasCount(2, _model.ChatList.Chats);
+    }
+
+    [TestMethod]
+    public void TheOpenChatStaysReadThoughItIsFilteredOut()
+    {
+        _model.Select(Ana);
+        _model.ChatList.Search = "Berta";
+        _core.Calls.Clear();
+        _core.ChatList = [Chat(Ana, unread: 1)];
+        _model.Refresh();
+        CollectionAssert.AreEqual(new[] { $"open {Ana}" }, _core.Calls);
     }
 }

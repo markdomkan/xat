@@ -1,14 +1,20 @@
 import Observation
 import XatCore
 
-/// The list of chats, and the search that filters it.
+/// The list of chats, and the search and the channel that filter it.
 @MainActor
 @Observable
 final class ChatListModel {
     private static let highestBadge = 99
 
     private(set) var chats: [ChatItem] = []
+    /// Empty when there is only one channel: there is nothing to choose.
+    private(set) var filters: [ChannelFilter] = []
+    /// Unread total for the Dock icon, like Messages.
+    private(set) var badge = ""
     var search = "" { didSet { refresh() } }
+    /// `nil` for all of them.
+    var channel: String? { didSet { if channel != oldValue { refresh() } } }
 
     private let core: any CoreProtocol
 
@@ -17,8 +23,17 @@ final class ChatListModel {
     }
 
     func refresh() {
-        let fresh = core.chats(query: search)
+        let freshFilters = core.channelFilters()
+        if freshFilters != filters { filters = freshFilters }
+        // The account of that channel is gone. Setting it comes back here.
+        if channel != nil, !filters.contains(where: { $0.channel == channel }) {
+            channel = nil
+            return
+        }
+        let fresh = core.chats(query: search, channel: channel)
         if fresh != chats { chats = fresh }
+        let unread = Self.badge(core.unread())
+        if unread != badge { badge = unread }
     }
 
     /// Nothing of the last account stays for the next one.
@@ -26,14 +41,9 @@ final class ChatListModel {
         if !search.isEmpty { search = "" }
     }
 
-    func hasUnread(in chat: String) -> Bool {
-        chats.contains { $0.id == chat && $0.unread > 0 }
-    }
-
-    /// Unread total for the Dock icon, like Messages.
-    var badge: String {
-        let unread = chats.reduce(0) { $0 + Int($1.unread) }
+    /// Empty if there is nothing unread.
+    static func badge(_ unread: UInt32) -> String {
         if unread == 0 { return "" }
-        return unread > Self.highestBadge ? "\(Self.highestBadge)+" : String(unread)
+        return unread > highestBadge ? "\(highestBadge)+" : String(unread)
     }
 }

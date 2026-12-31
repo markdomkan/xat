@@ -108,6 +108,11 @@ impl Status {
     fn is_pairing(&self) -> bool {
         matches!(self, Self::Linking | Self::Qr { .. } | Self::QrExpired)
     }
+
+    /// There is an account, or it is not known yet.
+    pub fn may_have_account(&self) -> bool {
+        !self.is_pairing() && !matches!(self, Self::Unlinked { .. } | Self::Unlinking)
+    }
 }
 
 impl AppState {

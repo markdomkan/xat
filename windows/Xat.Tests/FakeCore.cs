@@ -33,7 +33,12 @@ sealed class FakeCore : ICore
     public string? ChannelOf(string chat) => ChatChannels.GetValueOrDefault(chat, "channel");
     public void Link(string channel) => Calls.Add($"link {channel}");
     public void CancelLinking(string channel) => Calls.Add($"cancel linking {channel}");
-    public ChatItem[] Chats(string query) => [.. ChatList.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];
+    public ChatItem[] Chats(string query, string? channel) =>
+        [.. ChatList.Where(c => (channel == null || ChannelOf(c.Id) == channel) && c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];
+    public ChannelFilter[] Filters = [];
+    public ChannelFilter[] ChannelFilters() => Filters;
+    public uint Unread() => (uint)ChatList.Sum(c => c.Unread);
+    public bool HasUnread(string chat) => ChatList.Any(c => c.Id == chat && c.Unread > 0);
     public ChatHeader ChatHeader(string chat) => new(chat, "", null, false, true);
     public MessageItem[] Messages(string chat) => MessageList;
     public void OpenChat(string chat) => Calls.Add($"open {chat}");

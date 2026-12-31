@@ -27,7 +27,7 @@ func account(_ channel: String = "channel", _ status: CoreStatus = .connected) -
 }
 
 func chat(_ id: String, unread: UInt32 = 0) -> ChatItem {
-    ChatItem(id: id, name: id, preview: "", lastTs: 0, unread: unread, avatarPath: nil, isGroup: false)
+    ChatItem(id: id, name: id, preview: "", lastTs: 0, unread: unread, avatarPath: nil, isGroup: false, mark: nil)
 }
 
 func media(_ kind: MediaType, change: (inout MediaItem) -> Void = { _ in }) -> MediaItem {

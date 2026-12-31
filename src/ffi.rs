@@ -5,6 +5,7 @@
 mod accounts;
 mod chats;
 mod composer;
+mod filters;
 mod links;
 mod media;
 mod messages;
@@ -100,7 +101,7 @@ mod tests {
             ..simulated()
         };
         let core = start(Arc::new(|| {}), vec![setup("one"), setup("two")], no_news());
-        until(|| core.chats(String::new()).len() == 4);
+        until(|| core.chats(String::new(), None).len() == 4);
         (dir, core)
     }
 
@@ -126,7 +127,7 @@ mod tests {
         core.send_text("two/ana".into(), "hi".into(), vec![], None, false);
         until(|| core.messages("two/ana".into()).len() == 3);
         assert_eq!(core.messages("one/ana".into()).len(), 1);
-        assert_eq!(core.chats("ana".into()).len(), 2);
+        assert_eq!(core.chats("ana".into(), None).len(), 2);
         assert!(core.messages("three/ana".into()).is_empty());
         assert_eq!(core.channel_of("two/ana".into()), Some("two".into()));
         assert_eq!(core.channel_of("three/ana".into()), None);
@@ -174,7 +175,7 @@ mod tests {
         let follows = |i: usize| core.accounts.0[i].state().contact_to_follow();
         assert_eq!((follows(0), follows(1)), (None, Some("ana".into())));
         let unread = |id: &str| {
-            let chats = core.chats(String::new());
+            let chats = core.chats(String::new(), None);
             chats.iter().find(|c| c.id == id).unwrap().unread
         };
         assert_eq!((unread("one/ana"), unread("two/ana")), (0, 0));
@@ -212,6 +213,35 @@ mod tests {
         until(|| matches!(status(), CoreStatus::Qr { .. }));
         core.cancel_linking("one".into());
         until(|| status() == unlinked);
+    }
+
+    #[test]
+    fn the_chats_can_be_filtered_by_channel() {
+        let (_dir, core) = two_accounts();
+        let unread = |core: &Core| {
+            let filters = core.channel_filters().into_iter();
+            filters.map(|f| (f.channel, f.unread)).collect::<Vec<_>>()
+        };
+        let (one, two) = (Some("one".to_string()), Some("two".to_string()));
+        assert_eq!(unread(&core), [(None, 4), (one, 2), (two.clone(), 2)]);
+        let ids = |query: &str, channel: &Option<String>| {
+            let chats = core.chats(query.into(), channel.clone()).into_iter();
+            chats.map(|chat| chat.id).collect::<Vec<_>>()
+        };
+        assert_eq!(ids("ana", &None).len(), 2);
+        assert_eq!(ids("ana", &two), ["two/ana"]);
+        // Together they say which channel they are from. Alone there is no doubt.
+        let marked = |channel| {
+            let chats = core.chats(String::new(), channel);
+            chats.iter().filter(|chat| chat.mark.is_some()).count()
+        };
+        assert_eq!((marked(None), marked(two)), (4, 0));
+
+        core.log_out("one".into());
+        until(|| core.channel_filters().is_empty());
+        assert_eq!(marked(None), 0);
+        assert_eq!(core.unread(), 2);
+        assert!(core.has_unread("two/ana".into()) && !core.has_unread("one/ana".into()));
     }
 
     #[test]

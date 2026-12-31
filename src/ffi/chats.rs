@@ -1,6 +1,7 @@
 //! The list of chats, and the title of the open one.
 
 use super::Core;
+use super::filters::ChannelMark;
 use crate::application::accounts::Account;
 use crate::application::commands::Command;
 use crate::application::ports::Features;
@@ -17,6 +18,8 @@ pub struct ChatItem {
     pub unread: u32,
     pub avatar_path: Option<String>,
     pub is_group: bool,
+    /// Its channel, if the list has chats of several.
+    pub mark: Option<ChannelMark>,
 }
 
 #[derive(uniffi::Record, Clone, Default)]
@@ -30,7 +33,7 @@ pub struct ChatHeader {
 }
 
 /// The chats of an account whose name has `query`, in lower case, and when each was last active.
-fn chat_items(account: &Account, query: &str) -> Vec<(i64, ChatItem)> {
+fn chat_items(account: &Account, query: &str, mark: Option<&ChannelMark>) -> Vec<(i64, ChatItem)> {
     let st = account.state();
     let item = |chat: &Chat| {
         let name = st.data.display_name(&chat.id);
@@ -45,6 +48,7 @@ fn chat_items(account: &Account, query: &str) -> Vec<(i64, ChatItem)> {
             unread: chat.unread,
             avatar_path: avatar(&st, &chat.id),
             is_group: st.data.is_group(&chat.id),
+            mark: mark.cloned(),
             name,
         };
         Some((chat.last_ts, item))
@@ -85,13 +89,27 @@ pub fn header(st: &AppState, can: Features, chat: &str) -> ChatHeader {
 
 #[uniffi::export]
 impl Core {
-    /// Chats sorted by recent activity, filtered by `query` (case-insensitive name match).
-    pub fn chats(&self, query: String) -> Vec<ChatItem> {
+    /// Chats sorted by recent activity, filtered by `query` (case-insensitive name match) and by
+    /// channel, unless it is `None`.
+    pub fn chats(&self, query: String, channel: Option<String>) -> Vec<ChatItem> {
         let query = query.to_lowercase();
+        let are_mixed = channel.is_none() && self.accounts.has_several();
         let accounts = self.accounts.iter();
-        let mut chats: Vec<_> = accounts.flat_map(|a| chat_items(a, &query)).collect();
+        let accounts = accounts.filter(|a| channel.as_deref().is_none_or(|c| c == a.channel));
+        let items = |account: &Account| {
+            let mark = are_mixed.then(|| account.into());
+            chat_items(account, &query, mark.as_ref())
+        };
+        let mut chats: Vec<_> = accounts.flat_map(items).collect();
         chats.sort_by_key(|(active, _)| std::cmp::Reverse(*active));
         chats.into_iter().map(|(_, chat)| chat).collect()
+    }
+
+    pub fn has_unread(&self, chat: String) -> bool {
+        self.find(&chat).is_some_and(|(account, id)| {
+            let st = account.state();
+            st.data.chats.get(id).is_some_and(|chat| chat.unread > 0)
+        })
     }
 
     /// The channel of a chat, as `accounts` has it.

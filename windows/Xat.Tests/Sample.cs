@@ -23,5 +23,5 @@ static class Sample
         Kind: kind, FileName: null, Size: 0, Width: 0, Height: 0, Seconds: 5, ThumbPath: null, Waveform: [], LocalPath: null,
         Downloading: false, Reuploading: false, Failed: false, Transcript: null, Transcribing: null, Transcribe: null);
 
-    public static ChatItem Chat(string id, uint unread = 0) => new(id, id, "", 0, unread, null, false);
+    public static ChatItem Chat(string id, uint unread = 0) => new(id, id, "", 0, unread, null, false, null);
 }

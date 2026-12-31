@@ -24,6 +24,9 @@ public static class Theme
     public static Brush CardStroke => Resource("CardStrokeColorDefaultBrush");
     public static Brush Subtle => Resource("SubtleFillColorSecondaryBrush");
 
+    /// <summary>Behind the one that is chosen in a list of buttons.</summary>
+    public static Brush Chosen(bool isChosen) => isChosen ? Subtle : Transparent;
+
     static Brush Resource(string key) => (Brush)Application.Current.Resources[key];
 
     /// <summary>A colour from the core, as 0xRRGGBB.</summary>

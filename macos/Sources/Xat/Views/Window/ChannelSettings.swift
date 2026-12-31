@@ -26,7 +26,7 @@ private struct ChannelLine: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ChannelIcon(account: account, size: 32)
+            ChannelIcon(name: account.name, color: account.color, size: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.name)
                 Text(account.statusText).font(.callout).foregroundStyle(.secondary)

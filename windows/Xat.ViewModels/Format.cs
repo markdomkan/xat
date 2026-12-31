@@ -7,6 +7,7 @@ namespace Xat.ViewModels;
 /// <summary>Dates, times and sizes as the user reads them.</summary>
 public static class Format
 {
+    const uint HighestBadge = 99;
     const int BytesPerUnit = 1024;
     static readonly string[] Units = ["B", "KB", "MB", "GB"];
 
@@ -29,6 +30,14 @@ public static class Format
     static bool IsYesterday(long ts) => Local(ts).Date == DateTime.Today.AddDays(-1);
 
     public static bool IsSameDay(long one, long other) => Local(one).Date == Local(other).Date;
+
+    /// <summary>A count of unread messages. Empty if there are none.</summary>
+    public static string Badge(uint unread) => unread switch
+    {
+        0 => "",
+        > HighestBadge => $"{HighestBadge}+",
+        _ => $"{unread}",
+    };
 
     /// <summary>Minutes and seconds.</summary>
     public static string Duration(double seconds)
