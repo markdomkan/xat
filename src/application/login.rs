@@ -31,14 +31,11 @@ pub struct Field {
     pub label: TextKey,
     /// Not to be seen on screen.
     pub is_secret: bool,
-    pub is_optional: bool,
 }
 
 impl Form {
     fn is_filled_with(&self, answers: &[String]) -> bool {
-        let is_filled =
-            |(field, answer): (&Field, &String)| field.is_optional || !answer.trim().is_empty();
-        answers.len() == self.fields.len() && self.fields.iter().zip(answers).all(is_filled)
+        answers.len() == self.fields.len() && answers.iter().all(|a| !a.trim().is_empty())
     }
 }
 
@@ -193,12 +190,10 @@ mod tests {
             Field {
                 label: TextKey::LoginName,
                 is_secret: false,
-                is_optional: false,
             },
             Field {
                 label: TextKey::LoginPassword,
                 is_secret: true,
-                is_optional: true,
             },
         ];
         let filling = |error, is_sending| {
@@ -208,7 +203,7 @@ mod tests {
             };
             Status::Linking(Step::Fill { form, is_sending })
         };
-        let answers = |name: &str| [name.to_string(), String::new()];
+        let answers = |name: &str| [name.to_string(), "secret".to_string()];
         let mut st = state();
         assert!(!st.submit_login(&answers("ana")), "nothing was asked");
 
@@ -227,7 +222,7 @@ mod tests {
             filling(Some(TextKey::LoginIncomplete), false),
             "the name is missing"
         );
-        assert!(st.submit_login(&answers("ana")), "the password is optional");
+        assert!(st.submit_login(&answers("ana")));
         assert_eq!(st.status, filling(None, true));
         assert!(!st.submit_login(&answers("ana")), "it is on its way");
     }

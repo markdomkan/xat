@@ -4,6 +4,7 @@ export type RejectionCode =
   | "invalid_password"
   | "invalid_text"
   | "wrong_invitation"
+  | "wrong_admin_key"
   | "wrong_credentials"
   | "name_taken"
   | "not_logged_in"

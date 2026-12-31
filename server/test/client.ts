@@ -3,6 +3,7 @@
 import { exports } from "cloudflare:workers";
 
 export const PASSWORD = "a long password";
+export const ADMIN_KEY = "test-admin-key";
 
 export function request(method: string, path: string, body?: object, token?: string) {
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
@@ -10,9 +11,17 @@ export function request(method: string, path: string, body?: object, token?: str
   return exports.default.fetch(`https://xat.test${path}`, init);
 }
 
+export async function invite(): Promise<string> {
+  const response = await request("POST", "/invitations", undefined, ADMIN_KEY);
+  const { token } = await response.json<{ token: string }>();
+  return token;
+}
+
+/** Opens an account and logs in. Returns the token of the session. */
 export async function register(name: string): Promise<string> {
-  const body = { name, password: PASSWORD, invitation: "test-invitation" };
-  const response = await request("POST", "/accounts", body);
+  const credentials = { name, password: PASSWORD };
+  await request("POST", "/accounts", { ...credentials, invitation: await invite() });
+  const response = await request("POST", "/sessions", credentials);
   const { token } = await response.json<{ token: string }>();
   return token;
 }

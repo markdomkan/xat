@@ -117,8 +117,6 @@ async fn answer(stream: TcpStream) {
     let body: Value = serde_json::from_slice(&body).unwrap_or_default();
     let (status, body) = if first.starts_with("DELETE") {
         ("204 No Content", String::new())
-    } else if first.starts_with("POST /accounts") {
-        ("409 Conflict", json!({ "code": "name_taken" }).to_string())
     } else if body["name"] == "me" && body["password"] == PASSWORD {
         ("200 OK", json!({ "token": TOKEN }).to_string())
     } else {

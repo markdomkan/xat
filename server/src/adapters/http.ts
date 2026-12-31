@@ -1,4 +1,5 @@
 import type { Accounts, Session } from "../application/accounts";
+import type { Inviting } from "../application/inviting";
 import { Rejection, type RejectionCode } from "../domain/rejection";
 import { fields } from "./protocol";
 
@@ -9,14 +10,16 @@ const STATUS: Record<RejectionCode, number> = {
   invalid_text: 400,
   not_logged_in: 401,
   wrong_credentials: 401,
+  wrong_admin_key: 401,
   wrong_invitation: 403,
   unknown_user: 404,
   name_taken: 409,
 };
 
-/** What a request needs: the accounts, and the connections of the apps. */
+/** What a request needs: the accounts, the invitations, and the connections of the apps. */
 export interface Server {
   accounts: Accounts;
+  inviting: Inviting;
   openSocket(session: Session, lastSeq: number): Response;
   closeSockets(session: Session): void;
 }
@@ -25,8 +28,12 @@ type Route = (server: Server, request: Request) => Promise<Response>;
 
 async function register({ accounts }: Server, request: Request) {
   const body = fields(await request.text(), ["name", "password", "invitation"]);
-  const token = await accounts.register(body, body.invitation);
-  return Response.json({ token }, { status: 201 });
+  await accounts.register(body, body.invitation);
+  return new Response(null, { status: 201 });
+}
+
+async function invite({ inviting }: Server, request: Request) {
+  return Response.json(await inviting.invite(bearer(request)), { status: 201 });
 }
 
 async function logIn({ accounts }: Server, request: Request) {
@@ -34,9 +41,12 @@ async function logIn({ accounts }: Server, request: Request) {
   return Response.json({ token: await accounts.logIn(body) });
 }
 
+function bearer(request: Request): string {
+  return request.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
+}
+
 function session({ accounts }: Server, request: Request): Promise<Session> {
-  const token = request.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
-  return accounts.session(token);
+  return accounts.session(bearer(request));
 }
 
 async function logOut(server: Server, request: Request) {
@@ -57,6 +67,7 @@ async function connect(server: Server, request: Request) {
 }
 
 const ROUTES: Record<string, Route> = {
+  "POST /invitations": invite,
   "POST /accounts": register,
   "POST /sessions": logIn,
   "DELETE /sessions": logOut,

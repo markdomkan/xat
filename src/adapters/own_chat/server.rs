@@ -88,21 +88,24 @@ impl Server {
         }
     }
 
-    /// Returns the token of a session of the new account.
-    pub async fn open_account(
-        &self,
-        name: &str,
-        password: &str,
-        invitation: &str,
-    ) -> Result<String, Failure> {
-        let account = json!({ "name": name, "password": password, "invitation": invitation });
-        self.ask_token("accounts", account).await
-    }
-
     /// Returns the token of the session.
     pub async fn open_session(&self, name: &str, password: &str) -> Result<String, Failure> {
         let account = json!({ "name": name, "password": password });
-        self.ask_token("sessions", account).await
+        let request = self
+            .agent
+            .post(format!("{}/sessions", self.address))
+            .content_type("application/json");
+        let answer = in_background(move || {
+            let mut response = request.send(account.to_string())?;
+            Ok((response.status(), read(&mut response)?))
+        });
+        let (status, body) = answer.await.ok_or(Failure::Unreachable)?;
+        if status.is_success() {
+            let granted: Option<Granted> = serde_json::from_str(&body).ok();
+            return granted.map(|g| g.token).ok_or(Failure::Unreachable);
+        }
+        let refusal: Option<Refusal> = serde_json::from_str(&body).ok();
+        Err(refusal.map_or(Failure::Unreachable, |r| Failure::Refused(r.code)))
     }
 
     /// If the server cannot be told, the session stays there without anyone having its token.
@@ -134,24 +137,6 @@ impl Server {
             }
             _ => Err(Failure::Unreachable),
         }
-    }
-
-    async fn ask_token(&self, what: &str, body: serde_json::Value) -> Result<String, Failure> {
-        let request = self
-            .agent
-            .post(format!("{}/{what}", self.address))
-            .content_type("application/json");
-        let answer = in_background(move || {
-            let mut response = request.send(body.to_string())?;
-            Ok((response.status(), read(&mut response)?))
-        });
-        let (status, body) = answer.await.ok_or(Failure::Unreachable)?;
-        if status.is_success() {
-            let granted: Option<Granted> = serde_json::from_str(&body).ok();
-            return granted.map(|g| g.token).ok_or(Failure::Unreachable);
-        }
-        let refusal: Option<Refusal> = serde_json::from_str(&body).ok();
-        Err(refusal.map_or(Failure::Unreachable, |r| Failure::Refused(r.code)))
     }
 }
 

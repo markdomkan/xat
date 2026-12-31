@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Xat</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="join.js"></script>
+  </head>
+  <body>
+    <main>
+      <section id="ask">
+        <h1 data-text="joinTitle">Create your account</h1>
+        <p data-text="joinDetail">You will log in to Xat with the name and the password.</p>
+        <form>
+          <label>
+            <span data-text="name">Name</span>
+            <input name="name" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+            <small data-text="nameRule">3 to 32 lower case letters, numbers or _</small>
+          </label>
+          <label>
+            <span data-text="password">Password</span>
+            <input name="password" type="password" autocomplete="new-password" required />
+            <small data-text="passwordRule">8 characters or more</small>
+          </label>
+          <button type="submit" data-text="createAccount">Create the account</button>
+        </form>
+        <p id="error" role="alert" hidden></p>
+      </section>
+      <section id="done" aria-live="polite" hidden>
+        <h1 data-text="doneTitle">Your account is ready</h1>
+        <p data-text="doneDetail">Open Xat and log in with your name and your password.</p>
+      </section>
+    </main>
+  </body>
+</html>

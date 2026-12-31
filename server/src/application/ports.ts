@@ -13,6 +13,14 @@ export interface Users {
   password(name: string): PasswordHash | undefined;
 }
 
+/** The ones that nobody has used yet, by the fingerprint of their token. */
+export interface Invitations {
+  /** `expiresAt` in Unix seconds. */
+  add(fingerprint: string, expiresAt: number): void;
+  isOpen(fingerprint: string, now: number): boolean;
+  remove(fingerprint: string): void;
+}
+
 /** Who is logged in, by the fingerprint of their token. */
 export interface Sessions {
   add(fingerprint: string, user: string): void;
