@@ -16,6 +16,10 @@ public sealed partial class ChatListViewModel(ICore core, IRowFactory rows) : Ob
 
     public ObservableCollection<ChatRow> Chats { get; } = [];
 
+    /// <summary>The ones that can be started with whoever the search names.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<NewChat> NewChats { get; private set; } = [];
+
     /// <summary>The chats are being replaced: the list may lose its selection, but the user didn't change it.</summary>
     public bool IsSyncing { get; private set; }
 
@@ -45,6 +49,8 @@ public sealed partial class ChatListViewModel(ICore core, IRowFactory rows) : Ob
     {
         RefreshFilters();
         RefreshChats();
+        var newChats = core.NewChats(Search, _channel);
+        if (!newChats.SequenceEqual(NewChats)) NewChats = newChats;
     }
 
     void RefreshFilters()

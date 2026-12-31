@@ -3,6 +3,7 @@
 
 mod adapters;
 mod channel;
+pub mod chat_server;
 pub mod contract;
 mod news;
 mod people;

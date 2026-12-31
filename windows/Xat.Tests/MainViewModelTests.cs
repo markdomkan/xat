@@ -43,6 +43,19 @@ public class MainViewModelTests
     }
 
     [TestMethod]
+    public void AChatStartsWithWhoeverTheSearchNames()
+    {
+        var joan = new NewChat("other/joan", "New chat with joan", "Other");
+        _core.NewChatList = [joan];
+        _model.Refresh();
+        Assert.AreEqual(0, _model.ChatList.NewChats.Count);
+        _model.ChatList.Search = "joan";
+        Assert.AreEqual(joan, _model.ChatList.NewChats.Single());
+        _model.Start(joan);
+        Assert.AreEqual((joan.Id, "", 0), (_model.Selected, _model.ChatList.Search, _model.ChatList.NewChats.Count));
+    }
+
+    [TestMethod]
     public void AnAudioPlaysFromTheChosenPoint()
     {
         _core.ChatList = [Chat("Ana")];

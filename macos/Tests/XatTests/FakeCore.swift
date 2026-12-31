@@ -28,12 +28,19 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
     func logOut(channel: String) { calls.append("log out of \(channel)") }
     func channelOf(chat: String) -> String? { chatChannels[chat] ?? "channel" }
     func link(channel: String) { calls.append("link \(channel)") }
+    func submitLogin(channel: String, answers: [String]) {
+        calls.append("submit \(answers.joined(separator: ", ")) to \(channel)")
+    }
     func cancelLinking(channel: String) { calls.append("cancel linking \(channel)") }
     func chats(query: String, channel: String?) -> [ChatItem] {
         chatList.filter {
             (channel == nil || channelOf(chat: $0.id) == channel)
                 && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))
         }
+    }
+    var newChatList: [NewChat] = []
+    func newChats(query: String, channel: String?) -> [NewChat] {
+        newChatList.filter { !query.isEmpty && $0.id.hasSuffix(query) }
     }
     func channelFilters() -> [ChannelFilter] { filters }
     func unread() -> UInt32 { chatList.reduce(0) { $0 + $1.unread } }

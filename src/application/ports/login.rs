@@ -4,6 +4,10 @@ pub trait Login: Send + Sync {
     /// Ask the user for what it takes to let them in.
     fn start(&self);
 
+    /// What the user wrote in each field of the form that the channel asked for, in the same order.
+    /// A channel that never asks for one has nothing to do.
+    fn submit(&self, _answers: Vec<String>) {}
+
     /// The user is not in yet and does not want to any more: forget what there is of the account.
     fn cancel(&self);
 

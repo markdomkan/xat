@@ -78,6 +78,12 @@ final class AppModel {
         if let text = core.takeToast() { toast.show(text) }
     }
 
+    /// It is in the list once something is sent.
+    func start(_ chat: NewChat) {
+        chatList.search = ""
+        selected = chat.id
+    }
+
     /// Others see the user online only while Xat is in front.
     func setForeground(_ foreground: Bool) {
         core.setForeground(foreground: foreground)

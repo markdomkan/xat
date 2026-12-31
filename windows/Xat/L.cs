@@ -9,6 +9,7 @@ public static class L
 {
     public static string CodeExpired => Texts.T(TextKey.CodeExpired);
     public static string NewCode => Texts.T(TextKey.NewCode);
+    public static string LogIn => Texts.T(TextKey.LogIn);
     public static string ChooseChannel => Texts.T(TextKey.ChooseChannel);
     public static string AddMoreChannels => Texts.T(TextKey.AddMoreChannels);
     public static string Channels => Texts.T(TextKey.Channels);

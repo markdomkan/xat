@@ -7,7 +7,7 @@ use crate::application::commands::Command;
 use crate::application::ports::Features;
 use crate::application::{AppState, Avatar};
 use crate::domain::Chat;
-use crate::texts::{TextKey, localized};
+use crate::texts::{TextKey, localized, localized_with};
 
 #[derive(uniffi::Record, Clone)]
 pub struct ChatItem {
@@ -20,6 +20,15 @@ pub struct ChatItem {
     pub is_group: bool,
     /// Its channel, if the list has chats of several.
     pub mark: Option<ChannelMark>,
+}
+
+/// A chat that does not exist until something is sent.
+#[derive(uniffi::Record, Clone, Debug, PartialEq)]
+pub struct NewChat {
+    /// The one that the chat will have: open it like any other.
+    pub id: String,
+    pub title: String,
+    pub channel_name: String,
 }
 
 #[derive(uniffi::Record, Clone, Default)]
@@ -103,6 +112,21 @@ impl Core {
         let mut chats: Vec<_> = accounts.flat_map(items).collect();
         chats.sort_by_key(|(active, _)| std::cmp::Reverse(*active));
         chats.into_iter().map(|(_, chat)| chat).collect()
+    }
+
+    /// The chats that can be started with whoever `query` names, in the same channels as `chats`.
+    pub fn new_chats(&self, query: String, channel: Option<String>) -> Vec<NewChat> {
+        let accounts = self.accounts.present();
+        let accounts = accounts.filter(|a| channel.as_deref().is_none_or(|c| c == a.channel));
+        let new_chat = |account: &Account| {
+            let id = account.state().data.someone_new(&query)?;
+            Some(NewChat {
+                title: localized_with(TextKey::NewChatWith, id.clone()),
+                id: account.key(&id),
+                channel_name: account.profile.name.to_string(),
+            })
+        };
+        accounts.filter_map(new_chat).collect()
     }
 
     pub fn has_unread(&self, chat: String) -> bool {

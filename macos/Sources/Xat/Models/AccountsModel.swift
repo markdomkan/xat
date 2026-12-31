@@ -61,6 +61,11 @@ final class AccountsModel {
         core.link(channel: account.channel)
     }
 
+    /// What the user wrote in each field of the form, in the same order.
+    func submitLogin(_ account: AccountItem, answers: [String]) {
+        core.submitLogin(channel: account.channel, answers: answers)
+    }
+
     func cancelLinking(_ account: AccountItem) {
         core.cancelLinking(channel: account.channel)
     }

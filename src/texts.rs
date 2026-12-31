@@ -108,6 +108,19 @@ texts! {
     ExpiresIn => "Expires in {}", "Caduca en {}", "Caduca d'aquí a {}";
     CodeExpired => "The code has expired", "El código ha caducado", "El codi ha caducat";
     NewCode => "Show a new code", "Mostrar un código nuevo", "Mostra un codi nou";
+    LoginTitle => "Log in to your account", "Inicia sesión en tu cuenta", "Inicia la sessió al teu compte";
+    LogInWithPassword => "Log in with your name and password", "Inicia sesión con tu nombre y contraseña", "Inicia la sessió amb el teu nom i contrasenya";
+    LoginName => "Name", "Nombre", "Nom";
+    LoginPassword => "Password", "Contraseña", "Contrasenya";
+    LogIn => "Log in", "Iniciar sesión", "Inicia la sessió";
+    LoginIncomplete => "Fill in what is missing", "Rellena lo que falta", "Omple el que falta";
+    LoginRefused => "The name or the password is wrong", "El nombre o la contraseña no son correctos", "El nom o la contrasenya no són correctes";
+    LoginInvitation => "Invitation (only to create the account)", "Invitación (solo para crear la cuenta)", "Invitació (només per crear el compte)";
+    LoginNameTaken => "Someone already has that name", "Ya hay alguien con ese nombre", "Ja hi ha algú amb aquest nom";
+    LoginInvitationWrong => "The invitation is wrong", "La invitación no es correcta", "La invitació no és correcta";
+    LoginNameInvalid => "The name has 3 to 32 lower case letters, numbers or _", "El nombre tiene de 3 a 32 letras minúsculas, números o _", "El nom té de 3 a 32 lletres minúscules, números o _";
+    LoginPasswordShort => "The password has at least 8 characters", "La contraseña tiene al menos 8 caracteres", "La contrasenya té com a mínim 8 caràcters";
+    LoginUnavailable => "The service does not answer. Try again in a while.", "El servicio no responde. Vuelve a intentarlo en un rato.", "El servei no respon. Torna-ho a provar d'aquí a una estona.";
     Starting => "Starting…", "Iniciando…", "Iniciant…";
     LoggedOutTitle => "This device was logged out", "Se ha cerrado la sesión en este dispositivo", "S'ha tancat la sessió en aquest dispositiu";
     SyncingChats => "Syncing chats…", "Sincronizando chats…", "Sincronitzant els xats…";
@@ -118,6 +131,7 @@ texts! {
     // Chat list and header.
     NoChatTitle => "No Conversation Selected", "Ninguna conversación seleccionada", "Cap conversa seleccionada";
     NoChatDetail => "Choose a chat from the sidebar.", "Elige un chat en la barra lateral.", "Tria un xat a la barra lateral.";
+    NewChatWith => "New chat with {}", "Chat nuevo con {}", "Xat nou amb {}";
     SelectChat => "Select a chat to start messaging", "Selecciona un chat para empezar a escribir", "Selecciona un xat per començar a escriure";
     Group => "Group", "Grupo", "Grup";
     Online => "Online", "En línea", "En línia";

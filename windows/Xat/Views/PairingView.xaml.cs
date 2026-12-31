@@ -30,9 +30,13 @@ public sealed partial class PairingView : UserControl
         {
             field = value;
             value.PropertyChanged += OnLinkingChanged;
+            Form.Model = value.Form;
             _clock.Start();
         }
     } = null!;
+
+    /// <summary>What to do goes beside what the channel asks for; a title alone, above it.</summary>
+    static Orientation Direction(bool hasSteps) => hasSteps ? Orientation.Horizontal : Orientation.Vertical;
 
     async void OnLinkingChanged(object? sender, PropertyChangedEventArgs e)
     {

@@ -43,6 +43,13 @@ impl Chats {
         best.cloned().unwrap_or_else(|| self.ids.label(id))
     }
 
+    /// Who the user writes by hand, if there is no chat with them yet.
+    pub fn someone_new(&self, text: &str) -> Option<String> {
+        let id = self.ids.written(text)?;
+        let is_known = self.people.me.contains(&id) || self.chats.get(&id).is_some();
+        (!is_known).then_some(id)
+    }
+
     /// Who wrote a message of a group.
     pub fn sender_name(&self, message: &Message) -> String {
         self.known_name(message.sender_id.as_deref(), message.sender_name.as_ref())

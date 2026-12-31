@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using uniffi.xat_core;
 using Xat.ViewModels;
 
 namespace Xat.Views;
@@ -42,6 +43,8 @@ public sealed partial class Sidebar : UserControl
     {
         if (!Model.ChatList.IsSyncing && Chats.SelectedItem is ChatRow chat) Model.Select(chat.Id);
     }
+
+    void OnNewChat(object sender, RoutedEventArgs e) => Model.Start((NewChat)((FrameworkElement)sender).Tag);
 
     void OnChatContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {

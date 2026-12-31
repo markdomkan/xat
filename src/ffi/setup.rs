@@ -4,11 +4,11 @@ use super::Core;
 use crate::adapters::audio::{AudioPlayer, DefaultMicrophone, FileWaveforms};
 use crate::adapters::chats_db::ChatsDb;
 use crate::adapters::files::DiskFiles;
-#[cfg(debug_assertions)]
-use crate::adapters::simulated;
 use crate::adapters::storage::{Folder, data_dir};
 use crate::adapters::web::WebPreviews;
 use crate::adapters::{self, whatsapp};
+#[cfg(debug_assertions)]
+use crate::adapters::{own_chat, simulated};
 use crate::application::accounts::{Account, Accounts, Profile};
 use crate::application::commands::{self, Command, Context, Notify, Tools};
 use crate::application::ports::{Channel, Features};
@@ -41,10 +41,15 @@ pub fn chosen() -> Vec<Setup> {
         let second = Setup {
             channel: simulated::SECOND_NAME,
             profile: &simulated::SECOND_PROFILE,
+            connect: simulated::connect_second,
             ..simulated()
         };
         let setups = [simulated(), second].into_iter();
         return setups.take(simulated::channels()).collect();
+    }
+    #[cfg(debug_assertions)]
+    if std::env::var_os(own_chat::SERVER_VARIABLE).is_some() {
+        return vec![whatsapp(), own_chat()];
     }
     vec![whatsapp()]
 }
@@ -60,6 +65,21 @@ fn whatsapp() -> Setup {
         folder,
         waveform: whatsapp::waveform,
         connect: whatsapp::connect,
+    }
+}
+
+#[cfg(debug_assertions)]
+fn own_chat() -> Setup {
+    let folder = own_chat::folder();
+    let chats = ChatsDb::new(folder.file("chats.db"), folder.file("chats.json"));
+    Setup {
+        channel: own_chat::NAME,
+        profile: &own_chat::PROFILE,
+        features: own_chat::FEATURES,
+        state: AppState::load(Arc::new(chats), &own_chat::OwnChatIds),
+        folder,
+        waveform: |_| None,
+        connect: own_chat::connect,
     }
 }
 

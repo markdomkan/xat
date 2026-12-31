@@ -53,9 +53,8 @@ public sealed partial class AccountsViewModel(ICore core) : ObservableObject
     public void Refresh()
     {
         var fresh = core.Accounts();
-        // The steps to link are an array, so two equal accounts are different records.
-        var shown = Channels.Select(c => (c.Item.Channel, c.Item.Status));
-        if (!fresh.Select(a => (a.Channel, a.Status)).SequenceEqual(shown)) Channels = [.. fresh.Select(a => new ChannelRow(a))];
+        var isShown = fresh.Length == Channels.Count && fresh.Zip(Channels).All(pair => pair.First.IsSameAs(pair.Second.Item));
+        if (!isShown) Channels = [.. fresh.Select(a => new ChannelRow(a))];
         Linking.Show(fresh.FirstOrDefault(a => a.IsLinking));
     }
 

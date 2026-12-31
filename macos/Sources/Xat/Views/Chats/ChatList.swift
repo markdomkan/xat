@@ -6,8 +6,18 @@ struct ChatList: View {
 
     var body: some View {
         @Bindable var model = model
-        List(model.chatList.chats, id: \.id, selection: $model.selected) { chat in
-            ChatRow(chat: chat, isSelected: model.selected == chat.id).tag(chat.id)
+        List(selection: $model.selected) {
+            ForEach(model.chatList.chats, id: \.id) { chat in
+                ChatRow(chat: chat, isSelected: model.selected == chat.id).tag(chat.id)
+            }
+            ForEach(model.chatList.newChats, id: \.id) { chat in
+                Button {
+                    model.start(chat)
+                } label: {
+                    NewChatRow(chat: chat)
+                }
+                .buttonStyle(.plain)
+            }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top) { StatusBanner() }
@@ -15,6 +25,29 @@ struct ChatList: View {
             SettingsLink { Label(t(.settings), systemImage: "gearshape") }
                 .help(t(.settingsHint))
         }
+    }
+}
+
+/// The same columns as `ChatRow`, so the titles line up.
+private struct NewChatRow: View {
+    let chat: NewChat
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // Where a chat has its unread dot.
+            Color.clear.frame(width: 9, height: 9)
+            Image(systemName: "square.and.pencil")
+                .font(.title2)
+                .foregroundStyle(.brand)
+                .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(chat.title).font(.body.weight(.semibold)).lineLimit(1)
+                Text(chat.channelName).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
     }
 }
 

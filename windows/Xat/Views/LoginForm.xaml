@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl x:Class="Xat.Views.LoginForm"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Xat"
+             xmlns:vm="using:Xat.ViewModels">
+
+  <StackPanel Spacing="14" KeyDown="OnKeyDown">
+    <ItemsControl ItemsSource="{x:Bind Model.Fields, Mode=OneWay}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:LoginFieldRow">
+          <Grid Margin="0,0,0,14">
+            <TextBox Header="{x:Bind Label}" Visibility="{x:Bind IsVisible}" IsSpellCheckEnabled="False" Loaded="OnFieldLoaded"
+                     Text="{x:Bind Answer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <PasswordBox Header="{x:Bind Label}" Visibility="{x:Bind IsSecret}" Loaded="OnFieldLoaded"
+                         Password="{x:Bind Answer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock Text="{x:Bind Model.Error, Mode=OneWay}" Visibility="{x:Bind Model.HasError, Mode=OneWay}" TextWrapping="Wrap"
+               Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.LiveSetting="Assertive" />
+    <Button Content="{x:Bind local:L.LogIn}" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch"
+            Click="{x:Bind Model.Submit}" IsEnabled="{x:Bind Model.CanSubmit, Mode=OneWay}" />
+    <ProgressBar IsIndeterminate="True" Visibility="{x:Bind Model.IsSending, Mode=OneWay}" />
+  </StackPanel>
+</UserControl>

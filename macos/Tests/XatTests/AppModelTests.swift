@@ -49,6 +49,17 @@ struct AppModelTests {
         #expect(model.chatList.chats.map(\.id) == ["Berta"])
     }
 
+    @Test func aChatStartsWithWhoeverTheSearchNames() {
+        let joan = NewChat(id: "other/joan", title: "New chat with joan", channelName: "Other")
+        core.newChatList = [joan]
+        let model = model()
+        #expect(model.chatList.newChats.isEmpty)
+        model.chatList.search = "joan"
+        #expect(model.chatList.newChats == [joan])
+        model.start(joan)
+        #expect(model.selected == joan.id && model.chatList.search.isEmpty && model.chatList.newChats.isEmpty)
+    }
+
     @Test func aChannelFiltersTheChatsUntilItsAccountGoes() {
         let filter = { (id: String?) in ChannelFilter(channel: id, name: id ?? "", color: nil, unread: 0) }
         core.filters = [filter(nil), filter("channel"), filter("other")]
