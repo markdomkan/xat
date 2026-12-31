@@ -21,6 +21,11 @@ final class ChatListModel {
         if fresh != chats { chats = fresh }
     }
 
+    /// Nothing of the last account stays for the next one.
+    func startOver() {
+        if !search.isEmpty { search = "" }
+    }
+
     func hasUnread(in chat: String) -> Bool {
         chats.contains { $0.id == chat && $0.unread > 0 }
     }

@@ -7,7 +7,11 @@
              xmlns:vm="using:Xat.ViewModels">
 
   <StackPanel Width="460" Spacing="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-    <TextBlock Text="{x:Bind local:L.ChooseChannel}" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center" />
+    <StackPanel Spacing="8">
+      <TextBlock Text="{x:Bind local:L.ChooseChannel}" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center" />
+      <TextBlock Text="{x:Bind local:L.AddMoreChannels}" Visibility="{x:Bind Model.HasSeveralChannels, Mode=OneWay}" HorizontalAlignment="Center"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </StackPanel>
     <ItemsControl ItemsSource="{x:Bind Model.Channels, Mode=OneWay}">
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:ChannelRow">
@@ -25,7 +29,7 @@
             </StackPanel>
             <Button Grid.Column="2" Content="{x:Bind local:L.ContinueWithChannel}" Tag="{x:Bind}" Click="OnContinue" VerticalAlignment="Center"
                     Visibility="{x:Bind CanLink}" Style="{StaticResource AccentButtonStyle}" />
-            <ProgressRing Grid.Column="2" IsActive="{x:Bind IsUnlinking}" Width="24" Height="24" />
+            <ProgressRing Grid.Column="2" IsActive="{x:Bind IsBusy}" Width="24" Height="24" />
           </Grid>
         </DataTemplate>
       </ItemsControl.ItemTemplate>

@@ -40,14 +40,14 @@ public class AccountsViewModelTests
             (new CoreStatus.Linking(), AccountsScreen.Linking, ""),
             (Qr, AccountsScreen.Linking, ""),
             (new CoreStatus.QrExpired(), AccountsScreen.Linking, ""),
-            (new CoreStatus.Syncing(), AccountsScreen.Ready, "Syncing chats…"),
-            (new CoreStatus.Disconnected("offline"), AccountsScreen.Ready, "offline"),
+            (new CoreStatus.Syncing(), AccountsScreen.Ready, "in words"),
+            (new CoreStatus.Disconnected("offline"), AccountsScreen.Ready, "in words"),
             (new CoreStatus.Connected(), AccountsScreen.Ready, ""),
             (new CoreStatus.Unlinking(), AccountsScreen.Choosing, ""),
         ];
         foreach (var (status, screen, message) in cases)
         {
-            Show(Account("a", status));
+            Show(Account("a", status) with { StatusText = "in words" });
             Assert.AreEqual((screen, message), (Screen(), _accounts.StatusMessage), status.ToString());
         }
     }
@@ -65,11 +65,14 @@ public class AccountsViewModelTests
     [TestMethod]
     public void AChannelCanBeChosenUnlessItsAccountIsBeingDeleted()
     {
-        Show(Account("a", new CoreStatus.Unlinked(true)), Account("b", new CoreStatus.Unlinking()));
-        Assert.IsTrue(_accounts.Channels[0].CanLink && !_accounts.Channels[1].CanLink);
-        Assert.AreEqual(Texts.T(TextKey.LoggedOutTitle), _accounts.Channels[0].Detail);
+        Show(Account("a", new CoreStatus.Unlinked(true)) with { StatusText = "ended" }, Account("b", new CoreStatus.Unlinking()), Account("c"));
+        CollectionAssert.AreEqual(new[] { true, false, false }, _accounts.Channels.Select(c => c.CanLink).ToArray());
+        CollectionAssert.AreEqual(new[] { false, true, false }, _accounts.Channels.Select(c => c.IsBusy).ToArray());
+        CollectionAssert.AreEqual(new[] { false, false, true }, _accounts.Channels.Select(c => c.CanLogOut).ToArray());
+        Assert.AreEqual("ended", _accounts.Channels[0].Detail);
         _accounts.Link(_accounts.Channels[0]);
-        CollectionAssert.AreEqual(new[] { "link a" }, _core.Calls);
+        _accounts.LogOut(_accounts.Channels[2]);
+        CollectionAssert.AreEqual(new[] { "link a", "log out of c" }, _core.Calls);
     }
 
     [TestMethod]
@@ -97,15 +100,5 @@ public class AccountsViewModelTests
         linking.RequestNewCode();
         linking.Cancel();
         CollectionAssert.AreEqual(new[] { "link a", "cancel linking a" }, _core.Calls);
-    }
-
-    [TestMethod]
-    public void LoggingOutWarnsWhenThePhoneCannotBeTold()
-    {
-        var offline = Account("a", new CoreStatus.Disconnected("Reconnecting…"));
-        Assert.DoesNotContain(Texts.T(TextKey.LogOutOffline), Account("a").LogOutWarning);
-        Assert.Contains(Texts.T(TextKey.LogOutOffline), offline.LogOutWarning);
-        _accounts.LogOut(offline);
-        CollectionAssert.AreEqual(new[] { "log out of a" }, _core.Calls);
     }
 }

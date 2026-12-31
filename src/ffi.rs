@@ -128,6 +128,8 @@ mod tests {
         assert_eq!(core.messages("one/ana".into()).len(), 1);
         assert_eq!(core.chats("ana".into()).len(), 2);
         assert!(core.messages("three/ana".into()).is_empty());
+        assert_eq!(core.channel_of("two/ana".into()), Some("two".into()));
+        assert_eq!(core.channel_of("three/ana".into()), None);
     }
 
     #[test]

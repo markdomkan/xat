@@ -60,7 +60,8 @@ final class AppModel {
     /// Take from the core what it has now.
     func refresh() {
         let hasJustConnected = accounts.refresh()
-        if accounts.isWaitingToLink { forgetAccount() }
+        if accounts.isWaitingToLink { chatList.startOver() }
+        if let selected, let channel = core.channelOf(chat: selected), accounts.isUnlinked(channel) { forgetChat() }
         chatList.refresh()
         if let selected, hasJustConnected || chatList.hasUnread(in: selected) {
             // A chat opened before the connection is opened again, so the core can do what needs the
@@ -91,10 +92,9 @@ final class AppModel {
         if voice.send(replyingTo: composer.replyingTo?.id) { composer.cancelReply() }
     }
 
-    /// Nothing of the last account stays on screen for the next one.
-    private func forgetAccount() {
+    /// Nothing of an account stays on screen when it goes.
+    private func forgetChat() {
         selected = nil
-        if !chatList.search.isEmpty { chatList.search = "" }
         files.preview = nil
     }
 

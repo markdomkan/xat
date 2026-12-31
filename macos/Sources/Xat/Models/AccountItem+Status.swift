@@ -17,10 +17,4 @@ extension AccountItem {
         case .starting, .unlinked, .syncing, .connected, .disconnected, .unlinking: false
         }
     }
-
-    /// What logging out does, to confirm it. Offline, the phone can't be told.
-    var logOutWarning: String {
-        guard case .disconnected = status else { return t(.logOutWarning) }
-        return t(.logOutWarning) + " " + t(.logOutOffline)
-    }
 }

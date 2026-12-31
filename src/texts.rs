@@ -98,6 +98,7 @@ texts! {
 
     // Linking the phone and starting.
     ChooseChannel => "Choose how to get in", "Elige por dónde quieres entrar", "Tria per on vols entrar";
+    AddMoreChannels => "You can add the others later in Settings.", "Puedes añadir los demás más tarde en los ajustes.", "Pots afegir els altres més tard a la configuració.";
     ContinueWithChannel => "Continue", "Continuar", "Continua";
     LinkWithPhone => "Link Xat to your phone with a QR code", "Vincula Xat con tu teléfono con un código QR", "Vincula Xat amb el telèfon amb un codi QR";
     LinkTitle => "Link Xat to your phone", "Vincula Xat con tu teléfono", "Vincula Xat amb el telèfon";
@@ -246,9 +247,15 @@ texts! {
     Version => "Version", "Versión", "Versió";
     LogOut => "Log Out", "Cerrar sesión", "Tanca la sessió";
     LogOutEllipsis => "Log Out…", "Cerrar sesión…", "Tanca la sessió…";
-    LogOutTitle => "Log out of Xat?", "¿Cerrar la sesión de Xat?", "Vols tancar la sessió del Xat?";
-    LogOutWarning => "Your chats and files will be deleted from this computer. Your phone keeps them.", "Tus chats y archivos se borrarán de este ordenador. Tu teléfono los conserva.", "Els xats i fitxers s'esborraran d'aquest ordinador. El telèfon els conserva.";
+    LogOutTitle => "Log out of {}?", "¿Cerrar la sesión de {}?", "Vols tancar la sessió de {}?";
+    LogOutWarning => "Your {} chats and files will be deleted from this computer. Your phone keeps them.", "Tus chats y archivos de {} se borrarán de este ordenador. Tu teléfono los conserva.", "Els xats i fitxers de {} s'esborraran d'aquest ordinador. El telèfon els conserva.";
     LogOutOffline => "Xat is offline, so also remove this device on your phone, in WhatsApp → Linked devices.", "Xat no tiene conexión: quita también este dispositivo en tu teléfono, en WhatsApp → Dispositivos vinculados.", "Xat no té connexió: treu també aquest dispositiu al telèfon, a WhatsApp → Dispositius vinculats.";
+    General => "General", "General", "General";
+    Channels => "Channels", "Canales", "Canals";
+    AddChannel => "Add", "Añadir", "Afegeix";
+    ChannelConnected => "Connected", "Conectado", "Connectat";
+    ChannelNotLinked => "Not linked", "Sin vincular", "Sense vincular";
+    ChannelUnlinking => "Logging out…", "Cerrando la sesión…", "S'està tancant la sessió…";
     AppLanguage => "Language", "Idioma", "Idioma";
     SystemLanguage => "Same as the system", "El del sistema", "El del sistema";
     // Each language says its own name in all of them.

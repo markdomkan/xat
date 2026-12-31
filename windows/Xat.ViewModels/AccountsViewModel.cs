@@ -10,13 +10,15 @@ public sealed partial class AccountsViewModel(ICore core) : ObservableObject
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsStarting), nameof(IsChoosing), nameof(IsLinking), nameof(IsReady),
-        nameof(StatusMessage), nameof(HasStatusMessage), nameof(IsDisconnected))]
+        nameof(HasSeveralChannels), nameof(StatusMessage), nameof(HasStatusMessage), nameof(IsDisconnected))]
     public partial IReadOnlyList<ChannelRow> Channels { get; private set; } = [];
 
     /// <summary>The account that is being linked, if there is one.</summary>
     public LinkingViewModel Linking { get; } = new(core);
 
     public IEnumerable<AccountItem> Linked => Channels.Select(c => c.Item).Where(a => a.IsLinked);
+
+    public bool HasSeveralChannels => Channels.Count > 1;
 
     public bool IsStarting => Screen == AccountsScreen.Starting;
     public bool IsChoosing => Screen == AccountsScreen.Choosing;
@@ -44,6 +46,10 @@ public sealed partial class AccountsViewModel(ICore core) : ObservableObject
         }
     }
 
+    /// <summary>Whether the user has no account in this channel, or not any more.</summary>
+    public bool IsUnlinked(string channel) =>
+        Channels.Any(c => c.Item.Channel == channel && !c.Item.IsLinked && c.Item.Status is not CoreStatus.Starting);
+
     public void Refresh()
     {
         var fresh = core.Accounts();
@@ -55,5 +61,5 @@ public sealed partial class AccountsViewModel(ICore core) : ObservableObject
 
     public void Link(ChannelRow channel) => core.Link(channel.Item.Channel);
 
-    public void LogOut(AccountItem account) => core.LogOut(account.Channel);
+    public void LogOut(ChannelRow channel) => core.LogOut(channel.Item.Channel);
 }

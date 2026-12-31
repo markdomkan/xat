@@ -247,7 +247,7 @@ XAT_DATA_DIR=~/xat-test ~/Applications/Xat.app/Contents/MacOS/Xat
 
 To try it without any account, a debug build of the core has a simulated channel: invented people who answer, no network, and nothing is saved. `XAT_SIMULATED` turns it on and lists the features it has, by the names of the methods of `Channel` in `src/application/ports.rs`. Empty, it can only send and receive text. Set `XAT_DATA_DIR` too, because pictures and files are still kept in Xat's folder.
 
-Log out in Settings to delete the session, the chats and the files from this folder. Unlinking the device from your phone deletes the session and the chats.
+Log out of a channel in Settings to delete its session, the chats and the files from this folder. Unlinking the device from your phone deletes the session and the chats.
 
 ## Features
 
@@ -266,7 +266,7 @@ Log out in Settings to delete the session, the chats and the files from this fol
 - Emoji reactions: add, change or remove yours, and see who reacted. They show the ones made on other devices too.
 - The header of a 1:1 chat shows when the other person is online, while Xat is in front. WhatsApp hides it from whoever hides their own.
 - After an update, a list of what is new.
-- Settings (⌘, on macOS, at the bottom of the chat list on Windows): the version of Xat, and log out.
+- Settings (⌘, on macOS, at the bottom of the chat list on Windows): the version of Xat, its language, and the channels, to add one or log out of it.
 - The chat list can be hidden to give the conversation the whole window (on Windows, the button in the title bar or Ctrl+B).
 - Notifications of new messages while Xat is not in front, except for muted chats.
 - On Windows, closing the window keeps Xat running, with an icon next to the clock: a click shows the window again, and "Quit Xat" in its menu closes it. On macOS it keeps running too.

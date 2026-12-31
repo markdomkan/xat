@@ -59,7 +59,12 @@ pub fn apply(st: &mut AppState, event: ConnectionEvent) {
         return;
     }
     match event {
-        ConnectionEvent::Unlinked { by_service } => st.status = Status::Unlinked { by_service },
+        ConnectionEvent::Unlinked { by_service } => {
+            st.status = Status::Unlinked { by_service };
+            if by_service {
+                st.toast = Some(localized(TextKey::LoggedOutTitle));
+            }
+        }
         ConnectionEvent::Qr { code, lasts } => {
             st.show_qr(code, lasts, chrono::Utc::now().timestamp());
         }
@@ -216,5 +221,6 @@ mod tests {
         assert_eq!(st.status, Status::Unlinking);
         apply(&mut st, ConnectionEvent::Unlinked { by_service: true });
         assert_eq!(st.status, Status::Unlinked { by_service: true });
+        assert!(st.toast.is_some());
     }
 }

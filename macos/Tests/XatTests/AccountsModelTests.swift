@@ -53,9 +53,10 @@ struct AccountsModelTests {
         #expect(core.calls == ["link a", "cancel linking a", "log out of a"])
     }
 
-    @Test func logOutWarnsWhenThePhoneCannotBeTold() {
-        #expect(!account().logOutWarning.contains(t(.logOutOffline)))
-        let offline = account("a", .disconnected(message: "Reconnecting…"))
-        #expect(offline.logOutWarning.contains(t(.logOutOffline)))
+    @Test func anotherAccountIsLinkedWithoutLeavingTheChats() {
+        let qr = account("b", .qr(code: "code", expiresAt: 0))
+        #expect(model(account("a"), qr).isLinkingAnother)
+        #expect(!model(account("a", .unlinked(byService: false)), qr).isLinkingAnother)
+        #expect(!model(account("a"), account("b")).isLinkingAnother)
     }
 }

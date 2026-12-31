@@ -118,4 +118,31 @@ public class MainViewModelTests
         Assert.AreEqual("", _model.Composer.Draft);
         Assert.IsFalse(_model.IsSettingsOpen || _model.IsSettingsVisible);
     }
+
+    [TestMethod]
+    public void OnlyTheChatOfTheAccountThatGoesIsClosed()
+    {
+        _core.ChatChannels["Berta"] = "other";
+        _core.AccountList = [Account(), Account("other", new CoreStatus.Unlinking())];
+        _model.Select(Ana);
+        Assert.AreEqual(Ana, _model.Selected);
+        _model.Select("Berta");
+        Assert.IsNull(_model.Selected);
+    }
+
+    [TestMethod]
+    public void AnotherAccountIsLinkedInPlaceOfTheSettings()
+    {
+        _model.Refresh();
+        _model.OpenSettings();
+        _core.AccountList = [Account(), Account("other", new CoreStatus.Linking())];
+        _model.Refresh();
+        Assert.IsTrue(_model.IsLinkingVisible && !_model.IsSettingsVisible);
+        _model.CloseSettings();
+        Assert.IsTrue(_model.IsChatVisible && !_model.IsLinkingVisible);
+        _model.OpenSettings();
+        _core.AccountList = [Account(), Account("other")];
+        _model.Refresh();
+        Assert.IsTrue(_model.IsSettingsVisible && !_model.IsLinkingVisible);
+    }
 }

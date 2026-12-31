@@ -8,6 +8,8 @@ import Foundation
 final class FakeCore: CoreProtocol, @unchecked Sendable {
     var accountList = [account()]
     var chatList: [ChatItem] = []
+    /// Of the chats that are not from the first account.
+    var chatChannels: [String: String] = [:]
     var canAttach = true
     var messageList: [MessageItem] = []
     var link: DraftLink?
@@ -23,6 +25,7 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
     func accounts() -> [AccountItem] { accountList }
     func version() -> String { "1.2.3" }
     func logOut(channel: String) { calls.append("log out of \(channel)") }
+    func channelOf(chat: String) -> String? { chatChannels[chat] ?? "channel" }
     func link(channel: String) { calls.append("link \(channel)") }
     func cancelLinking(channel: String) { calls.append("cancel linking \(channel)") }
     func chats(query: String) -> [ChatItem] {

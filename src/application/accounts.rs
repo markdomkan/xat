@@ -4,8 +4,8 @@
 use super::commands::{Command, Shared};
 use super::ports::Features;
 use super::waveforms::Waveforms;
-use super::{AppState, history};
-use crate::texts::TextKey;
+use super::{AppState, Status, history};
+use crate::texts::{TextKey, localized, localized_with};
 use std::sync::MutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -18,6 +18,21 @@ pub struct Profile {
     pub summary: TextKey,
     /// What to do with the phone, in order, to link an account with the code on screen.
     pub link_steps: &'static [TextKey],
+    /// What logging out deletes. It has a `{}` for the name.
+    pub log_out_warning: TextKey,
+    /// What is left to do by hand if there is no connection when logging out.
+    pub log_out_offline: TextKey,
+}
+
+impl Profile {
+    /// What logging out does, to confirm it. Offline, the service can't be told.
+    pub fn log_out_warning(&self, status: &Status) -> String {
+        let warning = localized_with(self.log_out_warning, self.name.into());
+        match status {
+            Status::Disconnected(_) => format!("{warning} {}", localized(self.log_out_offline)),
+            _ => warning,
+        }
+    }
 }
 
 pub struct Account {
@@ -101,5 +116,27 @@ impl Accounts {
             }
         }
         changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logging_out_offline_says_what_is_left_to_do() {
+        let profile = Profile {
+            name: "Pigeons",
+            color: 0,
+            summary: TextKey::LinkWithPhone,
+            link_steps: &[],
+            log_out_warning: TextKey::LogOutWarning,
+            log_out_offline: TextKey::LogOutOffline,
+        };
+        let connected = profile.log_out_warning(&Status::Connected);
+        let offline = profile.log_out_warning(&Status::Disconnected(String::new()));
+        assert!(connected.contains("Pigeons"));
+        let left = localized(TextKey::LogOutOffline);
+        assert_eq!(offline, format!("{connected} {left}"));
     }
 }

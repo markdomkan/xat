@@ -34,6 +34,8 @@ pub const PROFILE: Profile = Profile {
         TextKey::LinkStepDevices,
         TextKey::LinkStepScan,
     ],
+    log_out_warning: TextKey::LogOutWarning,
+    log_out_offline: TextKey::LogOutOffline,
 };
 
 pub const FEATURES: Features = Features {

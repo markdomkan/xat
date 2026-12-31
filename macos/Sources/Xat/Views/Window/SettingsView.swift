@@ -4,8 +4,19 @@ import XatCore
 /// The Settings window (⌘,).
 struct SettingsView: View {
     let language: LanguageModel
+
+    var body: some View {
+        TabView {
+            Tab(t(.general), systemImage: "gearshape") { GeneralSettings(language: language) }
+            Tab(t(.channels), systemImage: "bubble.left.and.bubble.right") { ChannelSettings() }
+        }
+        .frame(width: 460)
+    }
+}
+
+private struct GeneralSettings: View {
+    let language: LanguageModel
     @Environment(AppModel.self) private var model
-    @State private var confirmsLogOut = false
 
     var body: some View {
         Form {
@@ -17,19 +28,9 @@ struct SettingsView: View {
                 }
             }
             LanguageSection(language: language)
-            Section {
-                Button(t(.logOutEllipsis), role: .destructive) { confirmsLogOut = true }
-                    .disabled(model.accounts.linked.isEmpty)
-            }
         }
         .formStyle(.grouped)
-        .frame(width: 380)
         .fixedSize(horizontal: false, vertical: true)
-        .confirmationDialog(t(.logOutTitle), isPresented: $confirmsLogOut) {
-            Button(t(.logOut), role: .destructive) { model.accounts.linked.first.map(model.accounts.logOut) }
-        } message: {
-            Text(model.accounts.linked.first?.logOutWarning ?? "")
-        }
     }
 }
 
