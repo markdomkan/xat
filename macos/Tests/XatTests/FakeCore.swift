@@ -6,7 +6,7 @@ import Foundation
 /// Stands in for the core: answers with what each test sets and writes down what it is asked.
 /// Only used from the main actor.
 final class FakeCore: CoreProtocol, @unchecked Sendable {
-    var currentStatus = CoreStatus.connected
+    var accountList = [account()]
     var chatList: [ChatItem] = []
     var canAttach = true
     var messageList: [MessageItem] = []
@@ -20,7 +20,7 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
     var releases: [ReleaseItem] = []
     var calls: [String] = []
 
-    func accounts() -> [AccountItem] { [AccountItem(channel: "channel", status: currentStatus)] }
+    func accounts() -> [AccountItem] { accountList }
     func version() -> String { "1.2.3" }
     func logOut(channel: String) { calls.append("log out of \(channel)") }
     func link(channel: String) { calls.append("link \(channel)") }

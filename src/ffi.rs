@@ -200,6 +200,19 @@ mod tests {
     }
 
     #[test]
+    fn linking_can_be_cancelled_before_the_code_is_scanned() {
+        let (_dir, core) = two_accounts();
+        let status = || core.accounts()[0].status.clone();
+        let unlinked = CoreStatus::Unlinked { by_service: false };
+        core.log_out("one".into());
+        until(|| status() == unlinked);
+        core.link("one".into());
+        until(|| matches!(status(), CoreStatus::Qr { .. }));
+        core.cancel_linking("one".into());
+        until(|| status() == unlinked);
+    }
+
+    #[test]
     fn the_header_shows_online_in_place_of_the_number() {
         let mut st = state();
         st.status = Status::Connected;

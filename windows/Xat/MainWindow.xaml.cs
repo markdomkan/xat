@@ -32,7 +32,8 @@ public sealed partial class MainWindow : Window
         var listener = new ChangeListener(DispatcherQueue);
         Model = new MainViewModel(new Core(listener), new StyledRows(), _notifier, _updates, DefaultApp.Open);
         InitializeComponent();
-        Pairing.Model = Model.Account;
+        Chooser.Model = Model.Accounts;
+        Pairing.Model = Model.Accounts.Linking;
         Settings.Model = Model;
         Settings.Languages = new LanguageViewModel(new LanguageStore());
         Settings.LanguageRestartRequested += Restart;

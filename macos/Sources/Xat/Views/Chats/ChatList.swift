@@ -18,11 +18,22 @@ struct ChatList: View {
     }
 }
 
+/// What the accounts that are not up to date are doing.
 struct StatusBanner: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        switch model.account.status {
+        VStack(spacing: 0) {
+            ForEach(model.accounts.linked, id: \.channel) { StatusLine(account: $0) }
+        }
+    }
+}
+
+private struct StatusLine: View {
+    let account: AccountItem
+
+    var body: some View {
+        switch account.status {
         case .syncing:
             Label(t(.syncingChats), systemImage: "arrow.triangle.2.circlepath")
                 .font(.callout).foregroundStyle(.secondary).padding(.vertical, 4)

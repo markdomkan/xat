@@ -5,10 +5,12 @@ namespace Xat.Tests;
 /// <summary>Chats and messages to change with `with` in each test.</summary>
 static class Sample
 {
-    public const string Channel = "channel";
     public const string Ana = "ana-id";
     /// <summary>2026-01-10 12:00 UTC.</summary>
     public const long Noon = 1_768_046_400;
+
+    public static AccountItem Account(string channel = "channel", CoreStatus? status = null) =>
+        new(channel, channel, 0, "", [], status ?? new CoreStatus.Connected());
 
     public static MessageItem Message(string id, string text = "hi") => new(
         Id: id, FromMe: false, SenderName: null, SenderId: null, SenderColor: 0, SenderAvatarPath: null,

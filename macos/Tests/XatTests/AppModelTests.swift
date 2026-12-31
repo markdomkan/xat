@@ -59,11 +59,11 @@ struct AppModelTests {
     }
 
     @Test func theChatIsOpenedAgainAfterConnecting() {
-        core.currentStatus = .syncing
+        core.accountList = [account("channel", .syncing)]
         let model = model()
         model.selected = ana
         core.calls = []
-        core.currentStatus = .connected
+        core.accountList = [account("channel", .connected)]
         model.refresh()
         model.refresh()
         #expect(core.calls == ["open \(ana)"])
@@ -149,24 +149,12 @@ struct AppModelTests {
         model.chatList.search = "ana"
         model.composer.draft = "hi"
 
-        core.currentStatus = .qr(code: "code", expiresAt: 0)
+        core.accountList = [account("channel", .qr(code: "code", expiresAt: 0))]
         core.chatList = []
         model.refresh()
 
         #expect(model.selected == nil && model.chatList.search.isEmpty && model.composer.draft.isEmpty)
-        #expect(!model.account.canLogOut)
-    }
-
-    @Test func logsOutWarningWhenThePhoneCannotBeTold() {
-        let core = FakeCore()
-        let model = AppModel(core: core) { _ in }
-        #expect(model.account.canLogOut && !model.account.logOutWarning.contains(t(.logOutOffline)))
-
-        core.currentStatus = .disconnected(message: "Reconnecting…")
-        model.refresh()
-        #expect(model.account.canLogOut && model.account.logOutWarning.contains(t(.logOutOffline)))
-        model.account.logOut()
-        #expect(core.calls.contains("log out of channel") && model.version == "1.2.3")
+        #expect(model.accounts.linked.isEmpty)
     }
 
     @Test func onlyTheAudioThatPlaysMoves() {

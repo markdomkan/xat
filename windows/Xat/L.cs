@@ -10,9 +10,9 @@ public static class L
     public static string CodeExpired => Texts.T(TextKey.CodeExpired);
     public static string NewCode => Texts.T(TextKey.NewCode);
     public static string LinkTitle => Texts.T(TextKey.LinkTitle);
-    public static string LinkStepOpen => "1. " + Texts.T(TextKey.LinkStepOpen);
-    public static string LinkStepDevices => "2. " + Texts.T(TextKey.LinkStepDevices);
-    public static string LinkStepScan => "3. " + Texts.T(TextKey.LinkStepScan);
+    public static string ChooseChannel => Texts.T(TextKey.ChooseChannel);
+    public static string ContinueWithChannel => Texts.T(TextKey.ContinueWithChannel);
+    public static string Starting => Texts.T(TextKey.Starting);
     public static string Search => Texts.T(TextKey.Search);
     public static string Restart => Texts.T(TextKey.Restart);
     public static string CheckForUpdates => Texts.T(TextKey.CheckForUpdates);

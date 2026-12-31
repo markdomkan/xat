@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl x:Class="Xat.Views.ChannelChooser"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Xat"
+             xmlns:views="using:Xat.Views"
+             xmlns:vm="using:Xat.ViewModels">
+
+  <StackPanel Width="460" Spacing="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <TextBlock Text="{x:Bind local:L.ChooseChannel}" Style="{StaticResource TitleTextBlockStyle}" HorizontalAlignment="Center" />
+    <ItemsControl ItemsSource="{x:Bind Model.Channels, Mode=OneWay}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:ChannelRow">
+          <Grid Padding="16" Margin="0,0,0,12" ColumnSpacing="14" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <views:ChannelIcon Channel="{x:Bind}" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+              <TextBlock Text="{x:Bind Detail}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+            <Button Grid.Column="2" Content="{x:Bind local:L.ContinueWithChannel}" Tag="{x:Bind}" Click="OnContinue" VerticalAlignment="Center"
+                    Visibility="{x:Bind CanLink}" Style="{StaticResource AccentButtonStyle}" />
+            <ProgressRing Grid.Column="2" IsActive="{x:Bind IsUnlinking}" Width="24" Height="24" />
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

@@ -110,7 +110,7 @@ public class MainViewModelTests
         _model.OpenSettings();
         Assert.IsTrue(_model.IsSettingsVisible && !_model.IsChatVisible);
 
-        _core.CurrentStatus = new CoreStatus.Qr("code", 0);
+        _core.AccountList = [Account(status: new CoreStatus.Qr("code", 0))];
         _core.ChatList = [];
         _model.Refresh();
 

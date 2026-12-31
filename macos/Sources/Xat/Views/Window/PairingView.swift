@@ -1,28 +1,58 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+import XatCore
 
-/// How to link the account with the phone, beside the code to scan.
-struct PairingView<Code: View>: View {
-    @ViewBuilder let code: Code
+/// How to link an account with the phone, beside the code to scan.
+struct PairingView: View {
+    let account: AccountItem
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 48) {
             VStack(alignment: .leading, spacing: 14) {
                 Text(t(.linkTitle)).font(.largeTitle.bold())
-                Label(t(.linkStepOpen), systemImage: "1.circle")
-                Label(t(.linkStepDevices), systemImage: "2.circle")
-                Label(t(.linkStepScan), systemImage: "3.circle")
+                ForEach(Array(account.linkSteps.enumerated()), id: \.offset) { index, step in
+                    Label(step, systemImage: "\(index + 1).circle")
+                }
             }
             .font(.title3)
-            code
+            PairingStatus(account: account)
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .topLeading) {
+            Button(t(.back), systemImage: "chevron.backward") { model.accounts.cancelLinking(account) }
+                .labelStyle(.iconOnly)
+                .controlSize(.large)
+                .keyboardShortcut(.cancelAction)
+                .help(t(.back))
+                .padding(20)
+        }
     }
 }
 
-struct PairingCode: View {
+/// The code, or why there is none.
+private struct PairingStatus: View {
+    let account: AccountItem
+
+    var body: some View {
+        switch account.status {
+        case .qr(let code, let expiresAt):
+            PairingCode(code: code, expiresAt: Date(unix: expiresAt))
+        case .qrExpired:
+            ExpiredCode(account: account)
+        case .starting, .unlinked, .linking, .syncing, .connected, .disconnected, .unlinking:
+            ProgressView().frame(width: PairingCode.size, height: PairingCode.size)
+        }
+    }
+}
+
+private struct PairingCode: View {
+    /// With its white border.
+    static let size: CGFloat = 312
+    private static let border: CGFloat = 16
+
     let code: String
     let expiresAt: Date
 
@@ -32,8 +62,8 @@ struct PairingCode: View {
                 Image(nsImage: image)
                     .interpolation(.none)
                     .resizable()
-                    .frame(width: 280, height: 280)
-                    .padding(16)
+                    .frame(width: Self.size - 2 * Self.border, height: Self.size - 2 * Self.border)
+                    .padding(Self.border)
                     .background(.white, in: .rect(cornerRadius: 20))
                 expiry
                     .monospacedDigit()
@@ -51,17 +81,18 @@ struct PairingCode: View {
 }
 
 /// In place of the code, once no more of them will come.
-struct ExpiredCode: View {
+private struct ExpiredCode: View {
+    let account: AccountItem
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(spacing: 14) {
             Text(t(.codeExpired)).font(.title3)
-            Button(t(.newCode)) { model.account.requestNewCode() }
+            Button(t(.newCode)) { model.accounts.link(account) }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
         }
-        .frame(width: 312, height: 312)
+        .frame(width: PairingCode.size, height: PairingCode.size)
     }
 }
 

@@ -3,6 +3,7 @@
 //! Only in development builds.
 
 use super::storage::{Folder, data_dir};
+use crate::application::accounts::Profile;
 use crate::application::commands::{self, Command, Context};
 use crate::application::connection::ConnectionEvent;
 use crate::application::incoming::{Arrival, Group, Incoming};
@@ -12,6 +13,7 @@ use crate::application::ports::{
     ReadReceipts, SentMedia,
 };
 use crate::domain::{Ids, Kind, Media, Message, Reaction};
+use crate::texts::TextKey;
 use async_trait::async_trait;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,6 +21,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
 
+/// How long its code is on screen, as if someone scanned it then.
+const SCANNED_AFTER: Duration = Duration::from_secs(3);
 /// Here a message can always be changed.
 const FOREVER: Duration = Duration::from_hours(100 * 365 * 24);
 
@@ -49,6 +53,13 @@ pub struct Simulated {
 
 pub const NAME: &str = "simulated";
 
+pub const PROFILE: Profile = Profile {
+    name: "Simulated",
+    color: 0x7A_5A_F8,
+    summary: TextKey::LinkWithPhone,
+    link_steps: &[TextKey::LinkStepScan],
+};
+
 pub fn folder() -> Folder {
     Folder::new(data_dir().join(NAME))
 }
@@ -78,10 +89,14 @@ pub fn spawn(cx: Context) -> mpsc::UnboundedSender<Command> {
         let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
         runtime.block_on(async {
             let channel = Arc::new(Simulated::connect(cx.clone(), chosen()));
+            let mut scan = tokio::spawn(async {});
             while let Some(command) = rx.recv().await {
                 match command {
-                    Command::Link => channel.start(),
-                    Command::CancelLinking => channel.leave(),
+                    Command::Link => scan = tokio::spawn(channel.clone().pair()),
+                    Command::CancelLinking => {
+                        scan.abort();
+                        channel.leave();
+                    }
                     _ => {}
                 }
                 let (cx, channel) = (cx.clone(), channel.clone());
@@ -124,6 +139,17 @@ impl Simulated {
             self.message(ANA, ANA, "Hello! I am not real."),
             self.message(GROUP, JOAN, "Who comes to dinner?"),
         ]);
+    }
+
+    /// Shows a code and links the account by itself.
+    async fn pair(self: Arc<Self>) {
+        let qr = ConnectionEvent::Qr {
+            code: NAME.into(),
+            lasts: SCANNED_AFTER,
+        };
+        self.cx.receive(vec![qr.into()]);
+        tokio::time::sleep(SCANNED_AFTER).await;
+        self.start();
     }
 
     fn leave(&self) {
