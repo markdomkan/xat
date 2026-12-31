@@ -4,7 +4,7 @@ use super::Core;
 use crate::application::Status;
 use crate::application::accounts::Account;
 use crate::application::commands::Command;
-use crate::application::login::{LoginOrder, Step};
+use crate::application::login::{Field, LoginOrder, Step};
 use crate::texts::{TextKey, localized};
 
 #[derive(uniffi::Enum, Clone, PartialEq)]
@@ -35,8 +35,32 @@ pub enum LoginStep {
     Wait,
     /// A code to scan with another device. `expires_at` is a Unix time in seconds.
     Scan { code: String, expires_at: i64 },
+    /// A form to fill in: `submit_login` sends it. `error` is why the last answers are not enough,
+    /// and `is_sending` that the channel is looking at them.
+    Fill {
+        fields: Vec<LoginField>,
+        error: Option<String>,
+        is_sending: bool,
+    },
     /// It was too late: `link` starts again.
     StartAgain,
+}
+
+#[derive(uniffi::Record, Clone, PartialEq)]
+pub struct LoginField {
+    /// It says itself when it can be left empty.
+    pub label: String,
+    /// Not to be seen on screen.
+    pub is_secret: bool,
+}
+
+impl From<&Field> for LoginField {
+    fn from(field: &Field) -> Self {
+        Self {
+            label: localized(field.label),
+            is_secret: field.is_secret,
+        }
+    }
 }
 
 impl From<&Step> for LoginStep {
@@ -46,6 +70,11 @@ impl From<&Step> for LoginStep {
             Step::Scan { code, expires_at } => Self::Scan {
                 code: code.clone(),
                 expires_at: *expires_at,
+            },
+            Step::Fill { form, is_sending } => Self::Fill {
+                fields: form.fields.iter().map(Into::into).collect(),
+                error: form.error.map(localized),
+                is_sending: *is_sending,
             },
             Step::StartAgain => Self::StartAgain,
         }
@@ -142,6 +171,16 @@ impl Core {
             && account.state().start_linking()
         {
             account.send(Command::Login(LoginOrder::Start));
+            (self.notify)();
+        }
+    }
+
+    /// Log in with what the user wrote in each field of the form, in the same order.
+    pub fn submit_login(&self, channel: String, answers: Vec<String>) {
+        if let Some(account) = self.accounts.of_channel(&channel) {
+            if account.state().submit_login(&answers) {
+                account.send(Command::Login(LoginOrder::Submit(answers)));
+            }
             (self.notify)();
         }
     }

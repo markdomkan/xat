@@ -108,6 +108,13 @@ texts! {
     ExpiresIn => "Expires in {}", "Caduca en {}", "Caduca d'aquí a {}";
     CodeExpired => "The code has expired", "El código ha caducado", "El codi ha caducat";
     NewCode => "Show a new code", "Mostrar un código nuevo", "Mostra un codi nou";
+    LoginTitle => "Log in to your account", "Inicia sesión en tu cuenta", "Inicia la sessió al teu compte";
+    LogInWithPassword => "Log in with your name and password", "Inicia sesión con tu nombre y contraseña", "Inicia la sessió amb el teu nom i contrasenya";
+    LoginName => "Name", "Nombre", "Nom";
+    LoginPassword => "Password", "Contraseña", "Contrasenya";
+    LogIn => "Log in", "Iniciar sesión", "Inicia la sessió";
+    LoginIncomplete => "Fill in what is missing", "Rellena lo que falta", "Omple el que falta";
+    LoginRefused => "The name or the password is wrong", "El nombre o la contraseña no son correctos", "El nom o la contrasenya no són correctes";
     Starting => "Starting…", "Iniciando…", "Iniciant…";
     LoggedOutTitle => "This device was logged out", "Se ha cerrado la sesión en este dispositivo", "S'ha tancat la sessió en aquest dispositiu";
     SyncingChats => "Syncing chats…", "Sincronizando chats…", "Sincronitzant els xats…";

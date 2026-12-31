@@ -213,11 +213,25 @@ mod tests {
     async fn the_login_keeps_its_order() {
         let channel = Arc::new(FakeChannel::default());
         let (tx, orders) = unbounded_channel();
-        for order in [LoginOrder::Start, LoginOrder::Cancel, LoginOrder::LogOut] {
+        let answers = vec!["ana".into(), "secret".into()];
+        for order in [
+            LoginOrder::Start,
+            LoginOrder::Submit(answers),
+            LoginOrder::Cancel,
+            LoginOrder::LogOut,
+        ] {
             tx.send(Command::Login(order)).ok().unwrap();
         }
         drop(tx);
         serve(context(), channel.clone(), orders).await;
-        assert_eq!(channel.calls(), ["log in", "cancel the login", "log out"]);
+        assert_eq!(
+            channel.calls(),
+            [
+                "log in",
+                "submit ana, secret",
+                "cancel the login",
+                "log out"
+            ]
+        );
     }
 }

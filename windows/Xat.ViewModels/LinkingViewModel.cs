@@ -11,12 +11,15 @@ public sealed partial class LinkingViewModel(ICore core) : ObservableObject
 {
     /// <summary>`null` when none is being linked.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsActive), nameof(Title), nameof(Steps), nameof(Code), nameof(HasCode), nameof(IsTooLate), nameof(IsWaiting))]
+    [NotifyPropertyChangedFor(nameof(IsActive), nameof(Title), nameof(Steps), nameof(HasSteps), nameof(Code), nameof(HasCode), nameof(IsTooLate), nameof(IsWaiting))]
     public partial AccountItem? Account { get; private set; }
 
     /// <summary>How long the code on screen has left. The view calls `UpdateCountdown` every second.</summary>
     [ObservableProperty]
     public partial string Countdown { get; private set; } = "";
+
+    /// <summary>What the user has to write, if the channel asks for it.</summary>
+    public LoginFormViewModel Form { get; } = new(core);
 
     public bool IsActive => Account != null;
 
@@ -25,6 +28,8 @@ public sealed partial class LinkingViewModel(ICore core) : ObservableObject
     /// <summary>What to do, numbered.</summary>
     public IReadOnlyList<string> Steps => [.. (Account?.LinkSteps ?? []).Select((step, index) => $"{index + 1}. {step}")];
 
+    public bool HasSteps => Account?.LinkSteps.Length > 0;
+
     public string? Code => (Account?.LoginStep as LoginStep.Scan)?.Code;
     public bool HasCode => Code != null;
     public bool IsTooLate => Account?.LoginStep is LoginStep.StartAgain;
@@ -32,8 +37,9 @@ public sealed partial class LinkingViewModel(ICore core) : ObservableObject
 
     public void Show(AccountItem? account)
     {
-        // The steps are an array, so two equal accounts are different records.
-        if (account?.Channel != Account?.Channel || !Equals(account?.Status, Account?.Status)) Account = account;
+        var isShown = account == null ? Account == null : Account?.IsSameAs(account) ?? false;
+        if (!isShown) Account = account;
+        Form.Show(account);
         UpdateCountdown(DateTimeOffset.UtcNow);
     }
 

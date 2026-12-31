@@ -18,6 +18,7 @@ struct AccountsModelTests {
         let linking = [
             account("a", .linking(step: .wait)), account("a", .linking(step: .scan(code: "code", expiresAt: 0))),
             account("a", .linking(step: .startAgain)),
+            account("a", .linking(step: .fill(fields: [], error: nil, isSending: false))),
         ]
         for chosen in linking { #expect(model(chosen).screen == .linking(chosen)) }
         for status in [CoreStatus.syncing, .connected, .disconnected(message: "offline")] {
@@ -49,9 +50,10 @@ struct AccountsModelTests {
         let chosen = account("a")
         let model = model(chosen)
         model.link(chosen)
+        model.submitLogin(chosen, answers: ["ana", "secret"])
         model.cancelLinking(chosen)
         model.logOut(chosen)
-        #expect(core.calls == ["link a", "cancel linking a", "log out of a"])
+        #expect(core.calls == ["link a", "submit ana, secret to a", "cancel linking a", "log out of a"])
     }
 
     @Test func anotherAccountIsLinkedWithoutLeavingTheChats() {

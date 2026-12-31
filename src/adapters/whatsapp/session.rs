@@ -1,12 +1,12 @@
 //! One connection of this computer as a linked device, from the start to its end.
 
 use super::events::Listener;
+use super::login::Order;
 use super::media::Thumbnails;
 use super::{Connection, WhatsApp, folder, mutes};
 use crate::adapters::storage::Folder;
 use crate::application::commands::Context;
 use crate::application::connection::ConnectionEvent;
-use crate::application::login::LoginOrder;
 use crate::application::presence;
 use crate::texts::{TextKey, localized_with};
 use std::io::ErrorKind;
@@ -68,7 +68,7 @@ pub async fn is_linked(folder: &Folder) -> bool {
 pub async fn run(
     cx: &Context,
     channel: &Arc<WhatsApp>,
-    orders: &mut UnboundedReceiver<LoginOrder>,
+    orders: &mut UnboundedReceiver<Order>,
     connection: &watch::Sender<Connection>,
 ) -> End {
     let logged_out = Arc::new(Notify::new());
@@ -127,7 +127,7 @@ async fn build(listener: Listener, logged_out: Arc<Notify>) -> Result<Bot, Strin
 async fn obey(
     cx: &Context,
     channel: &Arc<WhatsApp>,
-    orders: &mut UnboundedReceiver<LoginOrder>,
+    orders: &mut UnboundedReceiver<Order>,
     client: &Arc<Client>,
     logged_out: &Notify,
 ) -> End {
@@ -146,10 +146,10 @@ async fn obey(
         };
         match order {
             None => return End::Stop,
-            Some(LoginOrder::Start) => return End::Again,
-            Some(LoginOrder::Cancel) => return End::Cancelled,
+            Some(Order::Start) => return End::Again,
+            Some(Order::Cancel) => return End::Cancelled,
             // Not on its own task: the library has to close its database before we delete it.
-            Some(LoginOrder::LogOut) => {
+            Some(Order::LogOut) => {
                 client.logout().await;
                 by_user = true;
             }

@@ -53,6 +53,8 @@ whisper-rs = { version = "0.16", features = ["vulkan"] }
 
 [dev-dependencies]
 tempfile = "3"
+# A clock that the tests move.
+tokio = { version = "1.54.1", features = ["test-util"] }
 
 [profile.release]
 opt-level = 3

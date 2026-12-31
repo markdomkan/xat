@@ -4,16 +4,42 @@
 
 use super::ports::Login;
 use super::{AppState, Status};
+use crate::texts::TextKey;
 use std::time::Duration;
 
 /// What the user does about their account in a channel.
-#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LoginOrder {
     /// The first time, or again after it was too late (already in the state).
     Start,
     /// They do not want to log in after all (already in the state).
     Cancel,
     LogOut,
+    /// What they wrote in each field of the form (it is being sent, already in the state).
+    Submit(Vec<String>),
+}
+
+/// What the user has to write to get in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Form {
+    pub fields: &'static [Field],
+    /// Why what they wrote last is not enough.
+    pub error: Option<TextKey>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Field {
+    pub label: TextKey,
+    /// Not to be seen on screen.
+    pub is_secret: bool,
+    pub is_optional: bool,
+}
+
+impl Form {
+    fn is_filled_with(&self, answers: &[String]) -> bool {
+        let is_filled =
+            |(field, answer): (&Field, &String)| field.is_optional || !answer.trim().is_empty();
+        answers.len() == self.fields.len() && self.fields.iter().zip(answers).all(is_filled)
+    }
 }
 
 /// What a channel asks of the user to let them in.
@@ -22,6 +48,10 @@ pub enum Request {
     /// Scan this code with a device that is already in. Each one replaces the last on screen;
     /// `lasts` is how long they will go on coming, counted from the first one.
     Scan { code: String, lasts: Duration },
+    /// Fill in this form. Again, with its error, if what they wrote does not let them in.
+    // The channels that ask for one are only in the debug builds.
+    #[cfg_attr(not(debug_assertions), expect(dead_code))]
+    Fill(Form),
 }
 
 /// What the user has to do now to log in.
@@ -32,6 +62,8 @@ pub enum Step {
     /// Scan this code. `expires_at` is the Unix time, by this computer's clock, when no more codes
     /// will come.
     Scan { code: String, expires_at: i64 },
+    /// Fill in this form. It stays on screen while the channel looks at the answers (`is_sending`).
+    Fill { form: Form, is_sending: bool },
     /// Start again: they did not do it in time.
     StartAgain,
 }
@@ -41,6 +73,7 @@ pub fn obey(login: &dyn Login, order: LoginOrder) {
         LoginOrder::Start => login.start(),
         LoginOrder::Cancel => login.cancel(),
         LoginOrder::LogOut => login.log_out(),
+        LoginOrder::Submit(answers) => login.submit(answers),
     }
 }
 
@@ -54,6 +87,10 @@ impl AppState {
                 };
                 Step::Scan { code, expires_at }
             }
+            Request::Fill(form) => Step::Fill {
+                form,
+                is_sending: false,
+            },
         };
         self.status = Status::Linking(step);
     }
@@ -68,6 +105,19 @@ impl AppState {
             self.status = Status::Linking(Step::Wait);
         }
         can_link
+    }
+
+    /// Whether to give the channel what the user wrote: only once, and with nothing missing.
+    pub fn submit_login(&mut self, answers: &[String]) -> bool {
+        let Status::Linking(Step::Fill { form, is_sending }) = &mut self.status else {
+            return false;
+        };
+        if *is_sending {
+            return false;
+        }
+        *is_sending = form.is_filled_with(answers);
+        form.error = (!*is_sending).then_some(TextKey::LoginIncomplete);
+        *is_sending
     }
 
     /// Whether to stop logging in: only while the user is not in yet.
@@ -135,6 +185,51 @@ mod tests {
             };
             assert_eq!(st.status, after);
         }
+    }
+
+    #[test]
+    fn a_form_is_sent_once_and_with_nothing_missing() {
+        const FIELDS: &[Field] = &[
+            Field {
+                label: TextKey::LoginName,
+                is_secret: false,
+                is_optional: false,
+            },
+            Field {
+                label: TextKey::LoginPassword,
+                is_secret: true,
+                is_optional: true,
+            },
+        ];
+        let filling = |error, is_sending| {
+            let form = Form {
+                fields: FIELDS,
+                error,
+            };
+            Status::Linking(Step::Fill { form, is_sending })
+        };
+        let answers = |name: &str| [name.to_string(), String::new()];
+        let mut st = state();
+        assert!(!st.submit_login(&answers("ana")), "nothing was asked");
+
+        let refused = Some(TextKey::LoginRefused);
+        st.ask(
+            Request::Fill(Form {
+                fields: FIELDS,
+                error: refused,
+            }),
+            0,
+        );
+        assert_eq!(st.status, filling(refused, false));
+        assert!(!st.submit_login(&answers(" ")));
+        assert_eq!(
+            st.status,
+            filling(Some(TextKey::LoginIncomplete), false),
+            "the name is missing"
+        );
+        assert!(st.submit_login(&answers("ana")), "the password is optional");
+        assert_eq!(st.status, filling(None, true));
+        assert!(!st.submit_login(&answers("ana")), "it is on its way");
     }
 
     #[test]

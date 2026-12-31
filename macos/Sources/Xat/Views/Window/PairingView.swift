@@ -8,8 +8,13 @@ struct PairingView: View {
     let account: AccountItem
     @Environment(AppModel.self) private var model
 
+    /// What to do goes beside what the channel asks for; a title alone, above it.
+    private var layout: AnyLayout {
+        account.linkSteps.isEmpty ? AnyLayout(VStackLayout(spacing: 28)) : AnyLayout(HStackLayout(spacing: 48))
+    }
+
     var body: some View {
-        HStack(spacing: 48) {
+        layout {
             VStack(alignment: .leading, spacing: 14) {
                 Text(account.linkTitle).font(.largeTitle.bold())
                 ForEach(Array(account.linkSteps.enumerated()), id: \.offset) { index, step in
@@ -35,11 +40,18 @@ struct PairingView: View {
 /// Each thing that a channel can ask for has its view.
 private struct LoginStepView: View {
     let account: AccountItem
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         switch account.loginStep {
         case .scan(let code, let expiresAt):
             PairingCode(code: code, expiresAt: Date(unix: expiresAt))
+        case .fill(let fields, let error, let isSending):
+            LoginForm(fields: fields, error: error, isSending: isSending) { answers in
+                model.accounts.submitLogin(account, answers: answers)
+            }
+            // What was written in the form of another channel is not for this one.
+            .id(account.channel)
         case .startAgain:
             ExpiredCode(account: account)
         case .wait, nil:

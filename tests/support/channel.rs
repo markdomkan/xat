@@ -59,6 +59,10 @@ impl Login for FakeChannel {
         let _ = self.call("log in".into());
     }
 
+    fn submit(&self, answers: Vec<String>) {
+        let _ = self.call(format!("submit {}", answers.join(", ")));
+    }
+
     fn cancel(&self) {
         let _ = self.call("cancel the login".into());
     }

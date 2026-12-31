@@ -14,13 +14,12 @@ mod session;
 pub use self::ids::WhatsAppIds;
 pub use self::media::waveform;
 
-use self::login::PhoneLogin;
+use self::login::{Order, PhoneLogin};
 use self::session::End;
 use super::storage::{Folder, data_dir};
 use crate::application::accounts::Profile;
 use crate::application::commands::Context;
 use crate::application::connection::ConnectionEvent;
-use crate::application::login::LoginOrder;
 use crate::application::ports::{Channel, ChannelError, Features};
 use crate::texts::TextKey;
 use std::sync::Arc;
@@ -102,7 +101,7 @@ pub fn connect(cx: Context) -> Arc<dyn Channel> {
 async fn run(
     cx: Context,
     channel: Arc<WhatsApp>,
-    mut orders: mpsc::UnboundedReceiver<LoginOrder>,
+    mut orders: mpsc::UnboundedReceiver<Order>,
     connection: watch::Sender<Connection>,
 ) {
     let mut connects = session::is_linked(&folder()).await;
@@ -139,9 +138,9 @@ async fn run(
 
 /// Waits until the user wants to link an account. Without one, nothing else can be done. `false`
 /// if the UI went away.
-async fn asked_to_link(orders: &mut mpsc::UnboundedReceiver<LoginOrder>) -> bool {
+async fn asked_to_link(orders: &mut mpsc::UnboundedReceiver<Order>) -> bool {
     while let Some(order) = orders.recv().await {
-        if order == LoginOrder::Start {
+        if order == Order::Start {
             return true;
         }
     }

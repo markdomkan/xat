@@ -11,6 +11,9 @@ namespace Xat.Tests;
 public class AccountsViewModelTests
 {
     static readonly CoreStatus Scan = new CoreStatus.Linking(new LoginStep.Scan("code", 1_000));
+    /// <summary>With new arrays each time, as the core gives them.</summary>
+    static CoreStatus.Linking Fill(string? error = null, bool isSending = false) =>
+        new(new LoginStep.Fill([new("Name", false), new("Password", true)], error, isSending));
     static readonly CoreStatus TooLate = new CoreStatus.Linking(new LoginStep.StartAgain());
 
     readonly FakeCore _core = new();
@@ -79,10 +82,37 @@ public class AccountsViewModelTests
     [TestMethod]
     public void TheListIsTheSameWhileNothingChanges()
     {
+        foreach (var status in new Func<CoreStatus>[] { () => new CoreStatus.Connected(), () => Fill() })
+        {
+            Show(Account("a", status()));
+            var before = _accounts.Channels;
+            Show(Account("a", status()));
+            Assert.AreSame(before, _accounts.Channels);
+        }
+    }
+
+    [TestMethod]
+    public void WhatIsWrittenStaysUntilTheUserIsIn()
+    {
+        var form = _accounts.Linking.Form;
+        Show(Account("a", Fill()));
+        Assert.IsTrue(form.IsActive && form.CanSubmit && !form.HasError);
+        Assert.IsTrue(form.Fields[0].IsVisible && form.Fields[1].IsSecret);
+        form.Fields[0].Answer = "ana";
+        form.Fields[1].Answer = "secret";
+        form.Submit();
+        CollectionAssert.AreEqual(new[] { "submit ana, secret to a" }, _core.Calls);
+
+        Show(Account("a", Fill(isSending: true)));
+        Assert.IsFalse(form.CanSubmit);
+        Show(Account("a", Fill("wrong")));
+        Assert.IsTrue(form.CanSubmit && form.HasError);
+        Assert.AreEqual("ana", form.Fields[0].Answer);
+
         Show(Account("a"));
-        var before = _accounts.Channels;
-        Show(Account("a"));
-        Assert.AreSame(before, _accounts.Channels);
+        Assert.IsFalse(form.IsActive || form.HasError);
+        Show(Account("a", Fill()));
+        Assert.AreEqual("", form.Fields[1].Answer);
     }
 
     [TestMethod]

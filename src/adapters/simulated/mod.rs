@@ -2,12 +2,14 @@
 //! features it is given, so the apps can be seen with any combination of them. Nothing is saved.
 //! Only in development builds.
 
+mod login;
+
+use self::login::WayIn;
 use super::storage::{Folder, data_dir};
 use crate::application::accounts::Profile;
 use crate::application::commands::Context;
 use crate::application::connection::ConnectionEvent;
 use crate::application::incoming::{Arrival, Group, Incoming};
-use crate::application::login::Request;
 use crate::application::ports::{
     Attachments, Channel, ChannelError, Deletions, DownloadError, Edits, ExpiredMedia, Features,
     History, LinkCard, Login, MessageRef, OutgoingFile, OutgoingText, Pictures, Presence,
@@ -22,8 +24,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::task::AbortHandle;
 
-/// How long its code is on screen, as if someone scanned it then.
-const SCANNED_AFTER: Duration = Duration::from_secs(3);
 /// Here a message can always be changed.
 const FOREVER: Duration = Duration::from_hours(100 * 365 * 24);
 
@@ -51,17 +51,21 @@ pub struct Simulated {
     features: HashSet<String>,
     last_id: Arc<AtomicUsize>,
     uploads: Arc<Mutex<HashMap<String, Vec<u8>>>>,
-    /// Who is about to scan its code.
-    scan: Arc<Mutex<Option<AbortHandle>>>,
+    way_in: WayIn,
+    /// What is about to let the user in.
+    entering: Arc<Mutex<Option<AbortHandle>>>,
 }
 
 pub const NAME: &str = "simulated";
 
-/// To see how several channels look together.
+/// To see how several channels look together. This one is entered with a password.
 pub const SECOND_NAME: &str = "simulated-2";
 pub const SECOND_PROFILE: Profile = Profile {
     name: "Second",
     color: 0xE8_91_5B,
+    summary: TextKey::LogInWithPassword,
+    link_title: TextKey::LoginTitle,
+    link_steps: &[],
     ..PROFILE
 };
 
@@ -105,17 +109,22 @@ pub fn features() -> Features {
 }
 
 pub fn connect(cx: Context) -> Arc<dyn Channel> {
-    Arc::new(Simulated::connect(cx, chosen()))
+    Arc::new(Simulated::connect(cx, chosen(), WayIn::Code))
+}
+
+pub fn connect_second(cx: Context) -> Arc<dyn Channel> {
+    Arc::new(Simulated::connect(cx, chosen(), WayIn::Form))
 }
 
 impl Simulated {
-    pub fn connect(cx: Context, features: HashSet<String>) -> Self {
+    fn connect(cx: Context, features: HashSet<String>, way_in: WayIn) -> Self {
         let channel = Self {
             cx,
             features,
             last_id: Arc::default(),
             uploads: Arc::default(),
-            scan: Arc::default(),
+            way_in,
+            entering: Arc::default(),
         };
         channel.enter();
         channel
@@ -141,22 +150,6 @@ impl Simulated {
             self.message(ANA, ANA, "Hello! I am not real."),
             self.message(GROUP, JOAN, "Who comes to dinner?"),
         ]);
-    }
-
-    /// Shows a code and links the account by itself.
-    async fn pair(self) {
-        let code = ConnectionEvent::Asks(Request::Scan {
-            code: NAME.into(),
-            lasts: SCANNED_AFTER,
-        });
-        self.cx.receive(vec![code.into()]);
-        tokio::time::sleep(SCANNED_AFTER).await;
-        self.enter();
-    }
-
-    fn leave(&self) {
-        let unlinked = ConnectionEvent::Unlinked { by_service: false };
-        self.cx.receive(vec![unlinked.into()]);
     }
 
     fn has(&self, feature: &str) -> bool {
@@ -195,25 +188,6 @@ fn who_answers(chat: &str) -> &str {
     match SimulatedIds.kind(chat) {
         Kind::Group => ANA,
         _ => chat,
-    }
-}
-
-impl Login for Simulated {
-    fn start(&self) {
-        let scan = tokio::spawn(self.clone().pair());
-        *self.scan.lock().unwrap() = Some(scan.abort_handle());
-    }
-
-    fn cancel(&self) {
-        if let Some(scan) = self.scan.lock().unwrap().take() {
-            scan.abort();
-        }
-        self.leave();
-    }
-
-    fn log_out(&self) {
-        self.cx.receive(vec![ConnectionEvent::LoggedOut.into()]);
-        self.leave();
     }
 }
 
@@ -411,7 +385,7 @@ mod tests {
     async fn check(features: &str) {
         let cx = context();
         cx.state().data.ids = &SimulatedIds;
-        let channel = Simulated::connect(cx.clone(), parse(features));
+        let channel = Simulated::connect(cx.clone(), parse(features), WayIn::Code);
         for chat in [ANA, GROUP] {
             contract::check(&cx, &channel, chat).await;
         }
@@ -431,16 +405,8 @@ mod tests {
 
     #[tokio::test]
     async fn has_only_the_features_it_is_given() {
-        let channel = Simulated::connect(context(), parse("edits, history"));
+        let channel = Simulated::connect(context(), parse("edits, history"), WayIn::Code);
         assert!(channel.edits().is_some() && channel.history().is_some());
         assert!(channel.reactions().is_none() && channel.attachments().is_none());
-    }
-
-    #[tokio::test]
-    async fn keeps_the_contract_of_the_login() {
-        let cx = context();
-        cx.state().data.ids = &SimulatedIds;
-        let channel = Simulated::connect(cx.clone(), HashSet::new());
-        contract::check_login(&cx, &channel).await;
     }
 }

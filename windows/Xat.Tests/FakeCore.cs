@@ -32,6 +32,7 @@ sealed class FakeCore : ICore
     public readonly Dictionary<string, string> ChatChannels = [];
     public string? ChannelOf(string chat) => ChatChannels.GetValueOrDefault(chat, "channel");
     public void Link(string channel) => Calls.Add($"link {channel}");
+    public void SubmitLogin(string channel, string[] answers) => Calls.Add($"submit {string.Join(", ", answers)} to {channel}");
     public void CancelLinking(string channel) => Calls.Add($"cancel linking {channel}");
     public ChatItem[] Chats(string query, string? channel) =>
         [.. ChatList.Where(c => (channel == null || ChannelOf(c.Id) == channel) && c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];

@@ -41,6 +41,7 @@ pub fn chosen() -> Vec<Setup> {
         let second = Setup {
             channel: simulated::SECOND_NAME,
             profile: &simulated::SECOND_PROFILE,
+            connect: simulated::connect_second,
             ..simulated()
         };
         let setups = [simulated(), second].into_iter();
