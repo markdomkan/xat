@@ -2,16 +2,20 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { Accounts, type Session } from "../application/accounts";
+import { Inviting } from "../application/inviting";
 import { Messaging, type Outgoing } from "../application/messaging";
 import { Rejection } from "../domain/rejection";
 import { webCryptoSecrets } from "./crypto";
 import { respond, type Server } from "./http";
 import { errorFrame, messageFrame, outgoing, READY_FRAME } from "./protocol";
 import { Sockets } from "./sockets";
-import { createSchema, SqlMessages, SqlSessions, SqlUsers } from "./sql-store";
+import { createSchema, SqlInvitations, SqlMessages, SqlSessions, SqlUsers } from "./sql-store";
+
+const unixTime = () => Math.floor(Date.now() / 1000);
 
 export class ChatServer extends DurableObject<Env> implements Server {
   readonly accounts: Accounts;
+  readonly inviting: Inviting;
   private readonly messaging: Messaging;
   private readonly sockets: Sockets;
 
@@ -20,10 +24,11 @@ export class ChatServer extends DurableObject<Env> implements Server {
     const { sql } = ctx.storage;
     createSchema(sql);
     const users = new SqlUsers(sql);
-    this.accounts = new Accounts(users, new SqlSessions(sql), webCryptoSecrets, env.INVITATION);
-    this.messaging = new Messaging(users, new SqlMessages(sql), () =>
-      Math.floor(Date.now() / 1000),
-    );
+    const invitations = new SqlInvitations(sql);
+    const sessions = new SqlSessions(sql);
+    this.accounts = new Accounts(users, invitations, sessions, webCryptoSecrets, unixTime);
+    this.inviting = new Inviting(invitations, webCryptoSecrets, unixTime, env.ADMIN_KEY);
+    this.messaging = new Messaging(users, new SqlMessages(sql), unixTime);
     this.sockets = new Sockets(ctx);
   }
 

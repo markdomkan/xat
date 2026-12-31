@@ -238,7 +238,7 @@ mod tests {
         }
 
         /// Returns what is wrong with the answers, or `None` if the user is in.
-        async fn log_in(&self, answers: [&str; 3]) -> Option<TextKey> {
+        async fn log_in(&self, answers: [&str; 2]) -> Option<TextKey> {
             let answers = answers.map(String::from).to_vec();
             assert!(self.cx.state().submit_login(&answers));
             self.channel.submit(answers);
@@ -317,12 +317,10 @@ mod tests {
     async fn the_user_gets_in_with_the_right_password() {
         let xat = Xat::new(ChatServer::start().await);
         xat.start_login().await;
-        let wrong = xat.log_in(["me", "wrong", ""]).await;
+        let wrong = xat.log_in(["me", "wrong"]).await;
         assert_eq!(wrong, Some(TextKey::LoginRefused));
-        let taken = xat.log_in(["me", PASSWORD, "invitation"]).await;
-        assert_eq!(taken, Some(TextKey::LoginNameTaken));
         assert!(!xat.has_session());
-        assert_eq!(xat.log_in([" Me ", PASSWORD, " "]).await, None);
+        assert_eq!(xat.log_in([" Me ", PASSWORD]).await, None);
         assert_eq!(xat.cx.state().status, Status::Connected);
         assert!(xat.has_session());
         assert_eq!(xat.texts(ANA), ["Hello!"]);
@@ -342,7 +340,7 @@ mod tests {
     async fn without_a_server_the_user_can_try_again() {
         let xat = Xat::new("http://127.0.0.1:1".into());
         xat.start_login().await;
-        let answers = ["me", PASSWORD, ""];
+        let answers = ["me", PASSWORD];
         assert_eq!(xat.log_in(answers).await, Some(TextKey::LoginUnavailable));
     }
 
@@ -374,6 +372,21 @@ mod tests {
         assert!(!xat.has_session());
         assert!(xat.cx.state().data.chats.is_empty());
     }
+
+    /// What the pages of the server do, with the key of `server/.dev.vars.example`.
+    fn open_account(address: &str, name: &str) {
+        let invited = ureq::post(format!("{address}/invitations"))
+            .header("Authorization", "Bearer local-admin-key")
+            .send_empty();
+        let answer = invited.unwrap().body_mut().read_to_string().unwrap();
+        let invitation: serde_json::Value = serde_json::from_str(&answer).unwrap();
+        let account = serde_json::json!({
+            "name": name, "password": PASSWORD, "invitation": invitation["token"],
+        });
+        let opened = ureq::post(format!("{address}/accounts")).send(account.to_string());
+        assert_eq!(opened.unwrap().status(), 201);
+    }
+
     /// With `bun run dev` in `server/`:
     /// `XAT_OWN_CHAT=http://localhost:8787 cargo test -- --ignored two_people`
     #[tokio::test]
@@ -385,9 +398,10 @@ mod tests {
         let people = [(); 2].map(|()| Xat::new(address.clone()));
         for (xat, name) in people.iter().zip(&names) {
             xat.start_login().await;
-            let refused = xat.log_in([name, PASSWORD, "wrong"]).await;
-            assert_eq!(refused, Some(TextKey::LoginInvitationWrong));
-            assert_eq!(xat.log_in([name, PASSWORD, "local-invitation"]).await, None);
+            let refused = xat.log_in([name, PASSWORD]).await;
+            assert_eq!(refused, Some(TextKey::LoginRefused));
+            open_account(&address, name);
+            assert_eq!(xat.log_in([name, PASSWORD]).await, None);
         }
         let [joan, pere] = &people;
         joan.send(&names[1], "Hello!").await;

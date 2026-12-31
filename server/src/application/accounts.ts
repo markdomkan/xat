@@ -1,6 +1,6 @@
 import { validName, validPassword } from "../domain/account";
 import { Rejection } from "../domain/rejection";
-import type { Secrets, Sessions, Users } from "./ports";
+import type { Clock, Invitations, Secrets, Sessions, Users } from "./ports";
 
 export interface Credentials {
   name: string;
@@ -15,24 +15,24 @@ export interface Session {
 export class Accounts {
   constructor(
     private readonly users: Users,
+    private readonly invitations: Invitations,
     private readonly sessions: Sessions,
     private readonly secrets: Secrets,
-    private readonly invitation: string,
+    private readonly now: Clock,
   ) {}
 
-  /** Opens an account and logs in. Returns the token. */
-  async register({ name, password }: Credentials, invitation: string): Promise<string> {
-    const isInvited =
-      this.invitation !== "" && (await this.secrets.isSame(invitation, this.invitation));
-    if (!isInvited) {
-      throw new Rejection("wrong_invitation");
-    }
+  /** Opens the only account that the invitation gives right to. */
+  async register({ name, password }: Credentials, invitation: string): Promise<void> {
+    const fingerprint = await this.secrets.fingerprint(invitation);
+    this.checkInvitation(fingerprint);
     validName(name);
     const kept = await this.secrets.hashPassword(validPassword(password));
+    // Someone else may have used it meanwhile. From here on nothing waits.
+    this.checkInvitation(fingerprint);
     if (!this.users.add(name, kept)) {
       throw new Rejection("name_taken");
     }
-    return this.startSession(name);
+    this.invitations.remove(fingerprint);
   }
 
   async logIn({ name, password }: Credentials): Promise<string> {
@@ -54,6 +54,12 @@ export class Accounts {
 
   logOut({ fingerprint }: Session): void {
     this.sessions.remove(fingerprint);
+  }
+
+  private checkInvitation(fingerprint: string): void {
+    if (!this.invitations.isOpen(fingerprint, this.now())) {
+      throw new Rejection("wrong_invitation");
+    }
   }
 
   private async startSession(user: string): Promise<string> {

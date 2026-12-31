@@ -249,7 +249,7 @@ XAT_DATA_DIR=~/xat-test ~/Applications/Xat.app/Contents/MacOS/Xat
 
 To try it without any account, a debug build of the core has a simulated channel: invented people who answer, no network, and nothing is saved. `XAT_SIMULATED` turns it on and lists the features it has, by the names of the methods of `Channel` in `src/application/ports.rs`. Empty, it can only send and receive text. `XAT_SIMULATED_CHANNELS=2` adds a second one, to see several channels together; it is entered with a form instead of a code, and only the password `wrong` is refused. Set `XAT_DATA_DIR` too, because pictures and files are still kept in Xat's folder.
 
-A debug build of the core can also have our own chat, whose server is in [`server/`](server/README.md), beside WhatsApp. `XAT_OWN_CHAT` is the address of the server. With the invitation, the form creates the account; without it, it logs in. To write to someone new, search for their name. Its session and its chats are in the folder `own-chat`. To have a whole app with these channels, set `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true` when building it.
+A debug build of the core can also have our own chat, whose server is in [`server/`](server/README.md), beside WhatsApp. `XAT_OWN_CHAT` is the address of the server. Accounts are created in the page of the server, with an invitation. To write to someone new, search for their name. Its session and its chats are in the folder `own-chat`. To have a whole app with these channels, set `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true` when building it.
 
 ```sh
 XAT_OWN_CHAT=http://localhost:8787 XAT_DATA_DIR=~/xat-test ~/Applications/Xat.app/Contents/MacOS/Xat

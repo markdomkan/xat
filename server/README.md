@@ -15,21 +15,30 @@ bun run dev      # http://localhost:8787
 bun run check    # format, lint, types and tests
 ```
 
-`.dev.vars` has the `INVITATION`, the word that is needed to open an account. It is not committed. Without it, nobody can open one. The local data is in `.wrangler/`.
+`.dev.vars` has the `ADMIN_KEY`, the password to invite people. It is not committed. The local data is in `.wrangler/`.
+
+## Invite someone
+
+1. Open `/admin`, write the `ADMIN_KEY` and create a link. It opens one account, and lasts 7 days.
+2. The person opens the link, `/join#<invitation>`, and chooses a name and a password.
+3. They log in to Xat with them.
+
+The pages are in `public/`, in English, Spanish and Catalan.
 
 ## Protocol
 
 Accounts:
 
-| Request            | Body                                 | Answer                                                       |
-| ------------------ | ------------------------------------ | ------------------------------------------------------------ |
-| `POST /accounts`   | `{"name", "password", "invitation"}` | `201 {"token"}`                                              |
-| `POST /sessions`   | `{"name", "password"}`               | `200 {"token"}`                                              |
-| `DELETE /sessions` |                                      | `204`, and closes the sockets of that session with code 4001 |
+| Request             | Body                                 | Answer                                                       |
+| ------------------- | ------------------------------------ | ------------------------------------------------------------ |
+| `POST /invitations` |                                      | `201 {"token", "expiresAt"}`, in Unix seconds                |
+| `POST /accounts`    | `{"name", "password", "invitation"}` | `201`                                                        |
+| `POST /sessions`    | `{"name", "password"}`               | `200 {"token"}`                                              |
+| `DELETE /sessions`  |                                      | `204`, and closes the sockets of that session with code 4001 |
 
 A name has 3 to 32 lower case letters, numbers or `_`, and a password at least 8 characters. An error answers `{"code"}`, with a code of `src/domain/rejection.ts`.
 
-Messages travel on a WebSocket: `GET /socket?after=<seq>`, with the header `Authorization: Bearer <token>`, like `DELETE /sessions`.
+Messages travel on a WebSocket: `GET /socket?after=<seq>`, with the header `Authorization: Bearer <token>`, like `DELETE /sessions`. `POST /invitations` has the `ADMIN_KEY` there instead.
 
 On connecting, the server sends every message to or from you with a `seq` higher than `after`, and then `{"type": "ready"}`. After that, it sends each message as it arrives.
 
@@ -59,5 +68,5 @@ The text `ping` is answered with `pong` without waking the server.
 
 ## Not done yet
 
-- It is not published. Before that it needs a Cloudflare account and the `INVITATION` as a [secret](https://developers.cloudflare.com/workers/configuration/secrets/).
-- Nothing limits how many times a password can be tried.
+- It is not published. Before that it needs a Cloudflare account and a long, random `ADMIN_KEY` as a [secret](https://developers.cloudflare.com/workers/configuration/secrets/).
+- Nothing limits how many times a password, or the `ADMIN_KEY`, can be tried.

@@ -17,12 +17,10 @@ const FIELDS: &[Field] = &[
     Field {
         label: TextKey::LoginName,
         is_secret: false,
-        is_optional: false,
     },
     Field {
         label: TextKey::LoginPassword,
         is_secret: true,
-        is_optional: false,
     },
 ];
 

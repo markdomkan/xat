@@ -1,8 +1,9 @@
-import type { Messages, PasswordHash, Sessions, Users } from "../application/ports";
+import type { Invitations, Messages, PasswordHash, Sessions, Users } from "../application/ports";
 import type { Draft, Message } from "../domain/message";
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS invitations (fingerprint TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS sessions (fingerprint TEXT PRIMARY KEY, user TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS messages (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,6 +37,23 @@ export class SqlUsers implements Users {
   password(name: string): PasswordHash | undefined {
     const select = "SELECT salt, hash FROM users WHERE name = ?";
     return this.sql.exec<{ salt: string; hash: string }>(select, name).toArray()[0];
+  }
+}
+
+export class SqlInvitations implements Invitations {
+  constructor(private readonly sql: SqlStorage) {}
+
+  add(fingerprint: string, expiresAt: number): void {
+    this.sql.exec("INSERT INTO invitations VALUES (?, ?)", fingerprint, expiresAt);
+  }
+
+  isOpen(fingerprint: string, now: number): boolean {
+    const select = "SELECT 1 FROM invitations WHERE fingerprint = ? AND expires_at > ?";
+    return this.sql.exec(select, fingerprint, now).toArray().length === 1;
+  }
+
+  remove(fingerprint: string): void {
+    this.sql.exec("DELETE FROM invitations WHERE fingerprint = ?", fingerprint);
   }
 }
 

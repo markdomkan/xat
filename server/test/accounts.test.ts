@@ -1,15 +1,40 @@
-import { reset } from "cloudflare:test";
+import { env, reset, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
-import { online, PASSWORD, register, request } from "./client";
+import { ADMIN_KEY, invite, online, PASSWORD, register, request } from "./client";
+
+const WEEK = 7 * 24 * 60 * 60;
 
 afterEach(reset);
 
-const account = { name: "ana", password: PASSWORD, invitation: "test-invitation" };
 const rejection = async (response: Response) => [response.status, await response.json()];
 
+describe("inviting", () => {
+  it("gives a token that lasts a week", async () => {
+    const response = await request("POST", "/invitations", undefined, ADMIN_KEY);
+    const { expiresAt } = await response.json<{ expiresAt: number }>();
+    expect(response.status).toBe(201);
+    expect(expiresAt - Date.now() / 1000).toBeCloseTo(WEEK, -2);
+  });
+
+  it.each(["", "wrong", `${ADMIN_KEY} `.repeat(2)])("needs the key, not %o", async (key) => {
+    const response = await request("POST", "/invitations", undefined, key);
+    expect(await rejection(response)).toEqual([401, { code: "wrong_admin_key" }]);
+  });
+});
+
 describe("opening an account", () => {
-  it("logs in", async () => {
-    expect((await request("POST", "/accounts", account)).status).toBe(201);
+  const open = async (change: object = {}) =>
+    request("POST", "/accounts", {
+      name: "ana",
+      password: PASSWORD,
+      invitation: await invite(),
+      ...change,
+    });
+
+  it("lets the person log in", async () => {
+    expect((await open()).status).toBe(201);
+    const response = await request("POST", "/sessions", { name: "ana", password: PASSWORD });
+    expect(response.status).toBe(200);
   });
 
   it.each([
@@ -17,14 +42,35 @@ describe("opening an account", () => {
     [{ name: "Ana" }, 400, "invalid_name"],
     [{ password: "short" }, 400, "invalid_password"],
   ])("is rejected with %o", async (change, status, code) => {
-    const response = await request("POST", "/accounts", { ...account, ...change });
-    expect(await rejection(response)).toEqual([status, { code }]);
+    expect(await rejection(await open(change))).toEqual([status, { code }]);
   });
 
-  it("is rejected with a name that is taken", async () => {
+  it("spends the invitation, but not when it is rejected", async () => {
     await register("ana");
-    const response = await request("POST", "/accounts", account);
-    expect(await rejection(response)).toEqual([409, { code: "name_taken" }]);
+    const invitation = await invite();
+    expect(await rejection(await open({ invitation }))).toEqual([409, { code: "name_taken" }]);
+    expect((await open({ invitation, name: "joan" })).status).toBe(201);
+    const again = await open({ invitation, name: "pau" });
+    expect(await rejection(again)).toEqual([403, { code: "wrong_invitation" }]);
+  });
+
+  it("gives only one account when two people use the invitation at once", async () => {
+    const invitation = await invite();
+    const names = ["ana", "joan"];
+    const answers = await Promise.all(names.map((name) => open({ invitation, name })));
+    expect(answers.map(({ status }) => status).sort()).toEqual([201, 403]);
+  });
+
+  it("is rejected with an invitation that has expired", async () => {
+    const invitation = await invite();
+    const chat = env.CHAT.getByName("chat");
+    await runInDurableObject(chat, (_, { storage }) =>
+      storage.sql.exec("UPDATE invitations SET expires_at = 1").toArray(),
+    );
+    expect(await rejection(await open({ invitation }))).toEqual([
+      403,
+      { code: "wrong_invitation" },
+    ]);
   });
 
   it("needs every field", async () => {
