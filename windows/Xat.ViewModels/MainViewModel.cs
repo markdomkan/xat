@@ -117,6 +117,13 @@ public sealed partial class MainViewModel : ObservableObject
         Conversation.ScrollToEnd();
     }
 
+    /// <summary>It is in the list once something is sent.</summary>
+    public void Start(NewChat chat)
+    {
+        ChatList.Search = "";
+        Select(chat.Id);
+    }
+
     void ChangeChat(string? chat)
     {
         _openChat.Id = chat;

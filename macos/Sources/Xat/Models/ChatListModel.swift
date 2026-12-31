@@ -8,6 +8,8 @@ final class ChatListModel {
     private static let highestBadge = 99
 
     private(set) var chats: [ChatItem] = []
+    /// The ones that can be started with whoever the search names.
+    private(set) var newChats: [NewChat] = []
     /// Empty when there is only one channel: there is nothing to choose.
     private(set) var filters: [ChannelFilter] = []
     /// Unread total for the Dock icon, like Messages.
@@ -32,6 +34,8 @@ final class ChatListModel {
         }
         let fresh = core.chats(query: search, channel: channel)
         if fresh != chats { chats = fresh }
+        let freshNewChats = core.newChats(query: search, channel: channel)
+        if freshNewChats != newChats { newChats = freshNewChats }
         let unread = Self.badge(core.unread())
         if unread != badge { badge = unread }
     }

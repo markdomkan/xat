@@ -7,7 +7,7 @@ The core is Rust, exposed through UniFFI to native front-ends:
 - `macos/`: SwiftUI app.
 - `windows/`: WinUI app.
 
-`server/` is the server of a simple chat of our own, which will be the second channel. The apps cannot use it yet: see [server/README.md](server/README.md).
+`server/` is the server of a simple chat of our own, to try Xat with a second channel. Only the debug builds have it: see [server/README.md](server/README.md).
 
 > ⚠️ The WhatsApp channel is unofficial: it uses [whatsapp-rust](https://github.com/jlucaso1/whatsapp-rust), built on the reverse-engineered WhatsApp Web multi-device protocol.
 > This may violate Meta's Terms of Service and could get the number suspended.
@@ -131,13 +131,14 @@ flowchart LR
   subgraph ADAPT[Adapters]
     whatsapp[WhatsApp]
     simulated[Simulated channel]
+    own[Our own chat]
     disk[Disk]
     sound[Audio]
     web[Web]
     whisper[Whisper]
     sqlite[(SQLite)]
   end
-  channel & optional -.- whatsapp & simulated
+  channel & optional -.- whatsapp & own & simulated
   files -.- disk
   player & microphone -.- sound
   links -.- web
@@ -148,7 +149,7 @@ flowchart LR
     incoming[incoming<br/>messages, edits, reads...]
     notifications[notifications<br/>what to notify]
   end
-  whatsapp & simulated == events ==> incoming
+  whatsapp & own & simulated == events ==> incoming
   incoming --> notifications
 
   domain([Domain: chats, people, messages<br/>and their rules])
@@ -163,7 +164,7 @@ flowchart LR
   class mac,win,ffi apps
   class accounts,commands,login,messages,reactions,reads,presence,history,media,previews,transcription,mentions,notes,state,news usecases
   class channel,optional,files,player,microphone,transcriber,links,repo ports
-  class whatsapp,simulated,disk,sound,web,whisper,sqlite adapters
+  class whatsapp,own,simulated,disk,sound,web,whisper,sqlite adapters
   class incoming,notifications incomings
   class domain domains
   style APP fill:transparent,stroke:#2f9e44
@@ -177,7 +178,7 @@ Dotted lines mean "implements".
 - `src/domain`: chats, messages and people, and their rules. It depends on nothing else.
 - `src/application`: what Xat does (send, download, preview links…). What it needs from outside is a trait in `ports`. A channel only has to let the user in and send text, and it decides how they log in: the apps show whatever it asks for. Each other feature (reactions, edits, files…) is a trait it may implement.
 - `src/news`: what is new, after an update or from the settings. It is about Xat and not about chats, so it is apart from the three above.
-- `src/adapters`: the real implementations. Only `adapters/whatsapp` knows the protocol.
+- `src/adapters`: the real implementations. Only the adapter of each channel knows its protocol.
 - `src/ffi.rs` and `src/ffi`: what the apps see, exported with UniFFI. They name nothing of a channel. The apps pull snapshots, and the core calls `on_change` when something changed.
 - `macos/Sources/Xat`: `Models` (state, one for each part of the window, tested), `Views` (SwiftUI) and `Support` (what talks to macOS). `XatCore` holds the generated bindings.
 - `windows/Xat.ViewModels`: state and generated bindings, without WinUI, so it can be tested anywhere. `windows/Xat` is the window: `Views`, the `Rows` with their colours and images, and `Platform` (what talks to Windows).
@@ -247,6 +248,12 @@ XAT_DATA_DIR=~/xat-test ~/Applications/Xat.app/Contents/MacOS/Xat
 ```
 
 To try it without any account, a debug build of the core has a simulated channel: invented people who answer, no network, and nothing is saved. `XAT_SIMULATED` turns it on and lists the features it has, by the names of the methods of `Channel` in `src/application/ports.rs`. Empty, it can only send and receive text. `XAT_SIMULATED_CHANNELS=2` adds a second one, to see several channels together; it is entered with a form instead of a code, and only the password `wrong` is refused. Set `XAT_DATA_DIR` too, because pictures and files are still kept in Xat's folder.
+
+A debug build of the core can also have our own chat, whose server is in [`server/`](server/README.md), beside WhatsApp. `XAT_OWN_CHAT` is the address of the server. With the invitation, the form creates the account; without it, it logs in. To write to someone new, search for their name. Its session and its chats are in the folder `own-chat`. To have a whole app with these channels, set `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true` when building it.
+
+```sh
+XAT_OWN_CHAT=http://localhost:8787 XAT_DATA_DIR=~/xat-test ~/Applications/Xat.app/Contents/MacOS/Xat
+```
 
 Log out of a channel in Settings to delete its session, the chats and the files from this folder. Unlinking the device from your phone deletes the session and the chats.
 

@@ -36,6 +36,8 @@ sealed class FakeCore : ICore
     public void CancelLinking(string channel) => Calls.Add($"cancel linking {channel}");
     public ChatItem[] Chats(string query, string? channel) =>
         [.. ChatList.Where(c => (channel == null || ChannelOf(c.Id) == channel) && c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];
+    public NewChat[] NewChatList = [];
+    public NewChat[] NewChats(string query, string? channel) => [.. NewChatList.Where(c => query.Length > 0 && c.Id.EndsWith(query, StringComparison.Ordinal))];
     public ChannelFilter[] Filters = [];
     public ChannelFilter[] ChannelFilters() => Filters;
     public uint Unread() => (uint)ChatList.Sum(c => c.Unread);

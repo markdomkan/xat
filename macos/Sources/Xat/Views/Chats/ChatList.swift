@@ -6,8 +6,14 @@ struct ChatList: View {
 
     var body: some View {
         @Bindable var model = model
-        List(model.chatList.chats, id: \.id, selection: $model.selected) { chat in
-            ChatRow(chat: chat, isSelected: model.selected == chat.id).tag(chat.id)
+        List(selection: $model.selected) {
+            ForEach(model.chatList.chats, id: \.id) { chat in
+                ChatRow(chat: chat, isSelected: model.selected == chat.id).tag(chat.id)
+            }
+            ForEach(model.chatList.newChats, id: \.id) { chat in
+                Button { model.start(chat) } label: { NewChatRow(chat: chat) }
+                    .buttonStyle(.plain)
+            }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top) { StatusBanner() }
@@ -15,6 +21,24 @@ struct ChatList: View {
             SettingsLink { Label(t(.settings), systemImage: "gearshape") }
                 .help(t(.settingsHint))
         }
+    }
+}
+
+private struct NewChatRow: View {
+    let chat: NewChat
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(chat.title).font(.body.weight(.semibold)).lineLimit(1)
+                Text(chat.channelName).font(.subheadline).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: "square.and.pencil").foregroundStyle(.brand)
+        }
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
     }
 }
 

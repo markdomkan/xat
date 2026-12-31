@@ -26,6 +26,7 @@ chrono = "0.4.45"
 dirs = "7.0.0"
 emojis = "0.9.1"
 env_logger = "0.11.12"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 log = "0.4.35"
 opus-pure = "0.2.5"
@@ -37,6 +38,7 @@ serde_json = "1.0.154"
 sha2 = "0.11"
 thiserror = "2"
 tokio = { version = "1.54.1", features = ["full"] }
+tokio-websockets = { version = "0.13", features = ["client", "ring", "rustls-webpki-roots"] }
 uniffi = "=0.32.0"
 ureq = "3.5.2"
 whatsapp-rust = { version = "0.7", default-features = false, features = ["sqlite-storage", "tokio-transport", "tokio-runtime", "ureq-client", "tokio-native"] }
@@ -55,6 +57,7 @@ whisper-rs = { version = "0.16", features = ["vulkan"] }
 tempfile = "3"
 # A clock that the tests move.
 tokio = { version = "1.54.1", features = ["test-util"] }
+tokio-websockets = { version = "0.13", features = ["server"] }
 
 [profile.release]
 opt-level = 3

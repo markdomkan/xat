@@ -38,6 +38,10 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
                 && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))
         }
     }
+    var newChatList: [NewChat] = []
+    func newChats(query: String, channel: String?) -> [NewChat] {
+        newChatList.filter { !query.isEmpty && $0.id.hasSuffix(query) }
+    }
     func channelFilters() -> [ChannelFilter] { filters }
     func unread() -> UInt32 { chatList.reduce(0) { $0 + $1.unread } }
     func hasUnread(chat: String) -> Bool { chatList.contains { $0.id == chat && $0.unread > 0 } }

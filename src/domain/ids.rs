@@ -25,6 +25,12 @@ pub trait Ids: Send + Sync {
         id
     }
 
+    /// The person that the user writes by hand to start a chat with them, if the channel knows how to
+    /// read that. They may not exist.
+    fn written(&self, _text: &str) -> Option<String> {
+        None
+    }
+
     /// What to call someone whose name is unknown.
     fn label(&self, id: &str) -> String {
         self.number(id).unwrap_or_else(|| self.tag(id).to_string())

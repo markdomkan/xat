@@ -2,6 +2,7 @@
 <UserControl x:Class="Xat.Views.Sidebar"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:uniffi.xat_core"
              xmlns:local="using:Xat"
              xmlns:rows="using:Xat.Rows"
              xmlns:views="using:Xat.Views">
@@ -71,6 +72,24 @@
             </Grid>
           </DataTemplate>
         </ListView.ItemTemplate>
+        <ListView.Footer>
+          <ItemsControl ItemsSource="{x:Bind Model.ChatList.NewChats, Mode=OneWay}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="core:NewChat">
+                <Button Tag="{x:Bind}" Click="OnNewChat" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="4,0"
+                        Style="{StaticResource PlainButtonStyle}" AutomationProperties.Name="{x:Bind Title}">
+                  <StackPanel Orientation="Horizontal" Spacing="12">
+                    <FontIcon Glyph="&#xE70F;" FontSize="16" Foreground="{StaticResource XatAccentBrush}" />
+                    <StackPanel>
+                      <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                      <TextBlock Text="{x:Bind ChannelName}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ListView.Footer>
       </ListView>
     </Grid>
   </Grid>
