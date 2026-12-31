@@ -10,6 +10,7 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
     var chatList: [ChatItem] = []
     /// Of the chats that are not from the first account.
     var chatChannels: [String: String] = [:]
+    var filters: [ChannelFilter] = []
     var canAttach = true
     var messageList: [MessageItem] = []
     var link: DraftLink?
@@ -28,9 +29,15 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
     func channelOf(chat: String) -> String? { chatChannels[chat] ?? "channel" }
     func link(channel: String) { calls.append("link \(channel)") }
     func cancelLinking(channel: String) { calls.append("cancel linking \(channel)") }
-    func chats(query: String) -> [ChatItem] {
-        chatList.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+    func chats(query: String, channel: String?) -> [ChatItem] {
+        chatList.filter {
+            (channel == nil || channelOf(chat: $0.id) == channel)
+                && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))
+        }
     }
+    func channelFilters() -> [ChannelFilter] { filters }
+    func unread() -> UInt32 { chatList.reduce(0) { $0 + $1.unread } }
+    func hasUnread(chat: String) -> Bool { chatList.contains { $0.id == chat && $0.unread > 0 } }
     func chatHeader(chat: String) -> ChatHeader {
         ChatHeader(name: chat, subtitle: "", avatarPath: nil, isGroup: false, canAttach: canAttach)
     }

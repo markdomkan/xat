@@ -53,6 +53,14 @@ pub struct Simulated {
 
 pub const NAME: &str = "simulated";
 
+/// To see how several channels look together.
+pub const SECOND_NAME: &str = "simulated-2";
+pub const SECOND_PROFILE: Profile = Profile {
+    name: "Second",
+    color: 0xE8_91_5B,
+    ..PROFILE
+};
+
 pub const PROFILE: Profile = Profile {
     name: "Simulated",
     color: 0x7A_5A_F8,
@@ -69,6 +77,12 @@ pub fn folder() -> Folder {
 /// `XAT_SIMULATED` has the names of the methods of `Channel` for its features, separated by commas.
 fn chosen() -> HashSet<String> {
     parse(&std::env::var("XAT_SIMULATED").unwrap_or_default())
+}
+
+/// `XAT_SIMULATED_CHANNELS` is how many channels like this one there are.
+pub fn channels() -> usize {
+    let count = std::env::var("XAT_SIMULATED_CHANNELS").ok();
+    count.and_then(|c| c.parse().ok()).unwrap_or(1)
 }
 
 fn parse(features: &str) -> HashSet<String> {

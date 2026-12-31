@@ -49,6 +49,30 @@ struct AppModelTests {
         #expect(model.chatList.chats.map(\.id) == ["Berta"])
     }
 
+    @Test func aChannelFiltersTheChatsUntilItsAccountGoes() {
+        let filter = { (id: String?) in ChannelFilter(channel: id, name: id ?? "", color: nil, unread: 0) }
+        core.filters = [filter(nil), filter("channel"), filter("other")]
+        core.chatList = [chat("Ana", unread: 1), chat("Berta", unread: 2)]
+        core.chatChannels = ["Berta": "other"]
+        let model = model()
+        model.chatList.channel = "other"
+        #expect(model.chatList.chats.map(\.id) == ["Berta"] && model.chatList.badge == "3")
+        core.filters = []
+        model.refresh()
+        #expect(model.chatList.channel == nil && model.chatList.chats.count == 2)
+    }
+
+    @Test func theOpenChatStaysReadThoughItIsFilteredOut() {
+        core.chatList = [chat(ana)]
+        let model = model()
+        model.selected = ana
+        model.chatList.search = "berta"
+        core.calls = []
+        core.chatList = [chat(ana, unread: 1)]
+        model.refresh()
+        #expect(core.calls == ["open \(ana)"])
+    }
+
     @Test func theOpenChatStaysReadWhenMessagesArrive() {
         let model = model()
         model.selected = ana

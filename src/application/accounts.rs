@@ -54,6 +54,10 @@ impl Account {
         let _ = self.commands.send(command);
     }
 
+    pub fn unread(&self) -> u32 {
+        self.state().data.chats.values().map(|c| c.unread).sum()
+    }
+
     /// How the apps know a chat or a person of this account: two channels can use the same id.
     pub fn key(&self, id: &str) -> String {
         format!("{}/{id}", self.channel)
@@ -80,6 +84,15 @@ pub struct Accounts(pub Vec<Account>);
 impl Accounts {
     pub fn iter(&self) -> std::slice::Iter<'_, Account> {
         self.0.iter()
+    }
+
+    /// The channels where the user has an account, or may have it: Xat is still finding out.
+    pub fn present(&self) -> impl Iterator<Item = &Account> {
+        self.iter().filter(|a| a.state().status.may_have_account())
+    }
+
+    pub fn has_several(&self) -> bool {
+        self.present().count() > 1
     }
 
     pub fn of_channel(&self, channel: &str) -> Option<&Account> {

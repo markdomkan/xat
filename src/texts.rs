@@ -252,6 +252,7 @@ texts! {
     LogOutOffline => "Xat is offline, so also remove this device on your phone, in WhatsApp → Linked devices.", "Xat no tiene conexión: quita también este dispositivo en tu teléfono, en WhatsApp → Dispositivos vinculados.", "Xat no té connexió: treu també aquest dispositiu al telèfon, a WhatsApp → Dispositius vinculats.";
     General => "General", "General", "General";
     Channels => "Channels", "Canales", "Canals";
+    AllChannels => "All", "Todo", "Tot";
     AddChannel => "Add", "Añadir", "Afegeix";
     ChannelConnected => "Connected", "Conectado", "Connectat";
     ChannelNotLinked => "Not linked", "Sin vincular", "Sense vincular";

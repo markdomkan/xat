@@ -6,8 +6,12 @@ struct MainView: View {
     var body: some View {
         @Bindable var chatList = model.chatList
         NavigationSplitView {
-            ChatList()
-                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 420)
+            // Both go away when the sidebar is hidden.
+            HStack(spacing: 0) {
+                if hasChannelBar { ChannelBar() }
+                ChatList()
+            }
+            .navigationSplitViewColumnWidth(min: 260 + barWidth, ideal: 320 + barWidth, max: 420 + barWidth)
         } detail: {
             if model.selected != nil {
                 ConversationView()
@@ -23,4 +27,7 @@ struct MainView: View {
         }
         .tint(.brand)
     }
+
+    private var hasChannelBar: Bool { !model.chatList.filters.isEmpty }
+    private var barWidth: CGFloat { hasChannelBar ? ChannelBar.width : 0 }
 }

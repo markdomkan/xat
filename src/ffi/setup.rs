@@ -34,7 +34,13 @@ pub struct Setup {
 pub fn chosen() -> Vec<Setup> {
     #[cfg(debug_assertions)]
     if std::env::var_os("XAT_SIMULATED").is_some() {
-        return vec![simulated()];
+        let second = Setup {
+            channel: simulated::SECOND_NAME,
+            profile: &simulated::SECOND_PROFILE,
+            ..simulated()
+        };
+        let setups = [simulated(), second].into_iter();
+        return setups.take(simulated::channels()).collect();
     }
     vec![whatsapp()]
 }

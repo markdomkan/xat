@@ -63,7 +63,7 @@ final class AppModel {
         if accounts.isWaitingToLink { chatList.startOver() }
         if let selected, let channel = core.channelOf(chat: selected), accounts.isUnlinked(channel) { forgetChat() }
         chatList.refresh()
-        if let selected, hasJustConnected || chatList.hasUnread(in: selected) {
+        if let selected, hasJustConnected || core.hasUnread(chat: selected) {
             // A chat opened before the connection is opened again, so the core can do what needs the
             // phone. One on screen stays read: the core waits until Xat is in front.
             core.openChat(chat: selected)

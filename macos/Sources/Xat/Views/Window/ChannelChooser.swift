@@ -29,7 +29,7 @@ private struct ChannelCard: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            ChannelIcon(account: account, size: 40)
+            ChannelIcon(name: account.name, color: account.color, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(account.name).font(.headline)
                 Text(detail).font(.callout).foregroundStyle(.secondary)
