@@ -178,6 +178,7 @@ impl Channel for OwnChat {
             .unwrap_or_else(|_| Err(ChannelError("not connected".into())))
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::session::Session;
@@ -326,6 +327,15 @@ mod tests {
         assert!(xat.has_session());
         assert_eq!(xat.texts(ANA), ["Hello!"]);
         assert_eq!(xat.cx.state().data.chats[ANA].unread, 0, "it is not news");
+    }
+
+    #[tokio::test]
+    async fn cancelling_too_late_logs_out() {
+        let xat = Xat::logged_in(ChatServer::start().await);
+        xat.until("it connects", |s| *s == Status::Connected).await;
+        xat.channel.cancel();
+        xat.until("it is out", |s| *s == OUT).await;
+        assert!(!xat.has_session());
     }
 
     #[tokio::test]

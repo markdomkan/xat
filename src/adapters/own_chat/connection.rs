@@ -43,6 +43,8 @@ struct Pending {
     message: Outgoing,
 }
 
+/// Cancelling can arrive when the user has just got in, and then it is logging out.
+///
 /// `is_new` if the user has just logged in: what they have from before is not news.
 pub async fn keep(
     cx: &Context,
@@ -104,10 +106,10 @@ async fn while_offline<T>(
         };
         match order {
             None => return Err(End::Closing),
-            Some(Order::LogOut) => return Err(End::LoggedOut { by_user: true }),
+            Some(Order::LogOut | Order::Cancel) => return Err(End::LoggedOut { by_user: true }),
             Some(Order::Send(message)) => refuse(message, "not connected"),
             // The user is already in.
-            Some(Order::Start | Order::Submit(_) | Order::Cancel) => {}
+            Some(Order::Start | Order::Submit(_)) => {}
         }
     }
 }
@@ -159,7 +161,9 @@ impl Account<'_> {
     async fn obey(&mut self, socket: &mut Socket, order: Option<Order>) -> Result<(), Break> {
         match order {
             None => Err(Break::Ended(End::Closing)),
-            Some(Order::LogOut) => Err(Break::Ended(End::LoggedOut { by_user: true })),
+            Some(Order::LogOut | Order::Cancel) => {
+                Err(Break::Ended(End::LoggedOut { by_user: true }))
+            }
             Some(Order::Send(message)) => {
                 let reference = new_reference();
                 self.pending.push(Pending { reference, message });
@@ -171,7 +175,7 @@ impl Account<'_> {
                 Ok(())
             }
             // The user is already in.
-            Some(Order::Start | Order::Submit(_) | Order::Cancel) => Ok(()),
+            Some(Order::Start | Order::Submit(_)) => Ok(()),
         }
     }
 
