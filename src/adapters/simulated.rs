@@ -58,6 +58,8 @@ pub const PROFILE: Profile = Profile {
     color: 0x7A_5A_F8,
     summary: TextKey::LinkWithPhone,
     link_steps: &[TextKey::LinkStepScan],
+    log_out_warning: TextKey::LogOutWarning,
+    log_out_offline: TextKey::LogOutOffline,
 };
 
 pub fn folder() -> Folder {

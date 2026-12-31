@@ -28,6 +28,9 @@ sealed class FakeCore : ICore
     public bool RecallNews() => (Releases = PublishedNews).Length > 0;
     public void DismissNews() => Releases = [];
     public void LogOut(string channel) => Calls.Add($"log out of {channel}");
+    /// <summary>Of the chats that are not from the first account.</summary>
+    public readonly Dictionary<string, string> ChatChannels = [];
+    public string? ChannelOf(string chat) => ChatChannels.GetValueOrDefault(chat, "channel");
     public void Link(string channel) => Calls.Add($"link {channel}");
     public void CancelLinking(string channel) => Calls.Add($"cancel linking {channel}");
     public ChatItem[] Chats(string query) => [.. ChatList.Where(c => c.Name.Contains(query, StringComparison.OrdinalIgnoreCase))];

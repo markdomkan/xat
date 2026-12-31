@@ -11,8 +11,11 @@ public sealed class ChannelRow(AccountItem item)
     public uint Color => item.Color;
 
     /// <summary>What it takes to link an account, or that the last one was ended somewhere else.</summary>
-    public string Detail => item.Status is CoreStatus.Unlinked { ByService: true } ? Texts.T(TextKey.LoggedOutTitle) : item.Summary;
+    public string Detail => item.Status is CoreStatus.Unlinked { ByService: true } ? StatusText : item.Summary;
 
+    public string StatusText => item.StatusText;
+    public bool CanLogOut => item.IsLinked;
     public bool CanLink => item.Status is CoreStatus.Unlinked;
-    public bool IsUnlinking => item.Status is CoreStatus.Unlinking;
+    /// <summary>It is on its way to having an account or to having none.</summary>
+    public bool IsBusy => !CanLogOut && !CanLink;
 }

@@ -7,7 +7,12 @@ struct ChannelChooser: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Text(t(.chooseChannel)).font(.largeTitle.bold())
+            VStack(spacing: 8) {
+                Text(t(.chooseChannel)).font(.largeTitle.bold())
+                if model.accounts.all.count > 1 {
+                    Text(t(.addMoreChannels)).font(.title3).foregroundStyle(.secondary)
+                }
+            }
             VStack(spacing: 12) {
                 ForEach(model.accounts.all, id: \.channel) { ChannelCard(account: $0) }
             }
@@ -43,6 +48,6 @@ private struct ChannelCard: View {
     }
 
     private var detail: String {
-        account.status == .unlinked(byService: true) ? t(.loggedOutTitle) : account.summary
+        account.status == .unlinked(byService: true) ? account.statusText : account.summary
     }
 }

@@ -11,12 +11,14 @@ public sealed partial class LinkingViewModel(ICore core) : ObservableObject
 {
     /// <summary>`null` when none is being linked.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Steps), nameof(Code), nameof(HasCode), nameof(IsCodeExpired), nameof(IsWaitingForCode))]
+    [NotifyPropertyChangedFor(nameof(IsActive), nameof(Steps), nameof(Code), nameof(HasCode), nameof(IsCodeExpired), nameof(IsWaitingForCode))]
     public partial AccountItem? Account { get; private set; }
 
     /// <summary>How long the code on screen has left. The view calls `UpdateCountdown` every second.</summary>
     [ObservableProperty]
     public partial string Countdown { get; private set; } = "";
+
+    public bool IsActive => Account != null;
 
     /// <summary>What to do with the phone, numbered.</summary>
     public IReadOnlyList<string> Steps => [.. (Account?.LinkSteps ?? []).Select((step, index) => $"{index + 1}. {step}")];

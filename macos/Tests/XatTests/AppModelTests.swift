@@ -157,6 +157,19 @@ struct AppModelTests {
         #expect(model.accounts.linked.isEmpty)
     }
 
+    @Test func onlyTheChatOfTheAccountThatGoesIsClosed() {
+        core.accountList = [account("channel"), account("other")]
+        core.chatChannels = ["berta": "other"]
+        let model = model()
+        core.accountList = [account("channel"), account("other", .unlinking)]
+        model.selected = ana
+        model.refresh()
+        #expect(model.selected == ana)
+        model.selected = "berta"
+        model.refresh()
+        #expect(model.selected == nil)
+    }
+
     @Test func onlyTheAudioThatPlaysMoves() {
         core.playing = PlaybackState(playingId: "a", paused: false, position: 5, duration: 20)
         let player = model().player

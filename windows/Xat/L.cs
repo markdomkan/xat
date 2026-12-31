@@ -11,6 +11,9 @@ public static class L
     public static string NewCode => Texts.T(TextKey.NewCode);
     public static string LinkTitle => Texts.T(TextKey.LinkTitle);
     public static string ChooseChannel => Texts.T(TextKey.ChooseChannel);
+    public static string AddMoreChannels => Texts.T(TextKey.AddMoreChannels);
+    public static string Channels => Texts.T(TextKey.Channels);
+    public static string AddChannel => Texts.T(TextKey.AddChannel);
     public static string ContinueWithChannel => Texts.T(TextKey.ContinueWithChannel);
     public static string Starting => Texts.T(TextKey.Starting);
     public static string Search => Texts.T(TextKey.Search);

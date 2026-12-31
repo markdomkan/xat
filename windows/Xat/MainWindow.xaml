@@ -48,7 +48,7 @@
     </StackPanel>
 
     <views:ChannelChooser x:Name="Chooser" Grid.Row="1" Visibility="{x:Bind Model.Accounts.IsChoosing, Mode=OneWay}" />
-    <views:PairingView x:Name="Pairing" Grid.Row="1" Visibility="{x:Bind Model.Accounts.IsLinking, Mode=OneWay}" />
+    <views:PairingView x:Name="Pairing" Grid.Row="1" Visibility="{x:Bind Model.IsLinkingVisible, Mode=OneWay}" />
     <views:SettingsView x:Name="Settings" Grid.Row="1" Visibility="{x:Bind Model.IsSettingsVisible, Mode=OneWay}" />
     <views:NewsView x:Name="News" Grid.Row="1" Visibility="{x:Bind Model.IsNewsVisible, Mode=OneWay}" />
 

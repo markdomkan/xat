@@ -94,6 +94,12 @@ impl Core {
         chats.into_iter().map(|(_, chat)| chat).collect()
     }
 
+    /// The channel of a chat, as `accounts` has it.
+    pub fn channel_of(&self, chat: String) -> Option<String> {
+        let (account, _) = self.find(&chat)?;
+        Some(account.channel.to_string())
+    }
+
     pub fn chat_header(&self, chat: String) -> ChatHeader {
         let found = self.find(&chat);
         found.map_or_else(ChatHeader::default, |(account, chat)| {

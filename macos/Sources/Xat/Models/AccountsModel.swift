@@ -31,11 +31,22 @@ final class AccountsModel {
     /// What the window shows: the chats as soon as there is an account.
     var screen: Screen {
         if !linked.isEmpty { return .chats }
-        if let account = all.first(where: \.isLinking) { return .linking(account) }
+        if let linking { return .linking(linking) }
         return all.contains { $0.status == .starting } ? .starting : .choosing
     }
 
     var linked: [AccountItem] { all.filter(\.isLinked) }
+
+    /// The one that is being linked, if there is one.
+    var linking: AccountItem? { all.first(where: \.isLinking) }
+
+    /// One more is being linked, so the window goes on showing the chats of the others.
+    var isLinkingAnother: Bool { !linked.isEmpty && linking != nil }
+
+    /// Whether the user has no account in this channel, or not any more.
+    func isUnlinked(_ channel: String) -> Bool {
+        all.contains { $0.channel == channel && !$0.isLinked && $0.status != .starting }
+    }
 
     /// There is no account: it is not linked yet, or not any more.
     var isWaitingToLink: Bool {

@@ -2,7 +2,9 @@
 <UserControl x:Class="Xat.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="using:Xat">
+             xmlns:local="using:Xat"
+             xmlns:views="using:Xat.Views"
+             xmlns:vm="using:Xat.ViewModels">
 
   <ScrollViewer>
     <StackPanel Width="480" Spacing="16" Padding="0,24" HorizontalAlignment="Center">
@@ -44,7 +46,30 @@
                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <Button Content="{x:Bind local:L.Restart}" Click="OnRestartForLanguage" />
       </StackPanel>
-      <Button Content="{x:Bind local:L.LogOut}" Click="OnLogOut" />
+      <TextBlock Text="{x:Bind local:L.Channels}" Style="{StaticResource SubtitleTextBlockStyle}" />
+      <ItemsControl ItemsSource="{x:Bind Model.Accounts.Channels, Mode=OneWay}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ChannelRow">
+            <Grid Padding="16" Margin="0,0,0,8" ColumnSpacing="14" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                  BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <views:ChannelIcon Channel="{x:Bind}" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock Text="{x:Bind StatusText}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+              <Button Grid.Column="2" Content="{x:Bind local:L.LogOut}" Tag="{x:Bind}" Click="OnLogOut" Visibility="{x:Bind CanLogOut}" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Content="{x:Bind local:L.AddChannel}" Tag="{x:Bind}" Click="OnAdd" Visibility="{x:Bind CanLink}" VerticalAlignment="Center"
+                      Style="{StaticResource AccentButtonStyle}" />
+              <ProgressRing Grid.Column="2" IsActive="{x:Bind IsBusy}" Width="24" Height="24" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

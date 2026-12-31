@@ -4,7 +4,7 @@ use super::Core;
 use crate::application::Status;
 use crate::application::accounts::Account;
 use crate::application::commands::Command;
-use crate::texts::localized;
+use crate::texts::{TextKey, localized};
 
 #[derive(uniffi::Enum, Clone, PartialEq)]
 pub enum CoreStatus {
@@ -67,11 +67,16 @@ pub struct AccountItem {
     /// What to do with the phone, in order, to link an account with the code on screen.
     pub link_steps: Vec<String>,
     pub status: CoreStatus,
+    /// The status in words.
+    pub status_text: String,
+    /// What logging out does, to confirm it.
+    pub log_out_warning: String,
 }
 
 impl From<&Account> for AccountItem {
     fn from(account: &Account) -> Self {
-        let profile = account.profile;
+        let (profile, st) = (account.profile, account.state());
+        let status = &st.status;
         let steps = profile.link_steps.iter().copied();
         Self {
             channel: account.channel.to_string(),
@@ -79,9 +84,27 @@ impl From<&Account> for AccountItem {
             color: profile.color,
             summary: localized(profile.summary),
             link_steps: steps.map(localized).collect(),
-            status: (&account.state().status).into(),
+            status: status.into(),
+            status_text: status_text(status),
+            log_out_warning: profile.log_out_warning(status),
         }
     }
+}
+
+fn status_text(status: &Status) -> String {
+    let key = match status {
+        Status::Disconnected(message) => return message.clone(),
+        Status::Starting => TextKey::Starting,
+        Status::Unlinked { by_service: true } => TextKey::LoggedOutTitle,
+        Status::Unlinked { by_service: false }
+        | Status::Linking
+        | Status::Qr { .. }
+        | Status::QrExpired => TextKey::ChannelNotLinked,
+        Status::Syncing => TextKey::SyncingChats,
+        Status::Connected => TextKey::ChannelConnected,
+        Status::Unlinking => TextKey::ChannelUnlinking,
+    };
+    localized(key)
 }
 
 #[uniffi::export]

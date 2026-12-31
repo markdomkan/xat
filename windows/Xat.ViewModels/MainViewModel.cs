@@ -30,6 +30,10 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(Accounts.IsReady)) NotifyWhatIsVisible();
         };
+        Accounts.Linking.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LinkingViewModel.IsActive)) NotifyWhatIsVisible();
+        };
         News.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(News.HasNews)) NotifyWhatIsVisible();
@@ -50,7 +54,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The settings take the place of the chats.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsChatVisible), nameof(IsSettingsVisible))]
+    [NotifyPropertyChangedFor(nameof(IsChatVisible), nameof(IsSettingsVisible), nameof(IsLinkingVisible))]
     public partial bool IsSettingsOpen { get; private set; }
 
     /// <summary>The search box and the chats, at the left of the conversation.</summary>
@@ -58,7 +62,9 @@ public sealed partial class MainViewModel : ObservableObject
     public partial bool IsSidebarVisible { get; private set; } = true;
 
     public bool IsChatVisible => Accounts.IsReady && !News.HasNews && !IsSettingsOpen;
-    public bool IsSettingsVisible => Accounts.IsReady && !News.HasNews && IsSettingsOpen;
+    public bool IsSettingsVisible => Accounts.IsReady && !News.HasNews && IsSettingsOpen && !Accounts.Linking.IsActive;
+    /// <summary>Without any account, or in place of the settings while one more is added.</summary>
+    public bool IsLinkingVisible => Accounts.Linking.IsActive && (!Accounts.IsReady || (IsSettingsOpen && !News.HasNews));
     public bool IsNewsVisible => Accounts.IsReady && News.HasNews;
 
     /// <summary>The open chat.</summary>
@@ -70,7 +76,8 @@ public sealed partial class MainViewModel : ObservableObject
     public void Refresh()
     {
         Accounts.Refresh();
-        if (Accounts.IsWaitingToLink) ForgetAccount();
+        if (Accounts.IsWaitingToLink) StartOver();
+        if (Selected is string open && _core.ChannelOf(open) is string channel && Accounts.IsUnlinked(channel)) ChangeChat(null);
         ChatList.Refresh();
         // The chat on screen stays read: the core waits until Xat is in front.
         if (Selected is string chat && ChatList.HasUnread(chat)) _core.OpenChat(chat);
@@ -89,6 +96,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsChatVisible));
         OnPropertyChanged(nameof(IsSettingsVisible));
+        OnPropertyChanged(nameof(IsLinkingVisible));
         OnPropertyChanged(nameof(IsNewsVisible));
     }
 
@@ -121,11 +129,10 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Nothing of the last account stays on screen for the next one.</summary>
-    void ForgetAccount()
+    void StartOver()
     {
         CloseSettings();
         ChatList.StartOver();
-        if (HasSelection) ChangeChat(null);
     }
 
     public void OpenSettings() => IsSettingsOpen = true;
