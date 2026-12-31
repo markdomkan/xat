@@ -48,7 +48,7 @@ private struct ChannelLine: View {
             Button(t(.logOutEllipsis), role: .destructive) { confirmsLogOut = true }
         case .unlinked:
             Button(t(.addChannel)) { model.accounts.link(account) }
-        case .starting, .linking, .qr, .qrExpired, .unlinking:
+        case .starting, .linking, .unlinking:
             ProgressView().controlSize(.small)
         }
     }

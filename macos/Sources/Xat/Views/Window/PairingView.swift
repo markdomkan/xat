@@ -3,7 +3,7 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import XatCore
 
-/// How to link an account with the phone, beside the code to scan.
+/// What to do to link an account, beside what its channel asks for.
 struct PairingView: View {
     let account: AccountItem
     @Environment(AppModel.self) private var model
@@ -11,13 +11,13 @@ struct PairingView: View {
     var body: some View {
         HStack(spacing: 48) {
             VStack(alignment: .leading, spacing: 14) {
-                Text(t(.linkTitle)).font(.largeTitle.bold())
+                Text(account.linkTitle).font(.largeTitle.bold())
                 ForEach(Array(account.linkSteps.enumerated()), id: \.offset) { index, step in
                     Label(step, systemImage: "\(index + 1).circle")
                 }
             }
             .font(.title3)
-            PairingStatus(account: account)
+            LoginStepView(account: account)
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -32,17 +32,17 @@ struct PairingView: View {
     }
 }
 
-/// The code, or why there is none.
-private struct PairingStatus: View {
+/// Each thing that a channel can ask for has its view.
+private struct LoginStepView: View {
     let account: AccountItem
 
     var body: some View {
-        switch account.status {
-        case .qr(let code, let expiresAt):
+        switch account.loginStep {
+        case .scan(let code, let expiresAt):
             PairingCode(code: code, expiresAt: Date(unix: expiresAt))
-        case .qrExpired:
+        case .startAgain:
             ExpiredCode(account: account)
-        case .starting, .unlinked, .linking, .syncing, .connected, .disconnected, .unlinking:
+        case .wait, nil:
             ProgressView().frame(width: PairingCode.size, height: PairingCode.size)
         }
     }

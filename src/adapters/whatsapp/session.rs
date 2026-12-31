@@ -1,21 +1,20 @@
 //! One connection of this computer as a linked device, from the start to its end.
 
-use super::client::Account;
 use super::events::Listener;
-use super::folder;
 use super::media::Thumbnails;
-use super::mutes;
+use super::{Connection, WhatsApp, folder, mutes};
 use crate::adapters::storage::Folder;
-use crate::application::commands::{self, Command, Context};
+use crate::application::commands::Context;
 use crate::application::connection::ConnectionEvent;
+use crate::application::login::LoginOrder;
 use crate::application::presence;
 use crate::texts::{TextKey, localized_with};
 use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Notify;
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::{Notify, watch};
 use tokio::time::{MissedTickBehavior, timeout};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::store::DeviceStore;
@@ -37,7 +36,7 @@ pub enum End {
         by_user: bool,
     },
     /// The pairing codes expired and the user asked for new ones.
-    NewCodes,
+    Again,
     /// The user went back before linking the account.
     Cancelled,
     /// The UI went away or startup failed.
@@ -65,10 +64,20 @@ pub async fn is_linked(folder: &Folder) -> bool {
     )
 }
 
-/// Connects and runs the commands that arrive until something ends the session.
-pub async fn run(cx: &Context, orders: &mut UnboundedReceiver<Command>) -> End {
+/// Connects, and stays until something ends the session. `connection` gets its client.
+pub async fn run(
+    cx: &Context,
+    channel: &Arc<WhatsApp>,
+    orders: &mut UnboundedReceiver<LoginOrder>,
+    connection: &watch::Sender<Connection>,
+) -> End {
     let logged_out = Arc::new(Notify::new());
-    let bot = match build(cx, logged_out.clone()).await {
+    let listener = Listener {
+        cx: cx.clone(),
+        thumbnails: Thumbnails(folder()),
+        channel: channel.clone(),
+    };
+    let bot = match build(listener, logged_out.clone()).await {
         Ok(bot) => bot,
         Err(reason) => {
             let reason = Some(reason);
@@ -77,7 +86,11 @@ pub async fn run(cx: &Context, orders: &mut UnboundedReceiver<Command>) -> End {
         }
     };
     let handle = bot.spawn();
-    let end = obey(cx, orders, &Account(handle.client()), &logged_out).await;
+    let end = {
+        let client = handle.client();
+        connection.send_replace(Connection::Open(client.clone()));
+        obey(cx, channel, orders, &client, &logged_out).await
+    };
     if !matches!(end, End::Stop) {
         let _ = timeout(SHUTDOWN, handle.shutdown()).await;
     }
@@ -85,19 +98,15 @@ pub async fn run(cx: &Context, orders: &mut UnboundedReceiver<Command>) -> End {
 }
 
 /// The library, ready to connect. An error is for the user.
-async fn build(cx: &Context, logged_out: Arc<Notify>) -> Result<Bot, String> {
+async fn build(listener: Listener, logged_out: Arc<Notify>) -> Result<Bot, String> {
     let store = folder().file(STORE);
     let store = SqliteStore::new(store.to_string_lossy().as_ref()).await;
     let store = store.map_err(|e| localized_with(TextKey::DatabaseError, e.to_string()))?;
-    if !cx.has_all_mutes()
+    if !listener.cx.has_all_mutes()
         && let Err(e) = mutes::forget_version(&store).await
     {
         log::warn!("the muted chats will not be asked for: {e}");
     }
-    let listener = Listener {
-        cx: cx.clone(),
-        thumbnails: Thumbnails(folder()),
-    };
     let bot = Bot::builder()
         .with_backend(store)
         .with_push_name("Xat")
@@ -117,35 +126,32 @@ async fn build(cx: &Context, logged_out: Arc<Notify>) -> Result<Bot, String> {
 
 async fn obey(
     cx: &Context,
-    orders: &mut UnboundedReceiver<Command>,
-    account: &Account,
+    channel: &Arc<WhatsApp>,
+    orders: &mut UnboundedReceiver<LoginOrder>,
+    client: &Arc<Client>,
     logged_out: &Notify,
 ) -> End {
     let mut by_user = false;
     let mut online_again = tokio::time::interval(ONLINE_EVERY);
     online_again.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
-        let command = tokio::select! {
-            command = orders.recv() => command,
+        let order = tokio::select! {
+            order = orders.recv() => order,
             _ = online_again.tick() => {
-                let (cx, account) = (cx.clone(), account.clone());
-                tokio::spawn(async move { presence::keep_online(&cx, &account).await });
+                let (cx, channel) = (cx.clone(), channel.clone());
+                tokio::spawn(async move { presence::keep_online(&cx, &*channel).await });
                 continue;
             }
             () = logged_out.notified() => return End::LoggedOut { by_user },
         };
-        match command {
+        match order {
             None => return End::Stop,
-            Some(Command::Link) => return End::NewCodes,
-            Some(Command::CancelLinking) => return End::Cancelled,
+            Some(LoginOrder::Start) => return End::Again,
+            Some(LoginOrder::Cancel) => return End::Cancelled,
             // Not on its own task: the library has to close its database before we delete it.
-            Some(Command::LogOut) => {
-                commands::run(cx, account, Command::LogOut).await;
+            Some(LoginOrder::LogOut) => {
+                client.logout().await;
                 by_user = true;
-            }
-            Some(command) => {
-                let (cx, account) = (cx.clone(), account.clone());
-                tokio::spawn(async move { commands::run(&cx, &account, command).await });
             }
         }
     }

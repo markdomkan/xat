@@ -1,17 +1,17 @@
-use super::{LinkCard, OutgoingFile};
+use super::{LinkCard, Login, OutgoingFile};
 use crate::domain::Media;
 use async_trait::async_trait;
 use std::time::Duration;
 
-/// An account of a messaging service. This is all a channel needs: connecting and receiving are
-/// up to its adapter. Each other feature is a trait of its own, for the channels that have it.
+/// An account of a messaging service. This is all a channel needs: logging in and sending texts, and
+/// its adapter connects and receives. Each other feature is a trait of its own, for the channels that
+/// have it.
 ///
 /// The ids it gives to messages are unique in the account. A service that counts them in each chat
 /// needs an adapter that puts both together.
 #[async_trait]
 pub trait Channel: Send + Sync {
-    /// Unlink this computer and end the session, even when the service can't be told (offline).
-    async fn log_out(&self);
+    fn login(&self) -> &dyn Login;
 
     /// Send a text, with the preview `card` of its link if there is one. Returns the message id.
     async fn send_text(

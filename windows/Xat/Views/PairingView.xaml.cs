@@ -6,7 +6,7 @@ using Xat.ViewModels;
 
 namespace Xat.Views;
 
-/// <summary>How to link an account with the phone, and the code to scan with it.</summary>
+/// <summary>What to do to link an account, and what its channel asks for.</summary>
 public sealed partial class PairingView : UserControl
 {
     static readonly TimeSpan ClockInterval = TimeSpan.FromSeconds(1);

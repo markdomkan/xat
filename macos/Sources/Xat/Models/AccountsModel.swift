@@ -56,7 +56,7 @@ final class AccountsModel {
         }
     }
 
-    /// Ask for pairing codes: the first ones, or new ones after they expired.
+    /// Start logging in, or start again after it was too late.
     func link(_ account: AccountItem) {
         core.link(channel: account.channel)
     }

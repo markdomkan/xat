@@ -6,15 +6,15 @@ extension AccountItem {
     var isLinked: Bool {
         switch status {
         case .syncing, .connected, .disconnected: true
-        case .starting, .unlinked, .linking, .qr, .qrExpired, .unlinking: false
+        case .starting, .unlinked, .linking, .unlinking: false
         }
     }
 
     /// The user chose the channel, and still has to link the account.
-    var isLinking: Bool {
-        switch status {
-        case .linking, .qr, .qrExpired: true
-        case .starting, .unlinked, .syncing, .connected, .disconnected, .unlinking: false
-        }
+    var isLinking: Bool { loginStep != nil }
+
+    /// What the user has to do now to log in, while they are linking the account.
+    var loginStep: LoginStep? {
+        if case .linking(let step) = status { step } else { nil }
     }
 }

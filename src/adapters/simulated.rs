@@ -4,13 +4,14 @@
 
 use super::storage::{Folder, data_dir};
 use crate::application::accounts::Profile;
-use crate::application::commands::{self, Command, Context};
+use crate::application::commands::Context;
 use crate::application::connection::ConnectionEvent;
 use crate::application::incoming::{Arrival, Group, Incoming};
+use crate::application::login::Request;
 use crate::application::ports::{
     Attachments, Channel, ChannelError, Deletions, DownloadError, Edits, ExpiredMedia, Features,
-    History, LinkCard, MessageRef, OutgoingFile, OutgoingText, Pictures, Presence, Reactions,
-    ReadReceipts, SentMedia,
+    History, LinkCard, Login, MessageRef, OutgoingFile, OutgoingText, Pictures, Presence,
+    Reactions, ReadReceipts, SentMedia,
 };
 use crate::domain::{Ids, Kind, Media, Message, Reaction};
 use crate::texts::TextKey;
@@ -19,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::mpsc;
+use tokio::task::AbortHandle;
 
 /// How long its code is on screen, as if someone scanned it then.
 const SCANNED_AFTER: Duration = Duration::from_secs(3);
@@ -44,11 +45,14 @@ impl Ids for SimulatedIds {
 }
 
 /// Everyone answers what they are sent.
+#[derive(Clone)]
 pub struct Simulated {
     cx: Context,
     features: HashSet<String>,
-    last_id: AtomicUsize,
-    uploads: Mutex<HashMap<String, Vec<u8>>>,
+    last_id: Arc<AtomicUsize>,
+    uploads: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    /// Who is about to scan its code.
+    scan: Arc<Mutex<Option<AbortHandle>>>,
 }
 
 pub const NAME: &str = "simulated";
@@ -65,6 +69,7 @@ pub const PROFILE: Profile = Profile {
     name: "Simulated",
     color: 0x7A_5A_F8,
     summary: TextKey::LinkWithPhone,
+    link_title: TextKey::LinkTitle,
     link_steps: &[TextKey::LinkStepScan],
     log_out_warning: TextKey::LogOutWarning,
     log_out_offline: TextKey::LogOutOffline,
@@ -99,28 +104,8 @@ pub fn features() -> Features {
     }
 }
 
-pub fn spawn(cx: Context) -> mpsc::UnboundedSender<Command> {
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    std::thread::spawn(move || {
-        let runtime = tokio::runtime::Runtime::new().expect("tokio runtime");
-        runtime.block_on(async {
-            let channel = Arc::new(Simulated::connect(cx.clone(), chosen()));
-            let mut scan = tokio::spawn(async {});
-            while let Some(command) = rx.recv().await {
-                match command {
-                    Command::Link => scan = tokio::spawn(channel.clone().pair()),
-                    Command::CancelLinking => {
-                        scan.abort();
-                        channel.leave();
-                    }
-                    _ => {}
-                }
-                let (cx, channel) = (cx.clone(), channel.clone());
-                tokio::spawn(async move { commands::run(&cx, &*channel, command).await });
-            }
-        });
-    });
-    tx
+pub fn connect(cx: Context) -> Arc<dyn Channel> {
+    Arc::new(Simulated::connect(cx, chosen()))
 }
 
 impl Simulated {
@@ -128,14 +113,15 @@ impl Simulated {
         let channel = Self {
             cx,
             features,
-            last_id: AtomicUsize::new(0),
-            uploads: Mutex::default(),
+            last_id: Arc::default(),
+            uploads: Arc::default(),
+            scan: Arc::default(),
         };
-        channel.start();
+        channel.enter();
         channel
     }
 
-    fn start(&self) {
+    fn enter(&self) {
         let name = |id: &str, name: &str| Incoming::ContactName {
             id: id.into(),
             name: name.into(),
@@ -158,14 +144,14 @@ impl Simulated {
     }
 
     /// Shows a code and links the account by itself.
-    async fn pair(self: Arc<Self>) {
-        let qr = ConnectionEvent::Qr {
+    async fn pair(self) {
+        let code = ConnectionEvent::Asks(Request::Scan {
             code: NAME.into(),
             lasts: SCANNED_AFTER,
-        };
-        self.cx.receive(vec![qr.into()]);
+        });
+        self.cx.receive(vec![code.into()]);
         tokio::time::sleep(SCANNED_AFTER).await;
-        self.start();
+        self.enter();
     }
 
     fn leave(&self) {
@@ -212,11 +198,29 @@ fn who_answers(chat: &str) -> &str {
     }
 }
 
-#[async_trait]
-impl Channel for Simulated {
-    async fn log_out(&self) {
+impl Login for Simulated {
+    fn start(&self) {
+        let scan = tokio::spawn(self.clone().pair());
+        *self.scan.lock().unwrap() = Some(scan.abort_handle());
+    }
+
+    fn cancel(&self) {
+        if let Some(scan) = self.scan.lock().unwrap().take() {
+            scan.abort();
+        }
+        self.leave();
+    }
+
+    fn log_out(&self) {
         self.cx.receive(vec![ConnectionEvent::LoggedOut.into()]);
         self.leave();
+    }
+}
+
+#[async_trait]
+impl Channel for Simulated {
+    fn login(&self) -> &dyn Login {
+        self
     }
 
     async fn send_text(
@@ -391,7 +395,6 @@ impl Pictures for Simulated {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::Status;
     use crate::testing::{context, contract};
 
     const FEATURES: [&str; 8] = [
@@ -434,19 +437,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn logging_out_leaves_nothing() {
+    async fn keeps_the_contract_of_the_login() {
         let cx = context();
+        cx.state().data.ids = &SimulatedIds;
         let channel = Simulated::connect(cx.clone(), HashSet::new());
-        let text = OutgoingText {
-            chat: ANA,
-            text: "hi",
-            mentions: &[],
-            reply_to: None,
-        };
-        channel.send_text(&text, None).await.unwrap();
-        commands::run(&cx, &channel, Command::LogOut).await;
-        let st = cx.state();
-        assert_eq!(st.status, Status::Unlinked { by_service: false });
-        assert!(st.data.chats.is_empty());
+        contract::check_login(&cx, &channel).await;
     }
 }

@@ -54,10 +54,24 @@ fn reply(to: Option<&ReplyTo>) -> String {
     })
 }
 
+impl Login for FakeChannel {
+    fn start(&self) {
+        let _ = self.call("log in".into());
+    }
+
+    fn cancel(&self) {
+        let _ = self.call("cancel the login".into());
+    }
+
+    fn log_out(&self) {
+        let _ = self.call("log out".into());
+    }
+}
+
 #[async_trait]
 impl Channel for FakeChannel {
-    async fn log_out(&self) {
-        let _ = self.call("log out".to_string());
+    fn login(&self) -> &dyn Login {
+        self
     }
 
     async fn send_text(

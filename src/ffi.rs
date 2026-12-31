@@ -76,7 +76,7 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use super::accounts::CoreStatus;
+    use super::accounts::{CoreStatus, LoginStep};
     use super::chats::header;
     use super::messages::quote_item;
     use super::reactions::{ReactionItem, reaction_items};
@@ -210,7 +210,14 @@ mod tests {
         core.log_out("one".into());
         until(|| status() == unlinked);
         core.link("one".into());
-        until(|| matches!(status(), CoreStatus::Qr { .. }));
+        until(|| {
+            matches!(
+                status(),
+                CoreStatus::Linking {
+                    step: LoginStep::Scan { .. }
+                }
+            )
+        });
         core.cancel_linking("one".into());
         until(|| status() == unlinked);
     }

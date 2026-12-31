@@ -10,7 +10,7 @@ static class Sample
     public const long Noon = 1_768_046_400;
 
     public static AccountItem Account(string channel = "channel", CoreStatus? status = null) =>
-        new(channel, channel, 0, "", [], status ?? new CoreStatus.Connected(), "", "");
+        new(channel, channel, 0, "", "", [], status ?? new CoreStatus.Connected(), "", "");
 
     public static MessageItem Message(string id, string text = "hi") => new(
         Id: id, FromMe: false, SenderName: null, SenderId: null, SenderColor: 0, SenderAvatarPath: null,

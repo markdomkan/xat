@@ -11,7 +11,10 @@ public static class AccountItemExtensions
         public bool IsLinked => account.Status is CoreStatus.Syncing or CoreStatus.Connected or CoreStatus.Disconnected;
 
         /// <summary>The user chose the channel, and still has to link the account.</summary>
-        public bool IsLinking => account.Status is CoreStatus.Linking or CoreStatus.Qr or CoreStatus.QrExpired;
+        public bool IsLinking => account.LoginStep != null;
+
+        /// <summary>What the user has to do now to log in, while they are linking the account.</summary>
+        public LoginStep? LoginStep => (account.Status as CoreStatus.Linking)?.Step;
 
         /// <summary>What the user should know of its connection, if anything.</summary>
         public string? StatusMessage => account.Status is CoreStatus.Syncing or CoreStatus.Disconnected ? account.StatusText : null;

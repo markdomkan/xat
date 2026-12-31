@@ -8,6 +8,7 @@ pub mod commands;
 pub mod connection;
 pub mod history;
 pub mod incoming;
+pub mod login;
 pub mod media;
 pub mod mentions;
 pub mod messages;

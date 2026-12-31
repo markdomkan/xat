@@ -1,13 +1,13 @@
 //! What WhatsApp tells us: connection changes, new messages, names and pictures.
 
-use super::client::Account;
 use super::ids::{id, same_person};
 use super::media::Thumbnails;
 use super::messages::{history, live, undecryptable};
-use super::mutes;
+use super::{WhatsApp, mutes};
 use crate::application::commands::Context;
 use crate::application::connection::ConnectionEvent;
 use crate::application::incoming::{Group, Incoming};
+use crate::application::login::Request;
 use crate::application::{presence, reads};
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,17 +25,17 @@ const LATER_QR_CODES: Duration = Duration::from_secs(5 * 20);
 pub struct Listener {
     pub cx: Context,
     pub thumbnails: Thumbnails,
+    pub channel: Arc<WhatsApp>,
 }
 
 impl Listener {
     pub async fn handle(&self, event: &Event, client: &Arc<Client>) {
-        let account = Account(client.clone());
         match event {
-            Event::Connected(_) => self.connected(&account).await,
+            Event::Connected(_) => self.connected(client).await,
             // The library announces us as online right after this too, but it does not say when.
             Event::SelfPushNameUpdated(_) => {
                 tokio::time::sleep(AFTER_NAME_CHANGE).await;
-                presence::announce(&self.cx, &account).await;
+                presence::announce(&self.cx, &*self.channel).await;
             }
             Event::HistorySync(sync) => {
                 let (sync, listener) = (sync.clone(), self.clone());
@@ -60,16 +60,16 @@ impl Listener {
         }
     }
 
-    async fn connected(&self, account: &Account) {
-        let (cx, client) = (&self.cx, &account.0);
+    async fn connected(&self, client: &Arc<Client>) {
+        let (cx, channel) = (&self.cx, &*self.channel);
         let me = [client.pn(), client.lid()].into_iter().flatten();
         let me = me.map(|jid| id(&jid)).collect();
         cx.receive(vec![ConnectionEvent::Connected { me }.into()]);
         tokio::spawn(refresh_groups(cx.clone(), client.clone()));
         tokio::spawn(mutes::fetch(cx.clone(), client.clone()));
-        reads::send_unsent(cx, account).await;
+        reads::send_unsent(cx, channel).await;
         // The library has just announced us as online, whether Xat is in front or not.
-        presence::announce(cx, account).await;
+        presence::announce(cx, channel).await;
     }
 }
 
@@ -107,11 +107,11 @@ fn read(event: &Event, thumbnails: &Thumbnails) -> Vec<Incoming> {
 
 fn connection(event: &Event) -> Option<ConnectionEvent> {
     match event {
-        Event::PairingQrCode(qr) => Some(ConnectionEvent::Qr {
+        Event::PairingQrCode(qr) => Some(ConnectionEvent::Asks(Request::Scan {
             code: qr.code.clone(),
             lasts: qr.timeout + LATER_QR_CODES,
-        }),
-        Event::PairingQrCodesExhausted(_) => Some(ConnectionEvent::QrExpired),
+        })),
+        Event::PairingQrCodesExhausted(_) => Some(ConnectionEvent::AskedInVain),
         Event::PairSuccess(_) => Some(ConnectionEvent::Linked),
         Event::OfflineSyncCompleted(_) => Some(ConnectionEvent::UpToDate),
         Event::Disconnected(_) => Some(ConnectionEvent::Disconnected { reason: None }),
@@ -203,6 +203,7 @@ mod tests {
     use super::*;
     use crate::adapters::storage::Folder;
     use crate::adapters::whatsapp::WhatsAppIds;
+    use crate::application::login::Step;
     use crate::application::{AppState, Status, incoming};
     use crate::domain::Message;
     use whatsapp_rust::types::events::DeleteMessageForMeUpdate;
@@ -292,7 +293,7 @@ mod tests {
         let mut st = state();
         let before = chrono::Utc::now().timestamp();
         incoming::apply_all(&mut st, read(&Event::PairingQrCode(code), &thumbnails()));
-        let Status::Qr { code, expires_at } = st.status else {
+        let Status::Linking(Step::Scan { code, expires_at }) = st.status else {
             panic!("the code should be on screen");
         };
         assert_eq!(code, "first");
