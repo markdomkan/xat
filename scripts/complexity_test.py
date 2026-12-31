@@ -1,4 +1,4 @@
-"""Each limit of complexity.py fails with an example that breaks it, in the three languages."""
+"""Each limit of complexity.py fails with an example that breaks it, in every language."""
 
 import unittest
 from pathlib import Path
@@ -11,8 +11,9 @@ SIGNATURES = {
     ".rs": ("fn long({}) {{", "a{0}: u8"),
     ".swift": ("func long({}) {{", "a{0}: Int"),
     ".cs": ("class Long {{ void Run({}) {{", "int a{0}"),
+    ".ts": ("function long({}) {{", "a{0}: number"),
 }
-ENDS = {".rs": "}", ".swift": "}", ".cs": "}}"}
+ENDS = {".rs": "}", ".swift": "}", ".cs": "}}", ".ts": "}"}
 
 
 class Example:
@@ -32,7 +33,7 @@ class Example:
 
 
 def condition(suffix, inside):
-    test = "if a0 > 1" if suffix != ".cs" else "if (a0 > 1)"
+    test = "if (a0 > 1)" if suffix in (".cs", ".ts") else "if a0 > 1"
     return [f"{test} {{", *inside, "}"]
 
 
@@ -89,6 +90,7 @@ class ComplexityTest(unittest.TestCase):
             ".rs": ("match a0 {", "{} => {{}}"),
             ".swift": ("switch a0 {", "case {}: break"),
             ".cs": ("switch (a0) {", "case {}: break;"),
+            ".ts": ("switch (a0) {", "case {}: break;"),
         }
 
         def body(suffix):

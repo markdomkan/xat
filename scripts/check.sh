@@ -21,10 +21,10 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-# rust: the whole core. conventions: only the ones that read the code of the three languages (docs/code-style.md).
-# swift and csharp: each app.
-rust=false conventions=false swift=false csharp=false
-everything() { rust=true conventions=true swift=true csharp=true; }
+# rust: the whole core. conventions: only the ones that read the code of every language (docs/code-style.md).
+# swift and csharp: each app. server: the server of our own chat.
+rust=false conventions=false swift=false csharp=false server=false
+everything() { rust=true conventions=true swift=true csharp=true server=true; }
 
 # Did what the apps can see of this file change?
 interface_changed() {
@@ -54,12 +54,14 @@ else
         ;;
       macos/* | .swift-format) swift=true conventions=true ;;
       windows/* | .editorconfig) csharp=true conventions=true ;;
+      server/*) server=true conventions=true ;;
     esac
   done < <(git diff --name-only --no-renames "$from" && git ls-files --others --exclude-standard)
 fi
 
 if $list; then
-  printf 'rust=%s\nconventions=%s\nswift=%s\ncsharp=%s\n' $rust $conventions $swift $csharp
+  printf 'rust=%s\nconventions=%s\nswift=%s\ncsharp=%s\nserver=%s\n' \
+    $rust $conventions $swift $csharp $server
   exit
 fi
 
@@ -107,6 +109,14 @@ if $csharp; then
   fi
 fi
 
+if $server; then
+  if command -v bun >/dev/null; then
+    (cd server && run bun install --frozen-lockfile && run bun run check)
+  else
+    skipped+=("The server (needs Bun)")
+  fi
+fi
+
 # The complete apps: the tests link the core in another way, and do not compile the Windows window. A change
 # inside the core is only built for macOS, which is faster: the Windows app does not see it.
 if $rust || $swift; then
@@ -129,6 +139,6 @@ if [ ${#skipped[@]} -gt 0 ]; then
   printf 'NOT RUN: %s\n' "${skipped[@]}" >&2
   exit 1
 fi
-if ! $rust && ! $conventions && ! $swift && ! $csharp; then
+if ! $rust && ! $conventions && ! $swift && ! $csharp && ! $server; then
   echo "Nothing to check for this change."
 fi

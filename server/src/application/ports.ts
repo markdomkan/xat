@@ -1,0 +1,38 @@
+import type { Draft, Message } from "../domain/message";
+
+/** A password as it is kept: it cannot be read back. */
+export interface PasswordHash {
+  salt: string;
+  hash: string;
+}
+
+export interface Users {
+  /** False if the name is taken. */
+  add(name: string, password: PasswordHash): boolean;
+  exists(name: string): boolean;
+  password(name: string): PasswordHash | undefined;
+}
+
+/** Who is logged in, by the fingerprint of their token. */
+export interface Sessions {
+  add(fingerprint: string, user: string): void;
+  user(fingerprint: string): string | undefined;
+  remove(fingerprint: string): void;
+}
+
+export interface Messages {
+  /** `isNew` is false if the sender had already sent one with this reference. */
+  add(draft: Draft): { message: Message; isNew: boolean };
+  /** The messages to or from the user with a number higher than `seq`, the oldest first. */
+  after(user: string, seq: number): Iterable<Message>;
+}
+
+export interface Secrets {
+  hashPassword(password: string): Promise<PasswordHash>;
+  matches(password: string, kept: PasswordHash): Promise<boolean>;
+  isSame(given: string, expected: string): Promise<boolean>;
+  newToken(): string;
+  fingerprint(token: string): Promise<string>;
+}
+
+export type Clock = () => number;

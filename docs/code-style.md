@@ -24,9 +24,11 @@ Enforced by: `scripts/complexity.py`, with [lizard](https://github.com/terryyin/
 
 `src/domain` uses nothing else of Xat, `src/application` uses only the domain, and `src/adapters` uses both. Only `src/ffi` knows the application and the adapters. The three can use `src/texts.rs`: what a chat shows is text, and it has to be in the language of the user. `src/news`, what Xat tells about itself, is apart: it uses only `src/texts.rs`, and only `src/ffi` uses it. The inside uses only libraries that do not touch the outside, and the list is in the rule.
 
+The server of our own chat has the same three layers in `server/src`.
+
 **Why**: another channel, or another database, is a new adapter and nothing more.
 
-Enforced by: `tests/conventions/layers.rs`.
+Enforced by: `tests/conventions/layers.rs`, and in the server by the `noRestrictedImports` rules of `server/biome.json`.
 
 ### Words of each layer
 
@@ -77,3 +79,12 @@ Guides: Microsoft's [coding conventions](https://learn.microsoft.com/dotnet/csha
 - The documentation of a type or a member is XML (`/// <summary>`): the editor shows nothing of the others. Enforced by: `tests/conventions/csharp_files.rs`.
 - Enforced by: the analyzers of .NET (`latest-recommended`) and the style of `.editorconfig`, when it compiles. A warning is an error.
 - One difference with Microsoft: a `static readonly` field is `PascalCase`, like a constant, and not `s_camelCase`. It is what it is for the reader.
+
+## TypeScript
+
+Only the server of our own chat, in `server`. Guides: the [TypeScript handbook](https://www.typescriptlang.org/docs/handbook/intro.html) and Cloudflare's [best practices of Durable Objects](https://developers.cloudflare.com/durable-objects/best-practices/).
+
+- Files are named in `kebab-case`.
+- No `any` and no `!`. What comes from outside is `unknown` until it is checked.
+- A test talks to the server only by what travels between it and an app.
+- Enforced by: the `strict` compiler, and Biome with its recommended rules, which also checks the format.

@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "xat-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "send_metrics": false,
+  "durable_objects": {
+    "bindings": [{ "name": "CHAT", "class_name": "ChatServer" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ChatServer"] }],
+  // Nobody can open an account without the invitation. It is a secret: see README.md.
+  "secrets": { "required": ["INVITATION"] }
+}

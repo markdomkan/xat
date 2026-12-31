@@ -30,6 +30,7 @@ jobs:
       conventions: ${{ steps.list.outputs.conventions }}
       swift: ${{ steps.list.outputs.swift }}
       csharp: ${{ steps.list.outputs.csharp }}
+      server: ${{ steps.list.outputs.server }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,3 +97,20 @@ jobs:
       - run: ./macos/build-core.sh --debug
       - run: swift test
         working-directory: macos
+
+  server:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      # The tools run on Node, also when Bun starts them.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+        working-directory: server
+      - run: bun run check
+        working-directory: server
