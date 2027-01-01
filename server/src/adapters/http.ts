@@ -1,6 +1,8 @@
 import type { Accounts, Session } from "../application/accounts";
+import type { Attempts } from "../application/attempts";
 import type { Inviting } from "../application/inviting";
 import { Rejection, type RejectionCode } from "../domain/rejection";
+import { client } from "./client";
 import { fields } from "./protocol";
 
 const STATUS: Record<RejectionCode, number> = {
@@ -14,12 +16,14 @@ const STATUS: Record<RejectionCode, number> = {
   wrong_invitation: 403,
   unknown_user: 404,
   name_taken: 409,
+  too_many_attempts: 429,
 };
 
-/** What a request needs: the accounts, the invitations, and the connections of the apps. */
+/** What a request needs: the accounts, the invitations, the limit of passwords, and the connections of the apps. */
 export interface Server {
   accounts: Accounts;
   inviting: Inviting;
+  attempts: Attempts;
   openSocket(session: Session, lastSeq: number): Response;
   closeSockets(session: Session): void;
 }
@@ -32,13 +36,15 @@ async function register({ accounts }: Server, request: Request) {
   return new Response(null, { status: 201 });
 }
 
-async function invite({ inviting }: Server, request: Request) {
-  return Response.json(await inviting.invite(bearer(request)), { status: 201 });
+async function invite({ inviting, attempts }: Server, request: Request) {
+  const invitation = await attempts.limit(client(request), () => inviting.invite(bearer(request)));
+  return Response.json(invitation, { status: 201 });
 }
 
-async function logIn({ accounts }: Server, request: Request) {
+async function logIn({ accounts, attempts }: Server, request: Request) {
   const body = fields(await request.text(), ["name", "password"]);
-  return Response.json({ token: await accounts.logIn(body) });
+  const token = await attempts.limit(client(request), () => accounts.logIn(body));
+  return Response.json({ token });
 }
 
 function bearer(request: Request): string {

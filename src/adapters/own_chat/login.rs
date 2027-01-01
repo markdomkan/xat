@@ -75,8 +75,12 @@ async fn enter(server: &Server, answers: &[String]) -> Result<Session, TextKey> 
 }
 
 fn reason(failure: &Failure) -> TextKey {
-    match failure {
-        Failure::Refused(code) if code == "wrong_credentials" => TextKey::LoginRefused,
+    let Failure::Refused(code) = failure else {
+        return TextKey::LoginUnavailable;
+    };
+    match code.as_str() {
+        "wrong_credentials" => TextKey::LoginRefused,
+        "too_many_attempts" => TextKey::LoginTooManyAttempts,
         _ => TextKey::LoginUnavailable,
     }
 }

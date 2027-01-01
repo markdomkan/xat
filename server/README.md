@@ -36,7 +36,7 @@ Accounts:
 | `POST /sessions`    | `{"name", "password"}`               | `200 {"token"}`                                              |
 | `DELETE /sessions`  |                                      | `204`, and closes the sockets of that session with code 4001 |
 
-A name has 3 to 32 lower case letters, numbers or `_`, and a password at least 8 characters. An error answers `{"code"}`, with a code of `src/domain/rejection.ts`.
+A name has 3 to 32 lower case letters, numbers or `_`, and a password at least 8 characters. After 10 wrong passwords in 15 minutes from the same address, no other is looked at: that stops one person, not many computers at once, so the `ADMIN_KEY` has to be long and random. An error answers `{"code"}`, with a code of `src/domain/rejection.ts`.
 
 Messages travel on a WebSocket: `GET /socket?after=<seq>`, with the header `Authorization: Bearer <token>`, like `DELETE /sessions`. `POST /invitations` has the `ADMIN_KEY` there instead.
 
@@ -69,4 +69,3 @@ The text `ping` is answered with `pong` without waking the server.
 ## Not done yet
 
 - It is not published. Before that it needs a Cloudflare account and a long, random `ADMIN_KEY` as a [secret](https://developers.cloudflare.com/workers/configuration/secrets/).
-- Nothing limits how many times a password, or the `ADMIN_KEY`, can be tried.

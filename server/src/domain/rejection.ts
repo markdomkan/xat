@@ -6,6 +6,7 @@ export type RejectionCode =
   | "wrong_invitation"
   | "wrong_admin_key"
   | "wrong_credentials"
+  | "too_many_attempts"
   | "name_taken"
   | "not_logged_in"
   | "unknown_user";

@@ -115,6 +115,7 @@ texts! {
     LogIn => "Log in", "Iniciar sesión", "Inicia la sessió";
     LoginIncomplete => "Fill in what is missing", "Rellena lo que falta", "Omple el que falta";
     LoginRefused => "The name or the password is wrong", "El nombre o la contraseña no son correctos", "El nom o la contrasenya no són correctes";
+    LoginTooManyAttempts => "Too many attempts. Try again in 15 minutes.", "Demasiados intentos. Vuelve a intentarlo en 15 minutos.", "Massa intents. Torna-ho a provar d'aquí a 15 minuts.";
     LoginUnavailable => "The service does not answer. Try again in a while.", "El servicio no responde. Vuelve a intentarlo en un rato.", "El servei no respon. Torna-ho a provar d'aquí a una estona.";
     Starting => "Starting…", "Iniciando…", "Iniciant…";
     LoggedOutTitle => "This device was logged out", "Se ha cerrado la sesión en este dispositivo", "S'ha tancat la sessió en aquest dispositiu";
