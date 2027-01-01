@@ -44,6 +44,14 @@ public sealed partial class Sidebar : UserControl
         if (!Model.ChatList.IsSyncing && Chats.SelectedItem is ChatRow chat) Model.Select(chat.Id);
     }
 
+    void OnNameSomeone(object sender, RoutedEventArgs e)
+    {
+        Model.ChatList.NameSomeone();
+        SearchBox.Focus(FocusState.Programmatic);
+    }
+
+    void OnSearchLeft(object sender, RoutedEventArgs e) => Model.ChatList.IsNamingSomeone = false;
+
     void OnNewChat(object sender, RoutedEventArgs e) => Model.Start((NewChat)((FrameworkElement)sender).Tag);
 
     void OnChatContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

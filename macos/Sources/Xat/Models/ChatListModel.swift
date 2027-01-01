@@ -10,6 +10,9 @@ final class ChatListModel {
     private(set) var chats: [ChatItem] = []
     /// The ones that can be started with whoever the search names.
     private(set) var newChats: [NewChat] = []
+    private(set) var canStartChats = false
+    /// The user asked for a new chat and is about to write in the search who it is with.
+    var isNamingSomeone = false
     /// Empty when there is only one channel: there is nothing to choose.
     private(set) var filters: [ChannelFilter] = []
     /// Unread total for the Dock icon, like Messages.
@@ -36,8 +39,17 @@ final class ChatListModel {
         if fresh != chats { chats = fresh }
         let freshNewChats = core.newChats(query: search, channel: channel)
         if freshNewChats != newChats { newChats = freshNewChats }
+        let canStart = core.canStartChats()
+        if canStart != canStartChats { canStartChats = canStart }
         let unread = Self.badge(core.unread())
         if unread != badge { badge = unread }
+    }
+
+    /// In any channel: the chosen one may not have someone new.
+    func nameSomeone() {
+        channel = nil
+        search = ""
+        isNamingSomeone = true
     }
 
     /// Nothing of the last account stays for the next one.

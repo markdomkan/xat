@@ -29,8 +29,22 @@
           <TextBlock Text="{x:Bind local:L.Settings}" />
         </StackPanel>
       </Button>
-      <AutoSuggestBox Text="{x:Bind Model.ChatList.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{x:Bind local:L.Search}" QueryIcon="Find" Margin="4,0" />
+      <Grid Margin="4,0" ColumnSpacing="4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <AutoSuggestBox x:Name="SearchBox" Text="{x:Bind Model.ChatList.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        PlaceholderText="{x:Bind local:L.Search}" QueryIcon="Find" LostFocus="OnSearchLeft" />
+        <Button Grid.Column="1" Width="32" Height="32" Padding="0" Click="OnNameSomeone" Style="{StaticResource PlainButtonStyle}"
+                Visibility="{x:Bind Model.ChatList.CanStartChats, Mode=OneWay}"
+                ToolTipService.ToolTip="{x:Bind local:L.NewChat}" AutomationProperties.Name="{x:Bind local:L.NewChat}">
+          <FontIcon Glyph="&#xE70F;" FontSize="16" />
+        </Button>
+      </Grid>
       <StackPanel Grid.Row="1" Spacing="8">
+        <TextBlock Text="{x:Bind local:L.NewChatHint}" Visibility="{x:Bind Model.ChatList.ShowsNewChatHint, Mode=OneWay}" TextWrapping="Wrap"
+                   Style="{StaticResource SecondaryCaptionStyle}" Margin="4,0" />
         <InfoBar IsClosable="False" IsOpen="{x:Bind Model.Accounts.HasStatusMessage, Mode=OneWay}" Message="{x:Bind Model.Accounts.StatusMessage, Mode=OneWay}"
                  Severity="{x:Bind local:Theme.StatusSeverity(Model.Accounts.IsDisconnected), Mode=OneWay}" Margin="4,0" />
         <InfoBar IsOpen="{x:Bind Model.Updates.IsReady, Mode=OneWay}" Message="{x:Bind Model.Updates.ReadyMessage, Mode=OneWay}" Severity="Success" Margin="4,0">

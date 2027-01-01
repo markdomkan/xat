@@ -167,6 +167,28 @@ mod tests {
     }
 
     #[test]
+    fn a_chat_starts_only_where_the_user_has_an_account_for_it() {
+        let can_start = |new_chats| {
+            let features = Features {
+                new_chats,
+                ..Features::default()
+            };
+            let setup = Setup {
+                features,
+                ..simulated()
+            };
+            let core = start(Arc::new(|| {}), vec![setup], no_news());
+            until(|| !core.chats(String::new(), None).is_empty());
+            let linked = core.can_start_chats();
+            core.log_out("simulated".into());
+            until(|| core.accounts.present().next().is_none());
+            (linked, core.can_start_chats())
+        };
+        assert_eq!(can_start(true), (true, false));
+        assert_eq!(can_start(false), (false, false));
+    }
+
+    #[test]
     fn only_one_chat_is_open_in_all_the_accounts() {
         let (_dir, core) = two_accounts();
         core.set_foreground(true);

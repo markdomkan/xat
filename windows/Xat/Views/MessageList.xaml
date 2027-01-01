@@ -93,7 +93,7 @@
                       </Grid>
                     </Button>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                      <views:Waveform Levels="{x:Bind Bars}" Progress="{x:Bind Progress, Mode=OneWay}" Tint="{x:Bind WaveformBrush}"
+                      <views:Waveform Levels="{x:Bind Bars}" Progress="{x:Bind Progress, Mode=OneWay}" Tint="{x:Bind AccentBrush}"
                                       Height="26" Seek="OnWaveformSeek" />
                       <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="{x:Bind AudioGlyph}" FontSize="12" Foreground="{x:Bind MetaBrush}" />
@@ -112,10 +112,10 @@
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <FontIcon Glyph="&#xE8A5;" FontSize="28" Foreground="{StaticResource XatAccentBrush}" />
+                    <FontIcon Glyph="&#xE8A5;" FontSize="28" Foreground="{x:Bind AccentBrush}" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                      <TextBlock Text="{x:Bind FileName}" TextTrimming="CharacterEllipsis" />
-                      <TextBlock Text="{x:Bind FileSize}" Style="{StaticResource SecondaryCaptionStyle}" />
+                      <TextBlock Text="{x:Bind FileName}" Foreground="{x:Bind TextBrush}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{x:Bind FileSize}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{x:Bind MetaBrush}" />
                     </StackPanel>
                     <Button Grid.Column="2" Content="{x:Bind DocumentAction}" Click="OnDocumentClicked" VerticalAlignment="Center" />
                   </Grid>

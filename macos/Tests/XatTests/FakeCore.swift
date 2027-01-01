@@ -39,6 +39,7 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
         }
     }
     var newChatList: [NewChat] = []
+    func canStartChats() -> Bool { !newChatList.isEmpty }
     func newChats(query: String, channel: String?) -> [NewChat] {
         newChatList.filter { !query.isEmpty && $0.id.hasSuffix(query) }
     }

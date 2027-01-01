@@ -7,6 +7,9 @@ struct ChatList: View {
     var body: some View {
         @Bindable var model = model
         List(selection: $model.selected) {
+            if model.chatList.isNamingSomeone && model.chatList.search.isEmpty {
+                Text(t(.newChatHint)).font(.callout).foregroundStyle(.secondary)
+            }
             ForEach(model.chatList.chats, id: \.id) { chat in
                 ChatRow(chat: chat, isSelected: model.selected == chat.id).tag(chat.id)
             }
@@ -22,6 +25,10 @@ struct ChatList: View {
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top) { StatusBanner() }
         .toolbar {
+            if model.chatList.canStartChats {
+                Button(t(.newChat), systemImage: "square.and.pencil", action: model.chatList.nameSomeone)
+                    .help(t(.newChat))
+            }
             SettingsLink { Label(t(.settings), systemImage: "gearshape") }
                 .help(t(.settingsHint))
         }

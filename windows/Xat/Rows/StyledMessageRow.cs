@@ -53,6 +53,6 @@ public sealed class StyledMessageRow : MessageRow
     public ImageSource? Visual { get; }
     /// <summary>Retry, download or play.</summary>
     public string VisualGlyph => HasFailed ? Glyphs.Retry : IsDownloaded ? Glyphs.PlayIcon : Glyphs.Download;
-    public Brush WaveformBrush => IsOnGreen ? Theme.OnOutgoing : Theme.Accent;
+    public Brush AccentBrush => IsOnGreen ? Theme.OnOutgoing : Theme.Accent;
     public string AudioGlyph => IsVoice ? Glyphs.Microphone : Glyphs.Music;
 }

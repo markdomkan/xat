@@ -60,6 +60,19 @@ struct AppModelTests {
         #expect(model.selected == joan.id && model.chatList.search.isEmpty && model.chatList.newChats.isEmpty)
     }
 
+    @Test func someoneNewIsNamedInTheSearchOfEveryChannel() {
+        core.filters = [nil, "channel", "other"].map { ChannelFilter(channel: $0, name: "", color: nil, unread: 0) }
+        let model = model()
+        #expect(!model.chatList.canStartChats)
+        core.newChatList = [NewChat(id: "other/joan", title: "", channelName: "")]
+        model.refresh()
+        #expect(model.chatList.canStartChats)
+        model.chatList.channel = "channel"
+        model.chatList.search = "ana"
+        model.chatList.nameSomeone()
+        #expect(model.chatList.isNamingSomeone && model.chatList.search.isEmpty && model.chatList.channel == nil)
+    }
+
     @Test func aChannelFiltersTheChatsUntilItsAccountGoes() {
         let filter = { (id: String?) in ChannelFilter(channel: id, name: id ?? "", color: nil, unread: 0) }
         core.filters = [filter(nil), filter("channel"), filter("other")]

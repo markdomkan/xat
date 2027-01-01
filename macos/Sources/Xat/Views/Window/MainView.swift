@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MainView: View {
     @Environment(AppModel.self) private var model
+    @FocusState private var isSearching: Bool
 
     var body: some View {
         @Bindable var chatList = model.chatList
@@ -22,6 +23,9 @@ struct MainView: View {
             }
         }
         .searchable(text: $chatList.search, placement: .sidebar, prompt: t(.search))
+        .searchFocused($isSearching)
+        .onChange(of: model.chatList.isNamingSomeone) { _, isNaming in if isNaming { isSearching = true } }
+        .onChange(of: isSearching) { _, isSearching in if !isSearching { model.chatList.isNamingSomeone = false } }
         .sheet(isPresented: Binding(get: { model.news.hasNews }, set: { if !$0 { model.news.dismiss() } })) {
             NewsView().tint(.brand)
         }

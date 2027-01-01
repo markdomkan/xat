@@ -1,5 +1,6 @@
 """Each limit of complexity.py fails with an example that breaks it, in every language."""
 
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -98,6 +99,14 @@ class ComplexityTest(unittest.TestCase):
             return [start, *[arm.format(i) for i in range(20)], "}"]
 
         self.check(body, None)
+
+    def test_what_a_build_writes_is_skipped(self):
+        with tempfile.TemporaryDirectory() as folder:
+            written = [Path(folder, name, "Code.swift") for name in ("Xat", "XatCore", "Generated")]
+            for file in written:
+                file.parent.mkdir()
+                file.touch()
+            self.assertEqual(list(complexity.sources([Path(folder)])), written[:1])
 
 
 if __name__ == "__main__":

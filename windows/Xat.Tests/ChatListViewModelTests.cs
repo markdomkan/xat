@@ -36,6 +36,23 @@ public class ChatListViewModelTests
     }
 
     [TestMethod]
+    public void SomeoneNewIsNamedInTheSearchOfEveryChannel()
+    {
+        _core.Filters = [new(null, "", null, 0), new("channel", "", null, 0), new("other", "", null, 0)];
+        _model.Refresh();
+        Assert.IsFalse(_model.ChatList.CanStartChats);
+        _core.NewChatList = [new("other/joan", "", "")];
+        _model.Refresh();
+        Assert.IsTrue(_model.ChatList.CanStartChats);
+        _model.ChatList.Filter(_model.ChatList.Filters[1]);
+        _model.ChatList.Search = "ana";
+        _model.ChatList.NameSomeone();
+        Assert.IsTrue(_model.ChatList.ShowsNewChatHint && _model.ChatList.Filters[0].IsChosen);
+        _model.ChatList.Search = "j";
+        Assert.IsFalse(_model.ChatList.ShowsNewChatHint);
+    }
+
+    [TestMethod]
     public void APictureIsAskedForOnce()
     {
         var row = new ChatRow(Chat(Ana));
