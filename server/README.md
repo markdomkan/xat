@@ -19,9 +19,11 @@ bun run check    # format, lint, types and tests
 
 ## Invite someone
 
-1. Open `/admin`, write the `ADMIN_KEY` and create a link. It opens one account, and lasts 7 days.
+1. Open `/admin`, enter with the `ADMIN_KEY` and create a link. It opens one account, and lasts 7 days.
 2. The person opens the link, `/join#<invitation>`, and chooses a name and a password.
 3. They log in to Xat with them.
+
+`/admin` also has the list of users. Removing one deletes the account and all its messages from the server.
 
 The pages are in `public/`, in English, Spanish and Catalan.
 
@@ -32,13 +34,15 @@ Accounts:
 | Request             | Body                                 | Answer                                                       |
 | ------------------- | ------------------------------------ | ------------------------------------------------------------ |
 | `POST /invitations` |                                      | `201 {"token", "expiresAt"}`, in Unix seconds                |
+| `GET /users`        |                                      | `200 {"users"}`, their names                                 |
+| `DELETE /users`     | `{"name"}`                           | `204`, and closes their sockets with code 4001               |
 | `POST /accounts`    | `{"name", "password", "invitation"}` | `201`                                                        |
 | `POST /sessions`    | `{"name", "password"}`               | `200 {"token"}`                                              |
 | `DELETE /sessions`  |                                      | `204`, and closes the sockets of that session with code 4001 |
 
 A name has 3 to 32 lower case letters, numbers or `_`, and a password at least 8 characters. After 10 wrong passwords in 15 minutes from the same address, no other is looked at: that stops one person, not many computers at once, so the `ADMIN_KEY` has to be long and random. An error answers `{"code"}`, with a code of `src/domain/rejection.ts`.
 
-Messages travel on a WebSocket: `GET /socket?after=<seq>`, with the header `Authorization: Bearer <token>`, like `DELETE /sessions`. `POST /invitations` has the `ADMIN_KEY` there instead.
+Messages travel on a WebSocket: `GET /socket?after=<seq>`, with the header `Authorization: Bearer <token>`, like `DELETE /sessions`. `/invitations` and `/users` have the `ADMIN_KEY` there instead, encoded as in a URL.
 
 On connecting, the server sends every message to or from you with a `seq` higher than `after`, and then `{"type": "ready"}`. After that, it sends each message as it arrives.
 

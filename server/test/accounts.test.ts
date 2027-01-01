@@ -1,26 +1,8 @@
 import { env, reset, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
-import { ADMIN_KEY, invite, online, PASSWORD, register, request } from "./client";
-
-const WEEK = 7 * 24 * 60 * 60;
+import { invite, online, PASSWORD, register, rejection, request } from "./client";
 
 afterEach(reset);
-
-const rejection = async (response: Response) => [response.status, await response.json()];
-
-describe("inviting", () => {
-  it("gives a token that lasts a week", async () => {
-    const response = await request("POST", "/invitations", undefined, ADMIN_KEY);
-    const { expiresAt } = await response.json<{ expiresAt: number }>();
-    expect(response.status).toBe(201);
-    expect(expiresAt - Date.now() / 1000).toBeCloseTo(WEEK, -2);
-  });
-
-  it.each(["", "wrong", `${ADMIN_KEY} `.repeat(2)])("needs the key, not %o", async (key) => {
-    const response = await request("POST", "/invitations", undefined, key);
-    expect(await rejection(response)).toEqual([401, { code: "wrong_admin_key" }]);
-  });
-});
 
 describe("opening an account", () => {
   const open = async (change: object = {}) =>
@@ -110,7 +92,7 @@ describe("logging out", () => {
 
 describe("the server", () => {
   it("knows nothing else", async () => {
-    expect((await request("GET", "/users")).status).toBe(404);
+    expect((await request("GET", "/messages")).status).toBe(404);
   });
 
   it("does not open a socket without logging in", async () => {

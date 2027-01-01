@@ -28,6 +28,27 @@ h1 {
   line-height: 1.2;
 }
 
+h2 {
+  margin: 1rem 0 0;
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
 main,
 form,
 section {
@@ -35,7 +56,7 @@ section {
   gap: 1rem;
 }
 
-section[hidden] {
+[hidden] {
   display: none;
 }
 
@@ -70,6 +91,15 @@ button {
   color: #fff;
   font-weight: 600;
   cursor: pointer;
+}
+
+li button {
+  flex: none;
+  width: auto;
+  min-height: 2.25rem;
+  margin-left: 1rem;
+  background: none;
+  color: var(--error);
 }
 
 button:disabled {

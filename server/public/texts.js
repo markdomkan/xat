@@ -3,6 +3,10 @@
 const TEXTS = {
   // The rest is already in the pages.
   en: {
+    remove: "Remove",
+    removeWarning:
+      "Remove {}? Their account and all their messages are deleted from the server. It cannot be undone.",
+    unknown_user: "That user does not exist any more",
     copy: "Copy",
     copied: "Copied",
     expires: "Until {}",
@@ -15,6 +19,14 @@ const TEXTS = {
     unavailable: "The server does not answer. Try again in a while.",
   },
   es: {
+    adminTitle: "Administración",
+    enter: "Entrar",
+    users: "Usuarios",
+    nobody: "Todavía no hay nadie.",
+    remove: "Eliminar",
+    removeWarning:
+      "¿Eliminar a {}? Se borran del servidor su cuenta y todos sus mensajes. No se puede deshacer.",
+    unknown_user: "Ese usuario ya no existe",
     inviteTitle: "Invita a alguien",
     inviteDetail: "Cada enlace sirve para una cuenta y dura 7 días.",
     adminKey: "Contraseña de administrador",
@@ -41,6 +53,14 @@ const TEXTS = {
     unavailable: "El servidor no responde. Vuelve a intentarlo en un rato.",
   },
   ca: {
+    adminTitle: "Administració",
+    enter: "Entra",
+    users: "Usuaris",
+    nobody: "Encara no hi ha ningú.",
+    remove: "Elimina",
+    removeWarning:
+      "Vols eliminar {}? S'esborren del servidor el seu compte i tots els seus missatges. No es pot desfer.",
+    unknown_user: "Aquest usuari ja no existeix",
     inviteTitle: "Convida algú",
     inviteDetail: "Cada enllaç serveix per a un compte i dura 7 dies.",
     adminKey: "Contrasenya d'administrador",

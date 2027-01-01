@@ -10,6 +10,9 @@ export interface Users {
   /** False if the name is taken. */
   add(name: string, password: PasswordHash): boolean;
   exists(name: string): boolean;
+  /** In alphabetical order. */
+  names(): string[];
+  remove(name: string): void;
   password(name: string): PasswordHash | undefined;
 }
 
@@ -36,6 +39,7 @@ export interface Sessions {
   add(fingerprint: string, user: string): void;
   user(fingerprint: string): string | undefined;
   remove(fingerprint: string): void;
+  removeAll(user: string): void;
 }
 
 export interface Messages {
@@ -43,6 +47,8 @@ export interface Messages {
   add(draft: Draft): { message: Message; isNew: boolean };
   /** The messages to or from the user with a number higher than `seq`, the oldest first. */
   after(user: string, seq: number): Iterable<Message>;
+  /** The messages to or from the user. */
+  removeAll(user: string): void;
 }
 
 export interface Secrets {

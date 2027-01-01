@@ -9,24 +9,33 @@
   </head>
   <body>
     <main>
-      <h1 data-text="inviteTitle">Invite someone</h1>
-      <p data-text="inviteDetail">Each link opens one account, and lasts 7 days.</p>
+      <h1 data-text="adminTitle">Administration</h1>
       <form>
         <label>
           <span data-text="adminKey">Administrator password</span>
           <input name="key" type="password" autocomplete="current-password" required />
         </label>
-        <button type="submit" data-text="createLink">Create a link</button>
+        <button type="submit" data-text="enter">Enter</button>
       </form>
-      <p id="error" role="alert" hidden></p>
-      <section id="result" aria-live="polite" hidden>
-        <label>
-          <span data-text="link">Send it only to that person</span>
-          <input id="link" readonly />
-        </label>
-        <button id="copy" type="button" data-text="copy">Copy</button>
-        <p id="expiry"></p>
+      <section id="invite" hidden>
+        <h2 data-text="inviteTitle">Invite someone</h2>
+        <p data-text="inviteDetail">Each link opens one account, and lasts 7 days.</p>
+        <button id="create" type="button" data-text="createLink">Create a link</button>
+        <section id="result" aria-live="polite" hidden>
+          <label>
+            <span data-text="link">Send it only to that person</span>
+            <input id="link" readonly />
+          </label>
+          <button id="copy" type="button" data-text="copy">Copy</button>
+          <p id="expiry"></p>
+        </section>
       </section>
+      <section id="users" hidden>
+        <h2 data-text="users">Users</h2>
+        <p id="nobody" data-text="nobody">There is nobody yet.</p>
+        <ul></ul>
+      </section>
+      <p id="error" role="alert" hidden></p>
     </main>
   </body>
 </html>
