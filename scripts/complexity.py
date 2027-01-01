@@ -27,7 +27,8 @@ SOURCES = [
 LANGUAGES = {".rs", ".swift", ".cs", ".ts"}
 # It only has lines to count.
 MARKUP = {".xaml"}
-SKIPPED = {"Generated", "obj", "bin", "testdata"}
+# What a build writes, and the examples of the tests.
+SKIPPED = {"Generated", "XatCore", "xat_coreFFI", "obj", "bin", "testdata"}
 
 MAX_CYCLOMATIC = 10
 MAX_COGNITIVE = 15
