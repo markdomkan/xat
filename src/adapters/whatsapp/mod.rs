@@ -46,6 +46,7 @@ pub const PROFILE: Profile = Profile {
 pub const FEATURES: Features = Features {
     attachments: true,
     reactions: true,
+    new_chats: false,
     // The limits of WhatsApp.
     edit_window: Some(Duration::from_mins(15)),
     deletion_window: Some(Duration::from_hours(60)),

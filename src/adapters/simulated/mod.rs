@@ -103,6 +103,7 @@ pub fn features() -> Features {
     Features {
         attachments: chosen.contains("attachments"),
         reactions: chosen.contains("reactions"),
+        new_chats: false,
         edit_window: chosen.contains("edits").then_some(FOREVER),
         deletion_window: chosen.contains("deletions").then_some(FOREVER),
     }

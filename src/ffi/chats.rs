@@ -114,6 +114,12 @@ impl Core {
         chats.into_iter().map(|(_, chat)| chat).collect()
     }
 
+    /// Whether the user has an account where a chat can start with someone new.
+    pub fn can_start_chats(&self) -> bool {
+        let mut accounts = self.accounts.present();
+        accounts.any(|account| account.features.new_chats)
+    }
+
     /// The chats that can be started with whoever `query` names, in the same channels as `chats`.
     pub fn new_chats(&self, query: String, channel: Option<String>) -> Vec<NewChat> {
         let accounts = self.accounts.present();

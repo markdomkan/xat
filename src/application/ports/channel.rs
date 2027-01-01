@@ -58,6 +58,8 @@ pub trait Channel: Send + Sync {
 pub struct Features {
     pub attachments: bool,
     pub reactions: bool,
+    /// A chat can start with someone that the user writes by hand, as `Ids::written` reads it.
+    pub new_chats: bool,
     /// How long after sending a message its text can be changed, if it can.
     pub edit_window: Option<Duration>,
     /// How long after sending a message it can be deleted for everyone, if it can.

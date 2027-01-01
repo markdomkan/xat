@@ -42,10 +42,11 @@ pub const PROFILE: Profile = Profile {
 /// The same rule as in the server.
 const NAME_LENGTH: RangeInclusive<usize> = 3..=32;
 
-/// It only has text.
+/// The messages are only text.
 pub const FEATURES: Features = Features {
     attachments: false,
     reactions: false,
+    new_chats: true,
     edit_window: None,
     deletion_window: None,
 };

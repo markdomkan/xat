@@ -127,6 +127,8 @@ texts! {
     // Chat list and header.
     NoChatTitle => "No Conversation Selected", "Ninguna conversación seleccionada", "Cap conversa seleccionada";
     NoChatDetail => "Choose a chat from the sidebar.", "Elige un chat en la barra lateral.", "Tria un xat a la barra lateral.";
+    NewChat => "New chat", "Chat nuevo", "Xat nou";
+    NewChatHint => "Type the name that the person logs in with.", "Escribe el nombre con el que entra esa persona.", "Escriu el nom amb què entra aquella persona.";
     NewChatWith => "New chat with {}", "Chat nuevo con {}", "Xat nou amb {}";
     SelectChat => "Select a chat to start messaging", "Selecciona un chat para empezar a escribir", "Selecciona un xat per començar a escriure";
     Group => "Group", "Grupo", "Grup";

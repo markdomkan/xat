@@ -20,6 +20,16 @@ public sealed partial class ChatListViewModel(ICore core, IRowFactory rows) : Ob
     [ObservableProperty]
     public partial IReadOnlyList<NewChat> NewChats { get; private set; } = [];
 
+    [ObservableProperty]
+    public partial bool CanStartChats { get; private set; }
+
+    /// <summary>The user asked for a new chat and is about to write in the search who it is with.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsNewChatHint))]
+    public partial bool IsNamingSomeone { get; set; }
+
+    public bool ShowsNewChatHint => IsNamingSomeone && Search.Length == 0;
+
     /// <summary>The chats are being replaced: the list may lose its selection, but the user didn't change it.</summary>
     public bool IsSyncing { get; private set; }
 
@@ -27,6 +37,7 @@ public sealed partial class ChatListViewModel(ICore core, IRowFactory rows) : Ob
     public event Action? Synced;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsNewChatHint))]
     public partial string Search { get; set; } = "";
 
     partial void OnSearchChanged(string value) => Refresh();
@@ -45,12 +56,22 @@ public sealed partial class ChatListViewModel(ICore core, IRowFactory rows) : Ob
         Refresh();
     }
 
+    /// <summary>In any channel: the chosen one may not have someone new.</summary>
+    public void NameSomeone()
+    {
+        _channel = null;
+        Search = "";
+        IsNamingSomeone = true;
+        Refresh();
+    }
+
     public void Refresh()
     {
         RefreshFilters();
         RefreshChats();
         var newChats = core.NewChats(Search, _channel);
         if (!newChats.SequenceEqual(NewChats)) NewChats = newChats;
+        CanStartChats = core.CanStartChats();
     }
 
     void RefreshFilters()

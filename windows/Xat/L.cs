@@ -17,6 +17,8 @@ public static class L
     public static string ContinueWithChannel => Texts.T(TextKey.ContinueWithChannel);
     public static string Starting => Texts.T(TextKey.Starting);
     public static string Search => Texts.T(TextKey.Search);
+    public static string NewChat => Texts.T(TextKey.NewChat);
+    public static string NewChatHint => Texts.T(TextKey.NewChatHint);
     public static string Restart => Texts.T(TextKey.Restart);
     public static string CheckForUpdates => Texts.T(TextKey.CheckForUpdates);
     public static string SelectChat => Texts.T(TextKey.SelectChat);
