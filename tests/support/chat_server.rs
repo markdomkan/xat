@@ -8,6 +8,8 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_websockets::{CloseCode, Message, ServerBuilder, WebSocketStream};
 
 pub const PASSWORD: &str = "a good password";
+/// As if it had been tried too many times.
+pub const TOO_MANY: &str = "once too many";
 pub const TOKEN: &str = "token";
 /// It takes the message and drops the connection before giving it back.
 pub const DROPS: &str = "drop the connection";
@@ -117,6 +119,11 @@ async fn answer(stream: TcpStream) {
     let body: Value = serde_json::from_slice(&body).unwrap_or_default();
     let (status, body) = if first.starts_with("DELETE") {
         ("204 No Content", String::new())
+    } else if body["password"] == TOO_MANY {
+        (
+            "429 Too Many Requests",
+            json!({ "code": "too_many_attempts" }).to_string(),
+        )
     } else if body["name"] == "me" && body["password"] == PASSWORD {
         ("200 OK", json!({ "token": TOKEN }).to_string())
     } else {

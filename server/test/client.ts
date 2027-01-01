@@ -5,8 +5,17 @@ import { exports } from "cloudflare:workers";
 export const PASSWORD = "a long password";
 export const ADMIN_KEY = "test-admin-key";
 
-export function request(method: string, path: string, body?: object, token?: string) {
-  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+export function request(
+  method: string,
+  path: string,
+  body?: object,
+  token?: string,
+  address = "192.0.2.1",
+) {
+  const headers = {
+    "CF-Connecting-IP": address,
+    ...(token && { Authorization: `Bearer ${token}` }),
+  };
   const init = { method, headers, ...(body && { body: JSON.stringify(body) }) };
   return exports.default.fetch(`https://xat.test${path}`, init);
 }

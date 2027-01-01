@@ -21,6 +21,16 @@ export interface Invitations {
   remove(fingerprint: string): void;
 }
 
+/** The wrong passwords, by who tried them. */
+export interface FailedAttempts {
+  /** It counts until `until`, in Unix seconds. Returns its id. */
+  add(client: string, until: number): number;
+  count(client: string): number;
+  remove(id: number): void;
+  /** Removes the ones that do not count any more. */
+  forget(now: number): void;
+}
+
 /** Who is logged in, by the fingerprint of their token. */
 export interface Sessions {
   add(fingerprint: string, user: string): void;

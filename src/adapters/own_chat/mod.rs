@@ -186,7 +186,7 @@ mod tests {
     use crate::application::Status;
     use crate::application::commands::{Command, Draft, run as run_command};
     use crate::application::login::Step;
-    use crate::testing::chat_server::{ChatServer, DROPS, ENDS, PASSWORD, TOKEN};
+    use crate::testing::chat_server::{ChatServer, DROPS, ENDS, PASSWORD, TOKEN, TOO_MANY};
     use crate::testing::{context, contract};
     use std::time::Duration;
     use tempfile::TempDir;
@@ -319,6 +319,8 @@ mod tests {
         xat.start_login().await;
         let wrong = xat.log_in(["me", "wrong"]).await;
         assert_eq!(wrong, Some(TextKey::LoginRefused));
+        let too_many = xat.log_in(["me", TOO_MANY]).await;
+        assert_eq!(too_many, Some(TextKey::LoginTooManyAttempts));
         assert!(!xat.has_session());
         assert_eq!(xat.log_in([" Me ", PASSWORD]).await, None);
         assert_eq!(xat.cx.state().status, Status::Connected);

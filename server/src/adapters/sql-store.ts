@@ -1,9 +1,17 @@
-import type { Invitations, Messages, PasswordHash, Sessions, Users } from "../application/ports";
+import type {
+  FailedAttempts,
+  Invitations,
+  Messages,
+  PasswordHash,
+  Sessions,
+  Users,
+} from "../application/ports";
 import type { Draft, Message } from "../domain/message";
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY, salt TEXT NOT NULL, hash TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS invitations (fingerprint TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS failed_attempts (id INTEGER PRIMARY KEY, client TEXT NOT NULL, until INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS sessions (fingerprint TEXT PRIMARY KEY, user TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS messages (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,6 +62,28 @@ export class SqlInvitations implements Invitations {
 
   remove(fingerprint: string): void {
     this.sql.exec("DELETE FROM invitations WHERE fingerprint = ?", fingerprint);
+  }
+}
+
+export class SqlFailedAttempts implements FailedAttempts {
+  constructor(private readonly sql: SqlStorage) {}
+
+  add(client: string, until: number): number {
+    const insert = "INSERT INTO failed_attempts (client, until) VALUES (?, ?) RETURNING id";
+    return this.sql.exec<{ id: number }>(insert, client, until).one().id;
+  }
+
+  count(client: string): number {
+    const select = "SELECT COUNT(*) AS total FROM failed_attempts WHERE client = ?";
+    return this.sql.exec<{ total: number }>(select, client).one().total;
+  }
+
+  remove(id: number): void {
+    this.sql.exec("DELETE FROM failed_attempts WHERE id = ?", id);
+  }
+
+  forget(now: number): void {
+    this.sql.exec("DELETE FROM failed_attempts WHERE until <= ?", now);
   }
 }
 
