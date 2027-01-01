@@ -1,6 +1,6 @@
 # The server of our own chat
 
-A very simple chat, to have a second channel in Xat: accounts, and text between two people. It runs on [Cloudflare Workers](https://developers.cloudflare.com/workers/), with one [Durable Object](https://developers.cloudflare.com/durable-objects/) that keeps everything in its SQLite database.
+A very simple chat, the other channel of Xat: accounts, and text between two people. It runs on [Cloudflare Workers](https://developers.cloudflare.com/workers/), with one [Durable Object](https://developers.cloudflare.com/durable-objects/) that keeps everything in its SQLite database.
 
 **Messages are not encrypted end to end**: whoever runs the server can read them. Do not send anything private.
 
@@ -66,6 +66,12 @@ Only the sender gets the `reference`, which the app chooses, different for each 
 
 The text `ping` is answered with `pong` without waking the server.
 
-## Not done yet
+## Publish it
 
-- It is not published. Before that it needs a Cloudflare account and a long, random `ADMIN_KEY` as a [secret](https://developers.cloudflare.com/workers/configuration/secrets/).
+It is at <https://xat.markdomkan.workers.dev>, the address that Xat uses. With access to that Cloudflare account:
+
+```sh
+bunx wrangler login
+bunx wrangler deploy
+bunx wrangler secret put ADMIN_KEY   # only to change it
+```
