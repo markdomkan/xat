@@ -106,7 +106,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      # The tools run on Node, also when Bun starts them.
+      # Wrangler runs on Node, also when Bun starts it.
       - uses: actions/setup-node@v4
         with:
           node-version: 24

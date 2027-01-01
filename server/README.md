@@ -6,7 +6,7 @@ A very simple chat, the other channel of Xat: accounts, and text between two peo
 
 ## Run it
 
-It needs [Bun](https://bun.sh) and [Node](https://nodejs.org) 22.19 or later. Nothing is installed outside this folder, and no Cloudflare account is needed.
+It needs [Bun](https://bun.sh) 1.5 or later, and [Node](https://nodejs.org) 22.19 or later for Wrangler, the tool of Cloudflare. Nothing is installed outside this folder, and no Cloudflare account is needed.
 
 ```sh
 bun install

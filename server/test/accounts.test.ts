@@ -1,8 +1,6 @@
-import { env, reset, runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { invite, online, PASSWORD, register, rejection, request } from "./client";
-
-afterEach(reset);
+import { query } from "./server";
 
 describe("opening an account", () => {
   const open = async (change: object = {}) =>
@@ -45,10 +43,7 @@ describe("opening an account", () => {
 
   it("is rejected with an invitation that has expired", async () => {
     const invitation = await invite();
-    const chat = env.CHAT.getByName("chat");
-    await runInDurableObject(chat, (_, { storage }) =>
-      storage.sql.exec("UPDATE invitations SET expires_at = 1").toArray(),
-    );
+    await query("UPDATE invitations SET expires_at = 1");
     expect(await rejection(await open({ invitation }))).toEqual([
       403,
       { code: "wrong_invitation" },
@@ -65,7 +60,7 @@ describe("logging in", () => {
   it("gives a token that opens a connection", async () => {
     await register("ana");
     const response = await request("POST", "/sessions", { name: "ana", password: PASSWORD });
-    const { token } = await response.json<{ token: string }>();
+    const { token } = (await response.json()) as { token: string };
     await expect(online(token)).resolves.toBeDefined();
   });
 
@@ -84,7 +79,7 @@ describe("logging out", () => {
     const token = await register("ana");
     const connection = await online(token);
     expect((await request("DELETE", "/sessions", undefined, token)).status).toBe(204);
-    await expect(connection.closed).resolves.toBe(4001);
+    await expect(connection.closed()).resolves.toBe(4001);
     const again = await request("DELETE", "/sessions", undefined, token);
     expect(await rejection(again)).toEqual([401, { code: "not_logged_in" }]);
   });

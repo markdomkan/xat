@@ -10,6 +10,6 @@ export function client(request: Request): string {
 /** With IPv6, each home has a whole network of addresses and can change them at will. */
 function network(address: string): string {
   const [start = [], end = []] = address.split("::").map((part) => part.split(":"));
-  const zeros = Array(Math.max(0, GROUPS - start.length - end.length)).fill("0");
+  const zeros = Array<string>(Math.max(0, GROUPS - start.length - end.length)).fill("0");
   return [...start, ...zeros, ...end].slice(0, GROUPS_OF_NETWORK).join(":");
 }

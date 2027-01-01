@@ -1,0 +1,37 @@
+# The rest of the format is in the .editorconfig of the repository.
+[[fmt.overrides]]
+files = ["*.jsonc"]
+options = { trailingComma = "none" }
+
+[lint]
+typeAware = true
+maxWarnings = 0
+
+[lint.rules]
+"typescript/no-explicit-any" = "error"
+"typescript/no-non-null-assertion" = "error"
+
+[[lint.overrides]]
+files = ["src/domain/**"]
+
+[lint.overrides.rules]
+"no-restricted-imports" = [
+  "error",
+  { patterns = [
+    { regex = '^(?!\./[^/]+$)', message = "The domain uses nothing else of the server." },
+  ] },
+]
+
+[[lint.overrides]]
+files = ["src/application/**"]
+
+[lint.overrides.rules]
+"no-restricted-imports" = [
+  "error",
+  { patterns = [
+    { regex = '^(?!(\.|\.\./domain)/[^/]+$)', message = "The application uses only the domain: what it needs from outside is in ports.ts." },
+  ] },
+]
+
+[test]
+preload = ["./test/setup.ts"]

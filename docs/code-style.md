@@ -28,7 +28,7 @@ The server of our own chat has the same three layers in `server/src`.
 
 **Why**: another channel, or another database, is a new adapter and nothing more.
 
-Enforced by: `tests/conventions/layers.rs`, and in the server by the `noRestrictedImports` rules of `server/biome.json`.
+Enforced by: `tests/conventions/layers.rs`, and in the server by the `no-restricted-imports` rules of `server/bunfig.toml`.
 
 ### Words of each layer
 
@@ -87,4 +87,4 @@ Only the server of our own chat, in `server`. Guides: the [TypeScript handbook](
 - Files are named in `kebab-case`.
 - No `any` and no `!`. What comes from outside is `unknown` until it is checked.
 - A test talks to the server only by what travels between it and an app.
-- Enforced by: the `strict` compiler, and Biome with its recommended rules, which also checks the format.
+- Enforced by: `bun check` with the `strict` options, `bun lint` with its recommended rules, also the ones that need types, and `bun fmt`.

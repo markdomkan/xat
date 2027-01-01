@@ -1,11 +1,9 @@
-import { env, reset, runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
-import { ADMIN_KEY, PASSWORD, register, request } from "./client";
+import { describe, expect, it } from "bun:test";
+import { PASSWORD, register, request } from "./client";
+import { ADMIN_KEY, query } from "./server";
 
 const MAX = 10;
 const HOME = "192.0.2.1";
-
-afterEach(reset);
 
 const logIn = async (password: string, address = HOME) => {
   const body = { name: "ana", password };
@@ -57,9 +55,7 @@ describe("too many wrong passwords", () => {
   it("are forgotten after a while", async () => {
     await register("ana");
     await fail(MAX);
-    await runInDurableObject(env.CHAT.getByName("chat"), (_, { storage }) =>
-      storage.sql.exec("UPDATE failed_attempts SET until = 1").toArray(),
-    );
+    await query("UPDATE failed_attempts SET until = 1");
     expect(await logIn(PASSWORD)).toBe(200);
   });
 });
