@@ -2,8 +2,8 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { Accounts, type Session } from "../application/accounts";
+import { Administration } from "../application/administration";
 import { Attempts } from "../application/attempts";
-import { Inviting } from "../application/inviting";
 import { Messaging, type Outgoing } from "../application/messaging";
 import { Rejection } from "../domain/rejection";
 import { webCryptoSecrets } from "./crypto";
@@ -23,7 +23,7 @@ const unixTime = () => Math.floor(Date.now() / 1000);
 
 export class ChatServer extends DurableObject<Env> implements Server {
   readonly accounts: Accounts;
-  readonly inviting: Inviting;
+  readonly administration: Administration;
   readonly attempts: Attempts;
   private readonly messaging: Messaging;
   private readonly sockets: Sockets;
@@ -35,10 +35,12 @@ export class ChatServer extends DurableObject<Env> implements Server {
     const users = new SqlUsers(sql);
     const invitations = new SqlInvitations(sql);
     const sessions = new SqlSessions(sql);
+    const messages = new SqlMessages(sql);
     this.accounts = new Accounts(users, invitations, sessions, webCryptoSecrets, unixTime);
-    this.inviting = new Inviting(invitations, webCryptoSecrets, unixTime, env.ADMIN_KEY);
+    const kept = { users, invitations, sessions, messages };
+    this.administration = new Administration(kept, webCryptoSecrets, unixTime, env.ADMIN_KEY);
     this.attempts = new Attempts(new SqlFailedAttempts(sql), unixTime);
-    this.messaging = new Messaging(users, new SqlMessages(sql), unixTime);
+    this.messaging = new Messaging(users, messages, unixTime);
     this.sockets = new Sockets(ctx);
   }
 
@@ -56,8 +58,12 @@ export class ChatServer extends DurableObject<Env> implements Server {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  closeSockets({ fingerprint }: Session): void {
-    this.sockets.close(fingerprint);
+  closeSession({ fingerprint }: Session): void {
+    this.sockets.closeSession(fingerprint);
+  }
+
+  closeUser(user: string): void {
+    this.sockets.closeUser(user);
   }
 
   override webSocketMessage(socket: WebSocket, frame: string | ArrayBuffer): void {

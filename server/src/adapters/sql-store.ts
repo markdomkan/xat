@@ -42,6 +42,15 @@ export class SqlUsers implements Users {
     return this.password(name) !== undefined;
   }
 
+  names(): string[] {
+    const select = "SELECT name FROM users ORDER BY name";
+    return Array.from(this.sql.exec<{ name: string }>(select), ({ name }) => name);
+  }
+
+  remove(name: string): void {
+    this.sql.exec("DELETE FROM users WHERE name = ?", name);
+  }
+
   password(name: string): PasswordHash | undefined {
     const select = "SELECT salt, hash FROM users WHERE name = ?";
     return this.sql.exec<{ salt: string; hash: string }>(select, name).toArray()[0];
@@ -102,6 +111,10 @@ export class SqlSessions implements Sessions {
   remove(fingerprint: string): void {
     this.sql.exec("DELETE FROM sessions WHERE fingerprint = ?", fingerprint);
   }
+
+  removeAll(user: string): void {
+    this.sql.exec("DELETE FROM sessions WHERE user = ?", user);
+  }
 }
 
 export class SqlMessages implements Messages {
@@ -122,6 +135,10 @@ export class SqlMessages implements Messages {
     const select = `SELECT ${COLUMNS} FROM messages
       WHERE seq > ?1 AND (sender = ?2 OR recipient = ?2) ORDER BY seq`;
     return this.sql.exec<Row>(select, seq, user);
+  }
+
+  removeAll(user: string): void {
+    this.sql.exec("DELETE FROM messages WHERE sender = ?1 OR recipient = ?1", user);
   }
 }
 

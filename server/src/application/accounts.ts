@@ -40,7 +40,14 @@ export class Accounts {
     if (!kept || !(await this.secrets.matches(password, kept))) {
       throw new Rejection("wrong_credentials");
     }
-    return this.startSession(name);
+    const token = this.secrets.newToken();
+    const fingerprint = await this.secrets.fingerprint(token);
+    // The account may have been removed meanwhile.
+    if (!this.users.exists(name)) {
+      throw new Rejection("wrong_credentials");
+    }
+    this.sessions.add(fingerprint, name);
+    return token;
   }
 
   async session(token: string): Promise<Session> {
@@ -60,11 +67,5 @@ export class Accounts {
     if (!this.invitations.isOpen(fingerprint, this.now())) {
       throw new Rejection("wrong_invitation");
     }
-  }
-
-  private async startSession(user: string): Promise<string> {
-    const token = this.secrets.newToken();
-    this.sessions.add(await this.secrets.fingerprint(token), user);
-    return token;
   }
 }

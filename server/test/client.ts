@@ -20,6 +20,8 @@ export function request(
   return exports.default.fetch(`https://xat.test${path}`, init);
 }
 
+export const rejection = async (response: Response) => [response.status, await response.json()];
+
 export async function invite(): Promise<string> {
   const response = await request("POST", "/invitations", undefined, ADMIN_KEY);
   const { token } = await response.json<{ token: string }>();

@@ -36,8 +36,16 @@ export class Sockets {
     }
   }
 
-  close(fingerprint: string): void {
-    for (const socket of this.ctx.getWebSockets(sessionTag(fingerprint))) {
+  closeSession(fingerprint: string): void {
+    this.close(sessionTag(fingerprint));
+  }
+
+  closeUser(user: string): void {
+    this.close(userTag(user));
+  }
+
+  private close(tag: string): void {
+    for (const socket of this.ctx.getWebSockets(tag)) {
       socket.close(LOGGED_OUT, "logged out");
     }
   }

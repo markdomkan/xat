@@ -1,26 +1,30 @@
-/** The form of a page: it asks the server, and shows why it refuses. */
+/** What a page asks of the server, and why the server refuses. */
 
 import { text } from "./texts.js";
 
-/** Calls `ask` with what was written, and `show` with the answer. */
+/** Calls `ask` with what was written in the form of the page, and `show` with the answer. */
 export function onSubmit(ask, show) {
   const form = document.querySelector("form");
-  const button = form.querySelector("button");
-  const error = document.querySelector("#error");
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => {
     event.preventDefault();
-    button.disabled = true;
-    error.hidden = true;
-    try {
-      const written = Object.fromEntries(new FormData(form));
-      await show(await answerOf(ask(written)));
-    } catch (refusal) {
-      error.textContent = text(refusal.message);
-      error.hidden = false;
-    } finally {
-      button.disabled = false;
-    }
+    const written = Object.fromEntries(new FormData(form));
+    attempt(form.querySelector("button"), () => ask(written), show);
   });
+}
+
+/** Calls `show` with the answer to `ask`, or says what went wrong. Meanwhile, the button waits. */
+export async function attempt(button, ask, show) {
+  const error = document.querySelector("#error");
+  button.disabled = true;
+  error.hidden = true;
+  try {
+    await show(await answerOf(ask()));
+  } catch (refusal) {
+    error.textContent = text(refusal.message);
+    error.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
 }
 
 /** Fails with the code of the server, which is also the key of its text. */
