@@ -11,9 +11,10 @@ indent_size = 4
 [*.{yml,yaml,json,csproj,props}]
 indent_size = 2
 
-# What Biome writes in the server.
-[*.{ts,jsonc}]
+# What `bun fmt` writes in the server.
+[server/**]
 indent_size = 2
+max_line_length = 100
 
 [*.md]
 trim_trailing_whitespace = false

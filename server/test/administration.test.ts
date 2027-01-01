@@ -1,10 +1,8 @@
-import { reset } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
-import { ADMIN_KEY, connect, online, PASSWORD, register, rejection, request } from "./client";
+import { describe, expect, it } from "bun:test";
+import { connect, online, PASSWORD, register, rejection, request } from "./client";
+import { ADMIN_KEY } from "./server";
 
 const WEEK = 7 * 24 * 60 * 60;
-
-afterEach(reset);
 
 const administer = (method: string, path: string, body?: object) =>
   request(method, path, body, ADMIN_KEY);
@@ -33,7 +31,7 @@ describe("the administration", () => {
 
   it("invites for a week", async () => {
     const response = await administer("POST", "/invitations");
-    const { expiresAt } = await response.json<{ expiresAt: number }>();
+    const { expiresAt } = (await response.json()) as { expiresAt: number };
     expect(response.status).toBe(201);
     expect(expiresAt - Date.now() / 1000).toBeCloseTo(WEEK, -2);
   });
@@ -44,7 +42,7 @@ describe("removing a user", () => {
     const token = await register("ana");
     const connection = await online(token);
     expect((await remove("ana")).status).toBe(204);
-    await expect(connection.closed).resolves.toBe(4001);
+    await expect(connection.closed()).resolves.toBe(4001);
     expect((await request("DELETE", "/sessions", undefined, token)).status).toBe(401);
     const logIn = await request("POST", "/sessions", { name: "ana", password: PASSWORD });
     expect(logIn.status).toBe(401);

@@ -1,8 +1,6 @@
-import { evictAllDurableObjects, reset } from "cloudflare:test";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { connect, online, register } from "./client";
-
-afterEach(reset);
+import { sleep } from "./server";
 
 async function anaAndJoan() {
   const ana = await register("ana");
@@ -78,7 +76,7 @@ describe("a lost connection", () => {
     const ana = await online(tokens.ana);
     const joan = await online(tokens.joan);
 
-    await evictAllDurableObjects();
+    await sleep();
     ana.say("joan", "Hello", "a1");
 
     expect(await joan.next()).toMatchObject(hello);

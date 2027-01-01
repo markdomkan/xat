@@ -211,7 +211,7 @@ Run `scripts/check.sh` before you push. It runs only the tests that your change 
 | What the apps see of the core (the exported items of `src/ffi` and `src/texts.rs`), `src/lib.rs`, the UniFFI files, `.cargo` or the dependencies | Everything |
 | `macos` | Swift |
 | `windows` | C# |
-| `server` | The server, which needs [Bun](https://bun.sh) and Node 22.19 or later |
+| `server` | The server, which needs [Bun](https://bun.sh) 1.5 or later and Node 22.19 or later |
 
 After the tests, it builds the complete app for macOS if you changed the core or that app, and the one for Windows whenever it runs the C# tests. Before a release, `scripts/check.sh --all` runs everything and builds both. Swift needs a Mac. The app for Windows is built for x64 in the Windows VM over SSH, and the C# tests run there too without .NET and PowerShell. To try the app inside an ARM VM: `scripts/vm-build.sh`.
 
