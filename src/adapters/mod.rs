@@ -4,7 +4,6 @@ pub mod audio;
 pub mod chats_db;
 pub mod files;
 mod images;
-#[cfg(debug_assertions)]
 pub mod own_chat;
 #[cfg(debug_assertions)]
 pub mod simulated;

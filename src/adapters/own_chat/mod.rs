@@ -1,6 +1,5 @@
 //! Our own chat: names, passwords and text between two people. Its server is in `server/`, whose
-//! README has the protocol. It is only to try Xat with a second channel, so it is not in the
-//! builds that are published.
+//! README has the protocol. Only who gets an invitation can have an account.
 
 mod connection;
 mod login;
@@ -25,8 +24,10 @@ use tokio::sync::oneshot;
 
 pub const NAME: &str = "own-chat";
 
-/// The address of the server, such as `http://localhost:8787`. Without it, there is no such channel.
-pub const SERVER_VARIABLE: &str = "XAT_OWN_CHAT";
+const ADDRESS: &str = "https://xat.markdomkan.workers.dev";
+
+/// The address of another server, such as `http://localhost:8787`, to try changes.
+const ADDRESS_VARIABLE: &str = "XAT_OWN_CHAT";
 
 pub const PROFILE: Profile = Profile {
     name: "Xat",
@@ -84,7 +85,7 @@ struct OwnChat(UnboundedSender<Order>);
 
 /// Connects if there is a session, or waits for the user to log in.
 pub fn connect(cx: Context) -> Arc<dyn Channel> {
-    let address = std::env::var(SERVER_VARIABLE).unwrap_or_default();
+    let address = std::env::var(ADDRESS_VARIABLE).unwrap_or_else(|_| ADDRESS.into());
     Arc::new(OwnChat::connect(cx, Server::new(address), folder()))
 }
 
@@ -394,7 +395,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "it needs the server of our chat"]
     async fn two_people_talk() {
-        let address = std::env::var(SERVER_VARIABLE).unwrap();
+        let address = std::env::var(ADDRESS_VARIABLE).unwrap();
         let unique = chrono::Utc::now().timestamp_millis();
         let names = [format!("joan_{unique}"), format!("pere_{unique}")];
         let people = [(); 2].map(|()| Xat::new(address.clone()));

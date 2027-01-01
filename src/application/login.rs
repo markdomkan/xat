@@ -46,8 +46,6 @@ pub enum Request {
     /// `lasts` is how long they will go on coming, counted from the first one.
     Scan { code: String, lasts: Duration },
     /// Fill in this form. Again, with its error, if what they wrote does not let them in.
-    // The channels that ask for one are only in the debug builds.
-    #[cfg_attr(not(debug_assertions), expect(dead_code))]
     Fill(Form),
 }
 
