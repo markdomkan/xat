@@ -11,7 +11,7 @@ struct NewsView: View {
                 .font(.title.bold())
                 .padding(20)
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 32) {
                     ForEach(model.news.releases, id: \.version) { ReleaseView(release: $0) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -35,8 +35,7 @@ private struct ReleaseView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(t(.versionNumber, release.version))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .font(.title2.bold())
             if !release.summary.isEmpty { Text(release.summary) }
             ForEach(release.sections, id: \.title) { NewsSectionView(section: $0) }
         }

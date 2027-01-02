@@ -5,7 +5,7 @@ mod notes;
 mod releases;
 mod seen_file;
 
-pub use notes::{Change, NewsSection, Notes, ReleaseNotes, Version, newest_up_to, unseen};
+pub use notes::{Change, NewsSection, Notes, ReleaseNotes, Version, after_updating, up_to};
 pub use releases::GitHubReleases;
 pub use seen_file::SeenVersionFile;
 
@@ -68,7 +68,7 @@ impl News {
         }
         match self.published.fetch() {
             Ok(published) => {
-                let notes = unseen(published, last_seen, current);
+                let notes = after_updating(published, current);
                 let found = !notes.is_empty();
                 *self.pending.lock().unwrap() = notes;
                 found
@@ -80,17 +80,17 @@ impl News {
         }
     }
 
-    /// Bring back the notes of this version to read them again, or those of the one before while
-    /// its own are not published, and say whether there are any. Blocking.
+    /// Bring back the notes of every version up to this one to read them again, and say whether
+    /// there are any. Blocking.
     pub fn recall(&self) -> bool {
         let Some(current) = self.current else {
             return false;
         };
         match self.published.fetch() {
             Ok(published) => {
-                let notes = newest_up_to(published, current);
-                let found = notes.is_some();
-                *self.pending.lock().unwrap() = notes.into_iter().collect();
+                let notes = up_to(published, current);
+                let found = !notes.is_empty();
+                *self.pending.lock().unwrap() = notes;
                 found
             }
             Err(e) => {
@@ -161,6 +161,7 @@ mod tests {
     fn seen_notes_can_be_read_again() {
         let run = run(FakeNotes::of(&["0.7.0", "0.8.0"]), Some("0.8.0"), true);
         assert!(run.news.recall());
+        assert_eq!(run.news.pending().len(), 2);
         assert_eq!(run.news.pending()[0].version.to_string(), "0.8.0");
         run.news.dismiss();
         assert!(run.news.pending().is_empty());

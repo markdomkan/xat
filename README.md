@@ -33,7 +33,7 @@ Pushing a tag builds both apps, with the **Build** workflow. The tag decides wha
 
 `version` in `Cargo.toml` is the version of both apps. Raise it before you tag: a version tag must have the same number. Installed apps look for new versions in GitHub Releases: Sparkle on macOS, [Velopack](https://velopack.io) on Windows.
 
-After an update, Xat shows once what is new: the notes of every release since the version it had, in the language of the app. The settings can show again those of the installed version. It reads them from the text of each release, the only place where they are written, so write it after publishing:
+After an update, Xat shows once what is new: the notes of every release up to the installed one, newest first, in the language of the app. The settings can show them again. It reads them from the text of each release, the only place where they are written, so write it after publishing:
 
 ```markdown
 A one-sentence summary.
