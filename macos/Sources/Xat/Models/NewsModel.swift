@@ -21,7 +21,7 @@ final class NewsModel {
     private(set) var isLoading = false
     private(set) var hasFailed = false
 
-    /// Show again the notes of this version. Returns whether there are any to show.
+    /// Show the notes again. Returns whether there are any to show.
     func recall() async -> Bool {
         isLoading = true
         let core = core

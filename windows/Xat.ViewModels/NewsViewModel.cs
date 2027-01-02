@@ -21,7 +21,7 @@ public sealed partial class NewsViewModel(ICore core) : ObservableObject
     [ObservableProperty]
     public partial bool HasFailed { get; private set; }
 
-    /// <summary>Show again the notes of this version.</summary>
+    /// <summary>Show the notes again.</summary>
     public async Task RecallAsync()
     {
         CanRecall = false;

@@ -186,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sentence_that_ends_before_its_reference_keeps_one_dot() {
+    fn references_are_removed_without_doubling_the_dot() {
         assert_eq!(without_references("Se ve. (#3)."), "Se ve.");
         assert_eq!(without_references("Se instala (#46, #84)."), "Se instala.");
         assert_eq!(
