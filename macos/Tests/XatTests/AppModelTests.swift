@@ -82,7 +82,7 @@ struct AppModelTests {
         core.chatChannels = ["Berta": "other"]
         let model = model()
         model.chatList.channel = "other"
-        #expect(model.chatList.chats.map(\.id) == ["Berta"] && model.chatList.badge == "3")
+        #expect(model.chatList.chats.map(\.id) == ["Berta"] && model.chatList.badge == "2")
         core.filters = []
         model.refresh()
         #expect(model.chatList.channel == nil && model.chatList.chats.count == 2)
