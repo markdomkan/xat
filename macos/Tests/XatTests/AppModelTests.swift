@@ -61,7 +61,9 @@ struct AppModelTests {
     }
 
     @Test func someoneNewIsNamedInTheSearchOfEveryChannel() {
-        core.filters = [nil, "channel", "other"].map { ChannelFilter(channel: $0, name: "", color: nil, unreadChats: 0) }
+        core.filters = [nil, "channel", "other"].map {
+            ChannelFilter(channel: $0, name: "", color: nil, unreadChats: 0)
+        }
         let model = model()
         #expect(!model.chatList.canStartChats)
         core.newChatList = [NewChat(id: "other/joan", title: "", channelName: "")]
