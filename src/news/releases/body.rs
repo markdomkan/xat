@@ -88,7 +88,7 @@ fn change(line: &str) -> Change {
     let (subject, detail) = bold.unwrap_or(("", line));
     Change {
         subject: plain(subject.trim_end_matches(':')),
-        detail: capitalized(&without_reference(&plain(detail))),
+        detail: capitalized(&without_references(&plain(detail))),
     }
 }
 
@@ -105,24 +105,29 @@ fn plain(text: &str) -> String {
 }
 
 /// Without the pull requests that made the change, such as ` (#12)` or ` (#12, #14)`.
-fn without_reference(text: &str) -> String {
-    let (end, dot) = match text.strip_suffix('.') {
-        Some(rest) => (rest, "."),
-        None => (text, ""),
-    };
-    let reference = end.rsplit_once(" (#").filter(|(_, number)| {
-        let list = number.strip_suffix(')');
-        list.is_some_and(|list| list.split(", #").all(is_number))
-    });
-    match reference {
-        Some((before, _)) if before.ends_with('.') => before.to_string(),
-        Some((before, _)) => format!("{before}{dot}"),
-        None => text.to_string(),
+fn without_references(text: &str) -> String {
+    let mut parts = text.split(" (#");
+    let mut clean = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        if let Some((_, rest)) = part.split_once(')').filter(|(list, _)| is_reference(list)) {
+            // A sentence that ended before its reference already has its dot.
+            let rest = match rest.strip_prefix('.') {
+                Some(after) if clean.ends_with('.') => after,
+                _ => rest,
+            };
+            clean.push_str(rest);
+        } else {
+            clean.push_str(" (#");
+            clean.push_str(part);
+        }
     }
+    clean
 }
 
-fn is_number(text: &str) -> bool {
-    !text.is_empty() && text.chars().all(|c| c.is_ascii_digit())
+/// The numbers between ` (#` and `)`.
+fn is_reference(list: &str) -> bool {
+    let is_number = |text: &str| !text.is_empty() && text.chars().all(|c| c.is_ascii_digit());
+    list.split(", #").all(is_number)
 }
 
 #[cfg(test)]
@@ -182,9 +187,17 @@ mod tests {
 
     #[test]
     fn a_sentence_that_ends_before_its_reference_keeps_one_dot() {
-        assert_eq!(without_reference("Se ve. (#3)."), "Se ve.");
-        assert_eq!(without_reference("Se instala (#46, #84)."), "Se instala.");
-        assert_eq!(without_reference("Con (paréntesis)"), "Con (paréntesis)");
+        assert_eq!(without_references("Se ve. (#3)."), "Se ve.");
+        assert_eq!(without_references("Se instala (#46, #84)."), "Se instala.");
+        assert_eq!(
+            without_references("Usa (#151). En Windows no."),
+            "Usa. En Windows no."
+        );
+        assert_eq!(
+            without_references("La nota (#a) queda"),
+            "La nota (#a) queda"
+        );
+        assert_eq!(without_references("Con (paréntesis)"), "Con (paréntesis)");
     }
 
     #[test]
