@@ -104,21 +104,25 @@ fn plain(text: &str) -> String {
     text.replace("**", "").replace('`', "").trim().to_string()
 }
 
-/// Without the pull request that made the change, such as ` (#12)`.
+/// Without the pull requests that made the change, such as ` (#12)` or ` (#12, #14)`.
 fn without_reference(text: &str) -> String {
     let (end, dot) = match text.strip_suffix('.') {
         Some(rest) => (rest, "."),
         None => (text, ""),
     };
     let reference = end.rsplit_once(" (#").filter(|(_, number)| {
-        let digits = number.strip_suffix(')');
-        digits.is_some_and(|digits| digits.chars().all(|c| c.is_ascii_digit()))
+        let list = number.strip_suffix(')');
+        list.is_some_and(|list| list.split(", #").all(is_number))
     });
     match reference {
         Some((before, _)) if before.ends_with('.') => before.to_string(),
         Some((before, _)) => format!("{before}{dot}"),
         None => text.to_string(),
     }
+}
+
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| c.is_ascii_digit())
 }
 
 #[cfg(test)]
@@ -179,6 +183,7 @@ mod tests {
     #[test]
     fn a_sentence_that_ends_before_its_reference_keeps_one_dot() {
         assert_eq!(without_reference("Se ve. (#3)."), "Se ve.");
+        assert_eq!(without_reference("Se instala (#46, #84)."), "Se instala.");
         assert_eq!(without_reference("Con (paréntesis)"), "Con (paréntesis)");
     }
 

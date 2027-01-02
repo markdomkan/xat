@@ -7,7 +7,7 @@ use serde::Deserialize;
 use std::time::Duration;
 use ureq::Agent;
 
-const RELEASES: &str = "https://api.github.com/repos/markdomkan/xat/releases?per_page=30";
+const RELEASES: &str = "https://api.github.com/repos/markdomkan/xat/releases?per_page=100";
 /// GitHub refuses a request that does not say who asks.
 const USER_AGENT: &str = concat!("Xat/", env!("CARGO_PKG_VERSION"));
 const TIMEOUT: Duration = Duration::from_secs(20);

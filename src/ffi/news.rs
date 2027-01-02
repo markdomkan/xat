@@ -57,7 +57,7 @@ impl From<Change> for ChangeItem {
 
 #[uniffi::export]
 impl Core {
-    /// What is new since the last version the user saw, the newest first. Empty when there is
+    /// What is new in each version up to this one, the newest first. Empty when there is
     /// nothing to show.
     pub fn news(&self) -> Vec<ReleaseItem> {
         let language = language();
@@ -67,7 +67,7 @@ impl Core {
             .collect()
     }
 
-    /// Show the notes of this version again. Blocking: it asks the network. False when they
+    /// Show the notes again. Blocking: it asks the network. False when they
     /// cannot be read.
     pub fn recall_news(&self) -> bool {
         self.news.recall()

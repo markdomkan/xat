@@ -68,35 +68,23 @@ pub struct Change {
     pub detail: String,
 }
 
-/// The notes to show after updating to `current`, the newest first: those of every version after
-/// the last one whose notes were seen. If none ever were, only those of `current`. Nothing while
-/// the notes of `current` are not published.
-pub fn unseen(
-    published: Vec<ReleaseNotes>,
-    last_seen: Option<Version>,
-    current: Version,
-) -> Vec<ReleaseNotes> {
-    let is_unseen = |version| match last_seen {
-        Some(seen) => version > seen && version <= current,
-        None => version == current,
-    };
+/// The notes of every version up to `current`, the newest first.
+pub fn up_to(published: Vec<ReleaseNotes>, current: Version) -> Vec<ReleaseNotes> {
     let mut notes: Vec<_> = published
         .into_iter()
-        .filter(|notes| is_unseen(notes.version))
+        .filter(|notes| notes.version <= current)
         .collect();
     notes.sort_by_key(|notes| std::cmp::Reverse(notes.version));
+    notes
+}
+
+/// The notes to show after updating to `current`: nothing while its own are not published.
+pub fn after_updating(published: Vec<ReleaseNotes>, current: Version) -> Vec<ReleaseNotes> {
+    let mut notes = up_to(published, current);
     if notes.first().is_none_or(|newest| newest.version != current) {
         notes.clear();
     }
     notes
-}
-
-/// The notes of `current`, or of the newest version before it that has them.
-pub fn newest_up_to(published: Vec<ReleaseNotes>, current: Version) -> Option<ReleaseNotes> {
-    published
-        .into_iter()
-        .filter(|notes| notes.version <= current)
-        .max_by_key(|notes| notes.version)
 }
 
 #[cfg(test)]
@@ -107,16 +95,19 @@ mod tests {
         Version::parse(text).unwrap()
     }
 
-    fn shown(published: &[&str], last_seen: Option<&str>, current: &str) -> Vec<String> {
-        let published = published
+    fn published(numbers: &[&str]) -> Vec<ReleaseNotes> {
+        numbers
             .iter()
             .map(|number| ReleaseNotes {
                 version: version(number),
                 fallback: Notes::default(),
                 translations: Vec::new(),
             })
-            .collect();
-        unseen(published, last_seen.map(version), version(current))
+            .collect()
+    }
+
+    fn numbers(notes: Vec<ReleaseNotes>) -> Vec<String> {
+        notes
             .iter()
             .map(|notes| notes.version.to_string())
             .collect()
@@ -132,13 +123,12 @@ mod tests {
     }
 
     #[test]
-    fn every_version_since_the_last_seen_is_shown() {
-        let published = ["0.6.0", "0.8.0", "0.7.0", "0.9.0"];
+    fn every_version_up_to_the_current_one_is_listed_newest_first() {
+        let all = published(&["0.6.0", "0.8.0", "0.7.0", "0.9.0"]);
         assert_eq!(
-            shown(&published, Some("0.6.0"), "0.8.0"),
-            ["0.8.0", "0.7.0"]
+            numbers(after_updating(all, version("0.8.0"))),
+            ["0.8.0", "0.7.0", "0.6.0"]
         );
-        assert_eq!(shown(&published, None, "0.8.0"), ["0.8.0"]);
     }
 
     #[test]
@@ -160,22 +150,14 @@ mod tests {
     }
 
     #[test]
-    fn notes_read_again_are_of_the_newest_version_that_is_not_newer() {
-        let published = |number: &str| ReleaseNotes {
-            version: version(number),
-            fallback: Notes::default(),
-            translations: Vec::new(),
-        };
-        let newest = |current: &str| {
-            let all = ["0.8.0", "0.7.0", "0.9.0"].map(published).into();
-            newest_up_to(all, version(current)).map(|notes| notes.version)
-        };
-        assert_eq!(newest("0.8.1"), Some(version("0.8.0")));
-        assert_eq!(newest("0.6.0"), None);
+    fn notes_read_again_leave_out_the_newer_versions() {
+        let all = published(&["0.8.0", "0.7.0", "0.9.0"]);
+        assert_eq!(numbers(up_to(all, version("0.8.1"))), ["0.8.0", "0.7.0"]);
     }
 
     #[test]
     fn nothing_is_shown_until_the_current_one_is_published() {
-        assert!(shown(&["0.6.0", "0.7.0"], Some("0.6.0"), "0.8.0").is_empty());
+        let old = published(&["0.6.0", "0.7.0"]);
+        assert!(after_updating(old, version("0.8.0")).is_empty());
     }
 }

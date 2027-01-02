@@ -16,7 +16,7 @@
     </DataTemplate>
     <DataTemplate x:Key="SectionTemplate" x:DataType="core:NewsSectionItem">
       <StackPanel Spacing="10">
-        <TextBlock Text="{x:Bind Title}" Style="{StaticResource SubtitleTextBlockStyle}" />
+        <TextBlock Text="{x:Bind Title}" Style="{StaticResource BaseTextBlockStyle}" FontSize="16" />
         <ItemsRepeater ItemsSource="{x:Bind Changes}" ItemTemplate="{StaticResource ChangeTemplate}">
           <ItemsRepeater.Layout>
             <StackLayout Spacing="10" />
@@ -26,7 +26,7 @@
     </DataTemplate>
     <DataTemplate x:Key="ReleaseTemplate" x:DataType="core:ReleaseItem">
       <StackPanel Spacing="12">
-        <TextBlock Text="{x:Bind local:L.VersionNumber(Version)}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <TextBlock Text="{x:Bind local:L.VersionNumber(Version)}" Style="{StaticResource SubtitleTextBlockStyle}" />
         <TextBlock Text="{x:Bind Summary}" Visibility="{x:Bind local:L.ShownWithText(Summary)}" TextWrapping="Wrap" />
         <ItemsRepeater ItemsSource="{x:Bind Sections}" ItemTemplate="{StaticResource SectionTemplate}">
           <ItemsRepeater.Layout>
@@ -48,7 +48,7 @@
         <TextBlock Text="{x:Bind local:L.WhatsNew}" Style="{StaticResource TitleTextBlockStyle}" />
         <ItemsRepeater ItemsSource="{x:Bind Model.News.Releases, Mode=OneWay}" ItemTemplate="{StaticResource ReleaseTemplate}">
           <ItemsRepeater.Layout>
-            <StackLayout Spacing="24" />
+            <StackLayout Spacing="32" />
           </ItemsRepeater.Layout>
         </ItemsRepeater>
       </StackPanel>
