@@ -13,6 +13,6 @@ public sealed class FilterRow(ChannelFilter item, bool isChosen)
     /// <summary>Only the filter for one channel has it.</summary>
     public uint Color => item.Color ?? 0;
     public bool IsChosen => isChosen;
-    public bool HasUnread => item.Unread > 0;
-    public string Unread => Format.Badge(item.Unread);
+    public bool HasUnread => item.UnreadChats > 0;
+    public string Unread => Format.Badge(item.UnreadChats);
 }

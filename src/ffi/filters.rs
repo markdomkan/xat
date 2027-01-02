@@ -12,7 +12,8 @@ pub struct ChannelFilter {
     pub name: String,
     /// The one of the channel, as `0xRRGGBB`.
     pub color: Option<u32>,
-    pub unread: u32,
+    /// Chats with something unread.
+    pub unread_chats: u32,
 }
 
 /// What tells apart the chats of each channel when they are together.
@@ -34,9 +35,9 @@ impl From<&Account> for ChannelMark {
 
 #[uniffi::export]
 impl Core {
-    /// Unread messages of all the channels.
-    pub fn unread(&self) -> u32 {
-        self.accounts.iter().map(Account::unread).sum()
+    /// Chats with something unread, in all the channels.
+    pub fn unread_chats(&self) -> u32 {
+        self.accounts.iter().map(Account::unread_chats).sum()
     }
 
     /// Empty unless the user has accounts in several channels: there is nothing to choose.
@@ -48,13 +49,13 @@ impl Core {
             channel: None,
             name: localized(TextKey::AllChannels),
             color: None,
-            unread: self.unread(),
+            unread_chats: self.unread_chats(),
         };
         let one = |account: &Account| ChannelFilter {
             channel: Some(account.channel.to_string()),
             name: account.profile.name.to_string(),
             color: Some(account.profile.color),
-            unread: account.unread(),
+            unread_chats: account.unread_chats(),
         };
         let each = self.accounts.present().map(one);
         std::iter::once(all).chain(each).collect()

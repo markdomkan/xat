@@ -17,11 +17,11 @@ struct AppModelTests {
         AppModel(core: core) { [opened] in opened.urls.append($0) }
     }
 
-    @Test func theBadgeCountsUnreadMessagesUpTo99() {
+    @Test func theBadgeCountsUnreadChatsUpTo99() {
         #expect(model().chatList.badge.isEmpty)
         core.chatList = [chat("a", unread: 40), chat("b", unread: 2)]
-        #expect(model().chatList.badge == "42")
-        core.chatList = [chat("a", unread: 60), chat("b", unread: 60)]
+        #expect(model().chatList.badge == "2")
+        core.chatList = (1...100).map { chat("\($0)", unread: 1) }
         #expect(model().chatList.badge == "99+")
     }
 
@@ -61,7 +61,7 @@ struct AppModelTests {
     }
 
     @Test func someoneNewIsNamedInTheSearchOfEveryChannel() {
-        core.filters = [nil, "channel", "other"].map { ChannelFilter(channel: $0, name: "", color: nil, unread: 0) }
+        core.filters = [nil, "channel", "other"].map { ChannelFilter(channel: $0, name: "", color: nil, unreadChats: 0) }
         let model = model()
         #expect(!model.chatList.canStartChats)
         core.newChatList = [NewChat(id: "other/joan", title: "", channelName: "")]
@@ -74,7 +74,7 @@ struct AppModelTests {
     }
 
     @Test func aChannelFiltersTheChatsUntilItsAccountGoes() {
-        let filter = { (id: String?) in ChannelFilter(channel: id, name: id ?? "", color: nil, unread: 0) }
+        let filter = { (id: String?) in ChannelFilter(channel: id, name: id ?? "", color: nil, unreadChats: 0) }
         core.filters = [filter(nil), filter("channel"), filter("other")]
         core.chatList = [chat("Ana", unread: 1), chat("Berta", unread: 2)]
         core.chatChannels = ["Berta": "other"]

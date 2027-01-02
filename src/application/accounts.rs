@@ -55,8 +55,8 @@ impl Account {
         let _ = self.commands.send(command);
     }
 
-    pub fn unread(&self) -> u32 {
-        self.state().data.chats.values().map(|c| c.unread).sum()
+    pub fn unread_chats(&self) -> u32 {
+        self.state().data.unread_chats()
     }
 
     /// How the apps know a chat or a person of this account: two channels can use the same id.

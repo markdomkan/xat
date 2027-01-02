@@ -61,6 +61,13 @@ impl Chats {
         chats
     }
 
+    /// How many of the listed chats have something unread. A hidden one cannot be opened to
+    /// read it, so it does not count.
+    pub fn unread_chats(&self) -> u32 {
+        let chats = self.sorted_chats().into_iter();
+        chats.filter(|chat| chat.unread > 0).map(|_| 1).sum()
+    }
+
     /// `alias` and `id` are the same person. What was under the alias moves to the other one.
     pub fn add_alias(&mut self, alias: &str, id: &str) {
         if self
@@ -225,6 +232,15 @@ mod tests {
         }
         assert_eq!(ids(&st, ANA), ["a", "b", "b2", "c"]);
         assert_eq!(st.chats[ANA].last_ts, 30);
+    }
+
+    #[test]
+    fn only_the_listed_chats_with_something_unread_are_counted() {
+        let mut st = chats();
+        st.push_message(ANA, message("a", 1), true);
+        st.push_message(ANA, message("b", 2), true);
+        st.push_message(HIDDEN, message("c", 3), true);
+        assert_eq!(st.unread_chats(), 1);
     }
 
     #[test]
