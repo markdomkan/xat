@@ -247,12 +247,14 @@ mod tests {
     #[test]
     fn the_chats_can_be_filtered_by_channel() {
         let (_dir, core) = two_accounts();
-        let unread = |core: &Core| {
+        let unread_chats = |core: &Core| {
             let filters = core.channel_filters().into_iter();
-            filters.map(|f| (f.channel, f.unread)).collect::<Vec<_>>()
+            filters
+                .map(|f| (f.channel, f.unread_chats))
+                .collect::<Vec<_>>()
         };
         let (one, two) = (Some("one".to_string()), Some("two".to_string()));
-        assert_eq!(unread(&core), [(None, 4), (one, 2), (two.clone(), 2)]);
+        assert_eq!(unread_chats(&core), [(None, 4), (one, 2), (two.clone(), 2)]);
         let ids = |query: &str, channel: &Option<String>| {
             let chats = core.chats(query.into(), channel.clone()).into_iter();
             chats.map(|chat| chat.id).collect::<Vec<_>>()
@@ -269,7 +271,7 @@ mod tests {
         core.log_out("one".into());
         until(|| core.channel_filters().is_empty());
         assert_eq!(marked(None), 0);
-        assert_eq!(core.unread(), 2);
+        assert_eq!(core.unread_chats(), 2);
         assert!(core.has_unread("two/ana".into()) && !core.has_unread("one/ana".into()));
     }
 

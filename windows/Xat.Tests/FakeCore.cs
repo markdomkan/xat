@@ -41,7 +41,7 @@ sealed class FakeCore : ICore
     public NewChat[] NewChats(string query, string? channel) => [.. NewChatList.Where(c => query.Length > 0 && c.Id.EndsWith(query, StringComparison.Ordinal))];
     public ChannelFilter[] Filters = [];
     public ChannelFilter[] ChannelFilters() => Filters;
-    public uint Unread() => (uint)ChatList.Sum(c => c.Unread);
+    public uint UnreadChats() => (uint)ChatList.Count(c => c.Unread > 0);
     public bool HasUnread(string chat) => ChatList.Any(c => c.Id == chat && c.Unread > 0);
     public ChatHeader ChatHeader(string chat) => new(chat, "", null, false, true);
     public MessageItem[] Messages(string chat) => MessageList;

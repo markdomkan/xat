@@ -44,7 +44,7 @@ final class FakeCore: CoreProtocol, @unchecked Sendable {
         newChatList.filter { !query.isEmpty && $0.id.hasSuffix(query) }
     }
     func channelFilters() -> [ChannelFilter] { filters }
-    func unread() -> UInt32 { chatList.reduce(0) { $0 + $1.unread } }
+    func unreadChats() -> UInt32 { UInt32(chatList.count { $0.unread > 0 }) }
     func hasUnread(chat: String) -> Bool { chatList.contains { $0.id == chat && $0.unread > 0 } }
     func chatHeader(chat: String) -> ChatHeader {
         ChatHeader(name: chat, subtitle: "", avatarPath: nil, isGroup: false, canAttach: canAttach)

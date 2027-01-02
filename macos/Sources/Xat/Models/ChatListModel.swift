@@ -15,7 +15,7 @@ final class ChatListModel {
     var isNamingSomeone = false
     /// Empty when there is only one channel: there is nothing to choose.
     private(set) var filters: [ChannelFilter] = []
-    /// Unread total for the Dock icon, like Messages.
+    /// Chats with something unread, for the Dock icon.
     private(set) var badge = ""
     var search = "" { didSet { refresh() } }
     /// `nil` for all of them.
@@ -41,8 +41,8 @@ final class ChatListModel {
         if freshNewChats != newChats { newChats = freshNewChats }
         let canStart = core.canStartChats()
         if canStart != canStartChats { canStartChats = canStart }
-        let unread = Self.badge(core.unread())
-        if unread != badge { badge = unread }
+        let freshBadge = Self.badge(core.unreadChats())
+        if freshBadge != badge { badge = freshBadge }
     }
 
     /// In any channel: the chosen one may not have someone new.

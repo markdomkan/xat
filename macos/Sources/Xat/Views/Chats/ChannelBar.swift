@@ -28,7 +28,7 @@ private struct ChannelFilterButton: View {
             model.chatList.channel = filter.channel
         } label: {
             VStack(spacing: 4) {
-                icon.overlay(alignment: .topTrailing) { UnreadBadge(count: filter.unread).offset(x: 8, y: -5) }
+                icon.overlay(alignment: .topTrailing) { UnreadBadge(count: filter.unreadChats).offset(x: 8, y: -5) }
                 Text(filter.name).font(.caption2).lineLimit(1)
             }
             .frame(width: ChannelBar.width - 12)
